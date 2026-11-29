@@ -8,11 +8,11 @@ object SaveWords {
     val WORDS = mapOf(
         "lockTitle" to "In use on {device}",
         "lockLine" to "In use on {device} · last seen {time}",
-        "overrideWarning" to "{device} may have progress and unlocks that have not synced yet. Overriding discards them; nothing is kept.",
+        "overrideWarning" to "Overriding discards any progress and unlocks on {device} that have not synced.",
         "override" to "Override lock",
         "conflictTitle" to "{name} changed in two places",
-        "conflictText" to "The account has a newer version than the one this device's unsynced progress started from.",
-        "conflictChoices" to "Use the cloud copy: the progress and unlocks on this device that have not synced are discarded. Keep this device's copy: it replaces the version in your account, unlocks too (that version stays a recovery snapshot).",
+        "conflictText" to "Your account has a newer version, and this device has progress that never synced.",
+        "conflictChoices" to "The cloud copy discards this device's progress and unlocks. This device's copy replaces the account's version, which stays a recovery snapshot.",
         "useCloud" to "Use the cloud copy",
         "keepMine" to "Keep this device's copy",
         "overriddenTitle" to "Save taken over",
@@ -24,14 +24,14 @@ object SaveWords {
         "uploadAgain" to "Upload again",
         "deletedRemoved" to "{name} was deleted on another device.",
         "deleteTitle" to "Delete {name}?",
-        "deleteCloud" to "The save is deleted on this device and in your account. Its recovery snapshots are deleted with it.",
-        "deleteLocal" to "The save is deleted from this device.",
+        "deleteCloud" to "Deleted on this device and in your account, with its recovery snapshots. This cannot be undone.",
+        "deleteLocal" to "This cannot be undone.",
         "deleteLockedWarning" to "That game may have progress and unlocks that have not synced yet. Deleting discards them.",
         "deleteAnyway" to "Delete anyway",
         "deleteOffline" to "Connect to delete this save from your account.",
-        "snapshotsText" to "The account keeps the last 10 versions of every save. Restoring makes a snapshot the newest version; the newer ones stay.",
+        "snapshotsText" to "The last 10 versions in your account.",
         "restoreTitle" to "Restore the save from {time}?",
-        "restoreText" to "The save becomes this snapshot as its newest version; the newer snapshots stay, so this can be undone.",
+        "restoreText" to "The newer versions stay as snapshots, so this can be undone.",
         "restoreUnsynced" to "Progress on this device that has not synced yet is discarded.",
         "restoreHeld" to "This save is in use on {device}.",
         "restored" to "Restored {name} from {time}.",
@@ -64,6 +64,24 @@ object SaveWords {
             ftl.android.app.ui.ago(playedAt, now)).filter { it.isNotEmpty() }
         return parts.joinToString(" · ").ifEmpty { "Run in progress" }
     }
+
+    /**
+     * The row's badge: only a sync state that differs from the list's own line ("Synced 14:05", "On this device only"), so
+     * a list in order carries no badges. Without an account there is none: no save of it is anywhere else.
+     */
+    fun syncBadge(signedIn: Boolean, status: ftl.saves.SyncStatus?, dirty: Boolean, cloudOnly: Boolean): String? = when {
+        !signedIn -> null
+        status == ftl.saves.SyncStatus.CONFLICT -> "Changed in two places"
+        status == ftl.saves.SyncStatus.OVERRIDDEN -> "Taken over"
+        status == ftl.saves.SyncStatus.DELETED -> "Deleted elsewhere"
+        status == ftl.saves.SyncStatus.PENDING || dirty -> "Not synced"
+        cloudOnly -> "Cloud"
+        else -> null
+    }
+
+    /** "Last played on Pixel 8", only when another device played the save last: this device's own play needs no line. */
+    fun playedElsewhere(played: ftl.saves.PlayedOn?, deviceId: String): String? =
+        played?.takeIf { it.deviceId != deviceId && it.device.isNotBlank() }?.let { "Last played on ${it.device}" }
 
     /** The takeover notice: with the override's time when it is known. */
     fun overridden(device: String?, at: String?): String {

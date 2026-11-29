@@ -10,11 +10,11 @@ if(shell.authState==='local'){L=await import('./local-api.mjs'+version);me={id:L
 const routes={play:'launch-panel',account:'account-panel',saves:'saves-panel',logs:'logs-panel',users:'admin-panel',about:'about-panel'};
 let sessionGeneration=0,revalidating=false;
 // The page's saves screens are built here (save model 2, docs/SAVES.md): the Saves panel, the game's stop notice.
-buildSavesPanel();buildStopPanel();$('migrate-dialog')?.remove();$('takeover')?.remove();
-function unsignedPanel(){const view=new URL(location.href).searchParams.get('view');return shell.consent!=='1'?'consent-panel':view==='register'?'register-panel':view==='signin'||shell.mode==='cloud'?'login-panel':'mode-panel';}
+buildSavesPanel();buildStopPanel();
+function unsignedPanel(){const view=new URL(location.href).searchParams.get('view');return shell.consent!=='1'?'consent-panel':view==='register'?'register-panel':'login-panel';}
 function destination(){const view=new URL(location.href).searchParams.get('view')??'play';return view==='about'?'about-panel':me?.local&&['register','signin'].includes(view)||!me?unsignedPanel():me.mustChangePassword?'password-panel':view==='users'&&!me.admin||me.local&&['account','users'].includes(view)?'launch-panel':routes[view]??'launch-panel';}
 function show(id,{history=true}={}){
- if(!me&&!['login-panel','about-panel','checking-panel','consent-panel','mode-panel','register-panel'].includes(id))id=unsignedPanel();if(me?.local&&['account-panel','admin-panel','password-panel'].includes(id))id='launch-panel';
+ if(!me&&!['login-panel','about-panel','checking-panel','consent-panel','register-panel'].includes(id))id=unsignedPanel();if(me?.local&&['account-panel','admin-panel','password-panel'].includes(id))id='launch-panel';
  if(me?.mustChangePassword&&!['password-panel','about-panel','checking-panel'].includes(id))id='password-panel';
  if(id==='launch-panel'&&engine)id='game-panel';
  shell.panel=id;
@@ -28,7 +28,7 @@ function show(id,{history=true}={}){
 async function optionalAccountSetup(){
  try{
   const current=me,config=await api('/game/config');if(me?.id!==current.id||me.role!==current.role)return;
-  $('resource-ready').replaceChildren();const dot=document.createElement('i');dot.className='status-dot';$('resource-ready').append(dot,config.assetSource==='local'?'Your game files stay in this browser':'Game resources ready · cloud saves enabled');
+  $('resource-ready').replaceChildren();const dot=document.createElement('i');dot.className='status-dot';$('resource-ready').append(dot,config.assetSource==='local'?'Checking ftl.dat…':'Game files ready');
   if(config.assetSource==='local'){const {mountLocalAssets}=await import('./local-assets.mjs');if(me?.id!==current.id||me.role!==current.role)return;localPanel?.dispose();localPanel=mountLocalAssets({account:me.id,config,message,onChanged:record=>{if(me?.id!==current.id||me.role!==current.role)return;$('launch').disabled=!record||record.index.assetVersion!==config.assetVersion;$('resource-ready').lastChild.textContent=record?.index.assetVersion===config.assetVersion?'ftl.dat ready':'ftl.dat required';}});}
   const {createDiagnostics}=await import('./debug.mjs'+version);if(me?.id!==current.id||me.role!==current.role)return;diagnostics??=createDiagnostics({api:(path,options={})=>{if(me?.id!==current.id)return Promise.reject(Error('This account session is no longer active'));return api(path,{...options,headers:{...options.headers,'X-FTL-Account':current.id}});},account:me.id,message,getEngine:()=>engine,exportSource:current.local?L.logs.exportBlob:undefined});await diagnostics.init();
  }catch(e){if(e.status!==401)message('Account tools are temporarily unavailable. '+e.message);}
@@ -124,7 +124,7 @@ async function missingMods(setup){
  const [{getArchive},cat]=await Promise.all([import('./mods/store.mjs'+version),catalogueOnce().catch(()=>null)]);
  const out=[];for(const m of setup.mods)if(!await getArchive(m.sha256).catch(()=>null))out.push({...m,inCatalogue:!!cat?.files.some(f=>f.sha256===m.sha256)});return out;
 }
-/** The mod files in this browser as a save names them (Saves > a save > Advanced). */
+/** The mod files in this browser as a save names them (Saves > a save > Mods). */
 async function libraryMods(){const [{listArchives},cat,svc]=await Promise.all([import('./mods/store.mjs'+version),catalogueOnce().catch(()=>null),saveService()]);return (await listArchives()).map(a=>({...svc.core.classify(cat,a.name,a.sha256,a.size),title:a.title}));}
 const savesCtx=()=>({service:saves,enabled:()=>enabledSetup(),label:setupLabel,presets,blocked:()=>engine?SWITCH_BLOCKED:null,playing:()=>engine?session?.id??null:null,play:id=>playSave(id),missing:missingMods,libraryMods,message,download,showAll:()=>show('saves-panel'),openMods,hyperspace:setup=>hyperspaceStep(setup,null,{show:false})});
 function openMods(){show('launch-panel');const m=$('mods-panel');if(m){m.open=true;m.scrollIntoView({block:'start'});}}
@@ -132,8 +132,8 @@ function openMods(){show('launch-panel');const m=$('mods-panel');if(m){m.open=tr
  * "Hyperspace mod without Hyperspace" (docs/MODS.md, mods/hs-needed.mjs), once per start of a set with mods: a mod that
  * uses Hyperspace while Hyperspace.ftl is not among them asks Enable Hyperspace / Run anyway. Enable gets the file (asking
  * before it downloads), then for a new save puts it first in the mod picker and shows it there; an existing save changes
- * its mods only in Advanced (or the player starts a new save with Hyperspace). Resolves null (go on as it is), 'stop',
- * 'again' (the enabled mods changed: start again with them) or 'played' (the save was started from Advanced).
+ * its mods only in its Mods dialog (or the player starts a new save with Hyperspace). Resolves null (go on as it is), 'stop',
+ * 'again' (the enabled mods changed: start again with them) or 'played' (the save was started from that dialog).
  */
 async function hyperspaceStep(setup,save,{show:showPicker=true}={}){
  if(!setup.mods.length)return null;
@@ -164,11 +164,11 @@ function buildSavesPanel(){
  const input=h('input',{id:'backup-import',type:'file',accept:'application/json,.json'});
  panel.replaceChildren(
   h('div',{className:'section-heading'},h('div',{},h('h1',{},'Saves'),h('p',{id:'saves-sync',className:'muted text-sm',role:'status'},''))),
-  h('div',{className:'actions'},h('button',{id:'new-save',className:'btn btn-primary',type:'button'},'New save'),h('label',{className:'btn file-button'},'Import save',input),h('button',{id:'native-import',className:'btn',type:'button'},'Import from FTL'),h('button',{id:'saves-sync-now',className:'btn btn-ghost',type:'button',hidden:true},'Sync now')),
+  h('div',{className:'actions'},h('button',{id:'new-save',className:'btn btn-primary',type:'button'},'New save'),h('label',{className:'btn file-button',title:'A save file from this website or the Android app'},'Import save',input),h('button',{id:'native-import',className:'btn',type:'button',title:'The profile and run of FTL on a computer'},'Import from FTL'),h('button',{id:'saves-sync-now',className:'btn btn-ghost',type:'button',hidden:true},'Sync now')),
   h('div',{id:'saves-list',className:'saves-card'},h('p',{className:'muted',role:'status'},'Loading…')),
   h('p',{id:'saves-usage',className:'muted text-sm'}),
   h('div',{id:'saves-local-card',className:'subcard',hidden:true},h('h2',{},'Saves from playing without an account'),h('p',{id:'saves-local-info',className:'muted'}),h('div',{className:'actions'},h('button',{id:'saves-local-upload',className:'btn btn-primary btn-sm',type:'button'},'Move them to this account'))),
-  h('div',{id:'saves-old-card',className:'subcard',hidden:true},h('h2',{},'Saves from before'),h('p',{className:'muted'},'Saves of the old save model in this browser were moved into the list above. The old data is kept until you remove it.'),h('div',{className:'actions'},h('button',{id:'saves-old-download',className:'btn btn-sm',type:'button'},'Download the old saves'),h('button',{id:'saves-old-remove',className:'btn btn-ghost btn-sm',type:'button'},'Remove the old saves'))),
+  h('div',{id:'saves-old-card',className:'subcard',hidden:true},h('h2',{},'Saves from before'),h('p',{className:'muted'},'Your older saves in this browser are in the list above. Their old data is kept until you remove it.'),h('div',{className:'actions'},h('button',{id:'saves-old-download',className:'btn btn-sm',type:'button'},'Download the old saves'),h('button',{id:'saves-old-remove',className:'btn btn-ghost btn-sm',type:'button'},'Remove the old saves'))),
   h('div',{id:'storage-card',className:'subcard',hidden:true},h('h2',{},'Browser storage'),h('p',{id:'storage-status',className:'muted',role:'status'})),
   back);
  panel.dataset.built='true';
@@ -179,7 +179,7 @@ async function savesPage(){
  if(!me||me.mustChangePassword)return;const svc=await saveService(),ui=await savesUiModule();
  await ui.renderSaves({root:$('saves-list'),ctx:savesCtx()});
  const rows=await svc.rows(),local=svc.local;
- $('saves-usage').textContent=local?rows.length+' saves in this browser':rows.length+' of 30 saves'+(svc.sync.state.usedBytes!=null?' · '+(svc.sync.state.usedBytes/1048576).toFixed(1)+' of '+Math.round((svc.sync.state.limits?.bytes??268435456)/1048576)+' MB in your account':'');
+ $('saves-usage').textContent=local?'':rows.length+' of 30 saves'+(svc.sync.state.usedBytes!=null?' · '+(svc.sync.state.usedBytes/1048576).toFixed(1)+' of '+Math.round((svc.sync.state.limits?.bytes??268435456)/1048576)+' MB in your account':'');
  $('saves-sync-now').hidden=local;
  if(!local){const n=await svc.localSaveCount();$('saves-local-card').hidden=!n;$('saves-local-info').textContent=n===1?'One save from playing without an account is in this browser.':n+' saves from playing without an account are in this browser.';}
  const {oldBackup}=await import('./old-saves.mjs'+version);$('saves-old-card').hidden=!await oldBackup();
@@ -188,8 +188,8 @@ async function savesPage(){
 }
 function syncStatus(){
  if(!saves)return;const s=saves.sync.state;
- const text=saves.local?'Saves are kept in this browser only.':s.syncing?'Syncing…':s.error?s.error:s.lastSync?'Synced '+new Date(s.lastSync).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Saves sync with your account in the background.';
- $('saves-sync').textContent=text;$('cloud-ready').textContent=saves.local?'Saves are kept in this browser':text;
+ const text=saves.local?'In this browser only':s.syncing?'Syncing…':s.error?s.error:s.lastSync?'Synced '+new Date(s.lastSync).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+ $('saves-sync').textContent=text;$('cloud-ready').textContent=saves.local?'':text; // local mode: the header's "Local only" says it on Play
 }
 $('new-save').addEventListener('click',async()=>{try{const ui=await savesUiModule();await saveService();await ui.newSave({ctx:savesCtx()});refreshLaunch();}catch(e){message(e.message);}});
 $('backup-import').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>16*1024*1024)throw Error('Backup exceeds 16 MiB.');const made=await (await saveService()).importBackup(await file.text());message('Imported as '+made.name+'.');(await savesUiModule()).refreshSaves();}catch(err){message(err.message);}finally{e.target.value='';}});
@@ -197,7 +197,7 @@ $('native-import').addEventListener('click',async()=>{try{const [{importFromGame
 $('saves-sync-now').addEventListener('click',async()=>{const svc=await saveService();await svc.sync.syncAll();savesPage().catch(()=>{});});
 $('saves-local-upload').addEventListener('click',async()=>{try{const n=await (await saveService()).adoptLocalSaves();message(n===1?'The save is now in your account.':n+' saves are now in your account.');savesPage();}catch(e){message(e.message);}});
 $('saves-old-download').addEventListener('click',async()=>{const {oldBackup}=await import('./old-saves.mjs'+version);const b=await oldBackup();if(b)download({schema:'ftl-old-saves',savedUtc:b.at,...b.data},'ftl-old-saves.json');});
-$('saves-old-remove').addEventListener('click',async()=>{const {confirmAction}=await dialogsModule();if(!await confirmAction({id:'old-saves-remove-dialog',title:'Remove the old saves?',text:'The old save data is deleted from this browser. The saves moved into the list stay.',warning:'Download the old saves first if you may need them.',yes:'Remove',danger:true}))return;const {removeOldData}=await import('./old-saves.mjs'+version);await removeOldData();savesPage();});
+$('saves-old-remove').addEventListener('click',async()=>{const {confirmAction}=await dialogsModule();if(!await confirmAction({id:'old-saves-remove-dialog',title:'Remove the old saves?',text:'The saves in the list stay. Only their old data is deleted from this browser.',yes:'Remove',danger:true}))return;const {removeOldData}=await import('./old-saves.mjs'+version);await removeOldData();savesPage();});
 
 // Play: the save Launch FTL uses now ("Save: Save 2 · Multiverse 5.5.1") with a Change link.
 let launchSeq=0;
@@ -327,7 +327,9 @@ async function launch(save){
   const {loadGame}=await import('./game.mjs'+version);const {readSettings}=await import('./device-store.mjs'+version);
   engine=await loadGame({canvas:$('game'),manifest,accountId:me.id,fetchBoot:modLaunch?modLaunch.fetchBoot:assetProvider.fetchBoot,fetchEngine:assetProvider.fetchEngine,fetchAudio:modLaunch?modLaunch.fetchAudio:assetProvider.fetchAudio,mods:modLaunch?.overlay,onProgress:(text,detail)=>loadingUpdate(text,detail),onSave:(kind,xml)=>session?.onSave(kind,xml),run:session.run,profile:session.profileXml,settings:readSettings(),ae,audioContext});
   $('game-loading').hidden=true;$('save-status').textContent=save.name;
-  engine.debugConfig?.(diagnostics?.enabled()??false);engine.consoleConfig?.(consoleSetting.consoleEnabled());zoomSetting.apply();await diagnostics?.checkpoint('engine.start');
+  // Custom's arrangement is this save's mod setup's (the old single one goes to every setup of this browser's saves)
+  layoutSetting.useSetup(setup.key,await svc.rows().then(r=>r.map(x=>x.setup?.key)).catch(()=>[]));
+  engine.debugConfig?.(diagnostics?.enabled()??false);engine.consoleConfig?.(consoleSetting.consoleEnabled());zoomSetting.apply();layoutSetting.apply();layoutSetting.render();await diagnostics?.checkpoint('engine.start');
   // A save that names content these game files lack loads without it (the engine drops it); say what went.
   missingTimer=setInterval(async()=>{const names=engine?.missingContent?.();if(names)(await savesUiModule()).showMissingContent(names.split('\n'));},700);
   window.ftlExit=()=>saveAndClose().catch(e=>message(e.message));
@@ -402,6 +404,8 @@ $('console-enabled').checked=consoleSetting.consoleEnabled();
 $('console-enabled').addEventListener('change',e=>{consoleSetting.setConsoleEnabled(e.target.checked);engine?.consoleConfig?.(e.target.checked);gameBar.render();});
 // The game bar's Pinch to zoom and its Minimap options (web/zoom.mjs), for the running game too.
 const zoomSetting=(await import('./zoom-setting.mjs'+version)).initZoomSetting({$,getEngine:()=>engine});
+// The game bar's Layout: Original, Wide or Custom and Custom's arranger (web/layout-setting.mjs), for the running game too.
+const layoutSetting=(await import('./layout-setting.mjs'+version)).initLayoutSetting({$,getEngine:()=>engine});
 window.addEventListener('ftl-engine-error',e=>haltGame('The engine stopped: '+(e.detail?.message??e.detail)+'.'));
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&session&&saves?.sync.cloudEnabled){const id=session.id;setTimeout(()=>session?.flush().then(()=>saves.sync.uploadNow(id)).catch(()=>{}),0);}});
 // Leaving the page: the engine saves once more; a write still queued then is kept by the session's pagehide handler
@@ -415,7 +419,7 @@ document.querySelectorAll('.close-panel').forEach(b=>b.addEventListener('click',
 async function admin(){try{show('admin-panel');if(!usersUI){const {createUsersUI}=await import('./users.mjs'+version);usersUI=createUsersUI({api,getMe:()=>me,message});}await usersUI.refresh();}catch(e){message(e.message);}}
 $('admin-button').addEventListener('click',e=>{e.preventDefault();engine?.pause();admin();});
 async function openTests(e){e?.preventDefault();try{engine?.pause();if(engine)await saveToDevice();location.assign('/Diagnostics');}catch(e){message(e.message);}}
-for(const id of ['tests-button','launch-tests'])$(id).addEventListener('click',openTests);
+$('tests-button').addEventListener('click',openTests);
 for(const a of document.querySelectorAll('[data-view]'))a.onclick=e=>{e.preventDefault();engine?.pause();show(routes[a.dataset.view]);};
 window.addEventListener('popstate',()=>{engine?.pause();show(destination(),{history:false});if(destination()==='admin-panel')admin();});
 async function revalidate(){if(revalidating||me?.local)return;revalidating=true;try{await signedIn({navigate:false});}catch(e){if(e.status===401){sessionGeneration++;if(!engine){me=null;shell.authState='signed-out';$('identity').hidden=true;document.querySelector('.account-menu').hidden=true;show('login-panel',{history:false});}}else message('Connection interrupted. Your session will be checked again when connected.');}finally{revalidating=false;}}

@@ -202,7 +202,15 @@ object LuaShipApi {
         LuaReg.bool(A.A_TutorialManager_bRunning, { HsLua.game?.tutorialOverlay != null })
         LuaReg.obj(A.A_module_Mouse, ObjGet { LuaMouse })
         val mouse = PointValue(0, 0)
-        LuaReg.obj(A.A_MouseControl_position, ObjGet { mouse.x = LuaEvents.deskX; mouse.y = LuaEvents.deskY; mouse })
+        // the desktop layout's Wide and Custom: the frame point of what is drawn under the mouse (HudLuaMap)
+        val mapped = IntArray(2)
+        LuaReg.obj(A.A_MouseControl_position, ObjGet {
+            if (xyz.znix.xftl.game.HudLuaMap.active && !LuaEvents.deskGiven) {
+                xyz.znix.xftl.game.HudLuaMap.mouse(LuaEvents.mouseX, LuaEvents.mouseY, mapped)
+                mouse.x = mapped[0]; mouse.y = mapped[1]
+            } else { mouse.x = LuaEvents.deskX; mouse.y = LuaEvents.deskY }
+            mouse
+        })
 
         // ProjectileFactory::blueprint (the weapon's blueprint), Blueprint::name, ShipSystem::iHackEffect
         // (0 not hacked, 1 hacking drone attached, 2 hack pulse active)

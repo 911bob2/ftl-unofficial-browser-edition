@@ -67,14 +67,14 @@ class Haptics private constructor(
         }
     }
 
-    enum class Group(val title: String, val text: String) {
-        TOUCH("Touch controls", "Feedback for what your fingers do."),
-        SHIP("Your ship", "Damage to your hull, shields and systems."),
-        WEAPONS("Your weapons", "Firing, charging and what became of the shot."),
-        DEFENCE("Defence and drones", "Dodges, shots shot down, drones and the cloak."),
-        CREW("Crew and boarding", "Your crew's fate, intruders, teleporter, mind control and hacking."),
-        ENEMY("The enemy ship", "What your attack does to it, and how the fight ends."),
-        TRAVEL("Travel and hazards", "The FTL drive, the jump, and what a beacon throws at you."),
+    enum class Group(val title: String) {
+        TOUCH("Touch controls"),
+        SHIP("Your ship"),
+        WEAPONS("Your weapons"),
+        DEFENCE("Defence and drones"),
+        CREW("Crew and boarding"),
+        ENEMY("The enemy ship"),
+        TRAVEL("Travel and hazards"),
     }
 
     /**
@@ -173,12 +173,15 @@ class Haptics private constructor(
         }
     }
 
-    /** A set of strengths, one per moment; each moment has its own kind of vibration in every preset. */
-    enum class Preset(val key: String, val title: String, val text: String) {
-        TOUCH("touch", "Touch controls only", "Ticks under your fingers and nothing else: what the app did before."),
-        LIGHT("light", "Light", "The touch ticks, and the moments that matter most, gently: hull hits, lost systems, warnings, explosions, the jump."),
-        COMBAT("combat", "Combat", "Everything in a fight: your ship, weapons, defence, crew and the enemy. No touch ticks, no travel."),
-        FULL("full", "Everything", "Every moment in the list, each at its own strength.");
+    /**
+     * A set of strengths, one per moment; each moment has its own kind of vibration in every preset. [text]: a few words
+     * for Settings where the name does not say what the preset covers.
+     */
+    enum class Preset(val key: String, val title: String, val text: String?) {
+        TOUCH("touch", "Touch controls only", null),
+        LIGHT("light", "Key moments", "Touch, hull hits, warnings, the jump"),
+        COMBAT("combat", "Combat", "Everything in a fight, no touch ticks"),
+        FULL("full", "Everything", null);
 
         fun level(m: Moment): Strength = when (this) {
             TOUCH -> if (m.group == Group.TOUCH) m.full else Strength.OFF

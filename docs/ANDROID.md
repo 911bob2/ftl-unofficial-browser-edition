@@ -125,22 +125,32 @@ held, plus the textures, which live on the host with `-gpu host`.
 ## Launcher
 
 Native Compose UI styled like the website (dark FTL design: space banner, logo, honeycomb panels, Chakra Petch,
-daisyUI colours and spacing from `web/styles.css`). Steps, each one screen:
+daisyUI colours and spacing from `web/styles.css`). The screens say what the player has to do or decide and no more:
+a control's row carries at most one short line, a fact is said in one place, and a list marks only what differs from
+its heading. Steps after the notice, each one screen:
 
 1. **Account**: sign in (same accounts; the server's cookie session, stored encrypted on the device), **Create an account**
    (the website's registration, `POST /api/auth/register`: an External user with the server's rules, limits and words;
-   closed registration says so), or **Play offline** (no account). Each account's saves are kept apart on the device (`accounts/<scope>/`, scope =
+   closed registration says so), or **Play offline** (no account). This is the only question about saving: there is no
+   separate cloud-or-offline screen before it. Each account's saves are kept apart on the device (`accounts/<scope>/`, scope =
    hashed server and user id; play without an account uses `local-device`, as the browser does); the settings
    (language, volumes, hotkeys) are the device's (`settings.xml`). Signing in moves the
-   saves made while playing offline into the account, where they upload ("Enable cloud saves"). **Sign out** (the top
-   bar, the only place it is) always asks first, with the website's words (`SignOut.kt`, `web/sign-out.mjs`): Cancel or
+   saves made while playing offline into the account, where they upload (the website's "Enable cloud saves"). The top
+   bar shows the account's name, or **Sign in** while playing offline. **Sign out** (Settings > Account, the only place
+   it is) always asks first, with the website's words (`SignOut.kt`, `web/sign-out.mjs`): Cancel or
    Sign out, and a stronger line when a save of the account has progress or a name the account does not have yet. Then
    it gives back the locks this game holds and signs out.
 2. **Game data**: Admin/User download the server's prepared assets once; External users and offline players import
    their own `ftl.dat` (Storage Access Framework). It is checked against the expected SHA-256 and never uploaded.
-3. **Saves**: the one list of [SAVES.md](SAVES.md) with sync status, locks, New save, Advanced. **Import from FTL** (on the
-   empty list and in New save) takes the files of FTL on a computer, copied to the device, through the system's file picker
-   ([SAVES.md](SAVES.md#saves-from-the-original-game)). Each save's ⋯ menu has **Recovery snapshots** when the save is in the
+3. **Saves**: the one list of [SAVES.md](SAVES.md), with **Mods**, **Import** and **New save** above it. Where the saves
+   are is said once, under the heading ("On this device only", "Synced 12:30", "Offline: syncs when connected", or what
+   failed); a row is badged only for what differs: its mods (none for an unmodded save), and signed in **Cloud** (not
+   downloaded here), **Not synced**, **Changed in two places**, **Taken over**, **Deleted elsewhere**
+   (`SaveWords.syncBadge`). "Last played on X" names another device only. **New save** asks a name and, when the
+   library has mod files, the mods. **Import** asks which kind: a save file exported from this app or the website
+   ([Save files](#save-files)), or the files of FTL on a computer, copied to the device, through the system's file picker
+   ([SAVES.md](SAVES.md#saves-from-the-original-game)). Each save's ⋯ menu has Rename, Export, **Mods** (the save's own
+   mods, [MODS.md](MODS.md)), Delete, and **Recovery snapshots** when the save is in the
    account: the last 10 versions (`GET /api/saves/{id}/snapshots`), each but the current one with Restore and every one with
    Download (`GET …/snapshots/{rev}` written as a save file `ftl-snapshot-<rev>.json`, which imports as a new save), as on the website.
    Restore takes the lock (never from another device: it names the device instead), posts
@@ -151,7 +161,10 @@ daisyUI colours and spacing from `web/styles.css`). Steps, each one screen:
    save deleted on another device asks Upload again / Delete here too, or removes a clean copy with a note. **Delete** of a
    save the account has asks the account too: offline nothing is deleted, and while another game holds the lock it asks
    (Delete anyway). A save the account refused (`saves_full`, `storage_full`, a bad run) says "Not synced: <reason>".
-4. **Mods**: catalogue files (server or MEGA, pinned) and any local `.ftl`/`.zip` (badged Verified or Custom). A set that uses
+4. **Mods** (from the saves list): the device's mod files, each with its name, version, file name and size, badged
+   Verified or Custom, with Remove; **Add file** for any local `.ftl`/`.zip`; and one **Download** box with the
+   catalogue's files this device lacks (the server's, or MEGA's, pinned). **Mod scripts** (the files they wrote with
+   Clear, the mods allowed to use files with Ask again) shows only when there is something in it. A set that uses
    Hyperspace without Hyperspace.ftl gets a hint in the picker and a warning on Play, Start and New save's Create
    ([MODS.md](MODS.md#hyperspace-mod-without-hyperspace)). A row names a Verified file by the catalogue's name and
    version, a Custom one by its `mod-appendix/metadata.xml` title and version, as the website's list does.
@@ -168,11 +181,21 @@ it; dialogs scroll inside what the bars and keyboard leave, with their buttons a
 The cog in the header, on every launcher screen after the notice, so the log can be reached even if sign-in or the game files
 fail. All of it belongs to the device, not to a save or an account. Settings lies over the screen it was opened from, which stays
 as it was (typed text, a mod download, the place in the list). One page in the launcher's frames, two columns where it is wide
-enough: **General** (Screen, Haptics, Language, App icon, each a row that opens its dialog, the Magnifier and Pinch to zoom switches, and with zoom on its Minimap row), **Saves** (not before the game files are in),
-**Updates** (Check for updates, the automatic check's switch), **Mod scripts** (Disable Lua sandboxing (dangerous): off by
-default, a second confirmation naming the dangers to turn it on, nothing to turn it off; [HS_LUA.md](HS_LUA.md#files-programs-and-the-sandbox)),
-**Help** (debug log, Enable debug console). The title and Back stay on screen while the page scrolls; Back, the system's back or the cog return. The
-launcher's strings are plain English in the code: it has no translation system.
+enough. Every row is its name and at most one line: the current value, or what the switch does.
+
+- **Game**: Screen, Language and Haptics (each a row with its value that opens its dialog), the Magnifier and Pinch to
+  zoom switches, and with zoom on its Minimap row. They are read when a game starts; the page does not repeat that per row.
+- **App**: App icon, Check for updates (its line is this version, then the answer) and the Check automatically switch.
+- **Account**, signed in only: the user's name, the server, **Sign out**.
+- **Advanced**, one row that opens (closed unless one of its settings is on): **Debug log** (its status, Export log and
+  Clear show once it is on or holds something), **Debug console**, and **Disable Lua sandboxing (dangerous)**: off by
+  default, a second confirmation naming the dangers to turn it on, nothing to turn it off
+  ([HS_LUA.md](HS_LUA.md#files-programs-and-the-sandbox)).
+
+Saves are not here: export is in each save's ⋯ menu, import beside New save. The title and Back stay on screen while
+the page scrolls; Back, the system's back or the cog return. The
+launcher's strings are plain English in the code: it has no translation system. Dialogs over the game (a stopped game,
+a mod script's question, missing content) are the platform's, in the launcher's colours (`Theme.Ftl.Dialog`).
 
 **Language** writes the same `language` value the game's own list writes into `settings.xml` (`GameLanguage`); the game reads it
 at its next start and no longer asks at the first. Options in the game still changes it, and its choice shows here. A language a
@@ -185,7 +208,8 @@ on iPad nor on Windows has haptics, so there is no native setting to follow.
 
 - **Strength**: Off, Light, Medium (the default) or Strong, the overall strength. Off turns everything off.
 - **What vibrates**, a preset: **Touch controls only** (the default, and what the app did before there were game moments),
-  **Light** (the touch ticks and the moments that matter most, gently), **Combat** (everything in a fight, no touch ticks, no
+  **Key moments** (the touch ticks and the moments that matter most, gently; saved as `light`, and named apart from
+  the strength Light), **Combat** (everything in a fight, no touch ticks, no
   travel), **Everything**. A preset is a set of strengths with every moment's own kind of vibration; any other set of
   strengths, or another kind for any moment, reads **Custom**.
 - **Advanced**: the overall strength, Reset to a preset (strengths and kinds), then every group with a strength (it sets
@@ -277,7 +301,7 @@ the setting off there is no magnifier at all (`Magnifier.forGame`). The website 
 ### Pinch to zoom
 
 Settings > **Pinch to zoom** (`game/Zoom.kt`, its own preferences file `zoom`, off by default, from the next game started),
-and with it on, **Minimap** (a dialog: Show the minimap, its size Small / Medium / Large, Put it back top right). Neither FTL
+and with it on, **Minimap** (a dialog: Show while zoomed, its size Small / Medium / Large, Move back to the top right). Neither FTL
 on iPad nor on Windows has one, and it changes no rule of the game: it sits between the fingers and the game, and between
 the game's frame and the screen. The website has the same rules and numbers (`web/zoom.mjs`, [WEBSITE.md](WEBSITE.md#pinch-to-zoom)).
 
@@ -330,9 +354,8 @@ foreground cuts its letters. No monochrome layer: Android 13 to 16 show no theme
 ### Save files
 
 The website's backup format (`{schema: 3, kind: "ftl-save", name, setup, meta, run, profile, savedUtc}`, `SaveFile` in savecore), so
-a file moves between the website and the app both ways. Schema 2 and 1 read too. Export is in each save's ⋯ menu and under Settings
-(which asks which save only when there are several); import is on New save, on the empty list and under Settings, all through the
-system's file picker, no permission. Importing from Settings ends on the saves list, showing the new save.
+a file moves between the website and the app both ways. Schema 2 and 1 read too. Export is in each save's ⋯ menu; import is
+the saves list's **Import** (Save file), both through the system's file picker, no permission.
 
 - Export writes the save as the device has it (the account's copy if the device lacks it, as on the website), without
   `meta.playedOn`, which holds the device id.
@@ -351,7 +374,7 @@ system's file picker, no permission. Importing from Settings ends on the saves l
 
 ### Debug log
 
-Off by default, works in release builds. `DebugLog`, in app-private `files/log/`:
+Settings > Advanced. Off by default, works in release builds. `DebugLog`, in app-private `files/log/`:
 
 - **Log**, while on: this process's own lines from the system log (`logcat --pid`, which needs no permission), from whatever wrote
   them: launcher, sync, engine, Lua and mod script prints, the platform's libraries. Two files of 1 MiB each.
@@ -365,7 +388,7 @@ Off by default, works in release builds. `DebugLog`, in app-private `files/log/`
 
 ### Debug console
 
-Help, **Enable debug console**: off by default, a device setting (shared preferences `debug-console`), in release builds
+Settings > Advanced, **Debug console**: off by default, a device setting (shared preferences `debug-console`), in release builds
 too, read when a game starts. On, a floating `>_` button (`ConsoleButton`, 48 dp) lies over a run, not over the menus or
 the hangar: a tap opens the debug console with the keyboard (another tap closes it; Back first hides the keyboard, as
 Android does, then closes it), a drag moves it. Its place is
@@ -394,9 +417,9 @@ release, which is never a draft or a pre-release.
 - **The launcher**: a row above the screen's content, after the notice: "Version X is available", **Not now** and **Download**.
   Download opens the release's page (`html_url`) in the browser; the app never installs anything (no install-packages
   permission). Not now hides that version until a newer release appears, through restarts. Up to date: nothing.
-- **Settings > Updates**: **Check for updates** shows this version, asks at once (whatever the switch and the day), then
-  "You have the latest version", "Version X is available" with Download (Not now does not hide this), or why it failed.
-  **Check for updates automatically**: on by default, a device setting (preferences `updates`); off, no request is made but
+- **Settings > App**: **Check for updates** shows this version, asks at once (whatever the switch and the day), then
+  "Version X is the latest", "Version Y is available" with Download (Not now does not hide this), or why it failed.
+  **Check automatically**: on by default, a device setting (preferences `updates`); off, no request is made but
   Check for updates'. The banner still shows a release already seen.
 - Debug builds take a stand-in for GitHub (`tools/android-update/stub.py`): debug console `updateurl <url>|clear`,
   `updatereset` (forgets the last check, ETag, release and Not now), `updatestate` (logs them). A test server's pages may be
@@ -407,18 +430,31 @@ release, which is never a draft or a pre-release.
 Settings > **Screen**, the device's setting (`game/ScreenFit.kt`, its own preferences file; it never reaches a save or a mod
 hash). A running game keeps its shape; the next start reads the setting.
 
-| Option | Picture | Canvas (height 768) |
-| --- | --- | --- |
-| Default | The game's own shape with black borders: 16:9 (its art and desktop layout) or 4:3 (its iPad layout), whichever gives the larger picture on this screen. 20:9, 16:9 and 16:10 get 16:9; 3:2 and 4:3 get 4:3. | 1365 or 1024 |
-| Stretch | The Default picture pulled to the whole screen, unevenly. | 1365 or 1024 |
-| Custom (experimental) | A canvas of the chosen shape, in even scale, with borders if it differs from the screen. Phones (16:9 and wider) are offered 16:9, 18:9, 19.5:9, 20:9, 21:9, tablets 4:3, 3:2, 16:10, in both cases only those not wider than the screen, plus the screen's own shape if none matches. | 768 × shape, at least 1024 |
+The dialog is one list of five under a picture of the choice; the Settings row names the one chosen. Stored, a choice
+is a layout (`original`, `wide`, `custom`) and, for the original layout, a picture mode (`default`, `stretch`, `custom`
+with a shape), as before the list was one.
+
+| Choice | Layout, picture | What it is | Canvas (height 768) |
+| --- | --- | --- | --- |
+| Original (the default) | original, default | The game's own shape with black borders: 16:9 (its art and desktop layout) or 4:3 (its iPad layout), whichever gives the larger picture on this screen. 20:9, 16:9 and 16:10 get 16:9; 3:2 and 4:3 get 4:3. | 1365 or 1024 |
+| Wide | wide | The whole screen (W from the screen's shape between 4:3 and 2.5:1), the controls sent to its edges and corners clear of the camera cutout (`HudLayout.safeLeft/Right`, from the display cutout), the ships moved apart ([HUD_LAYOUT.md](HUD_LAYOUT.md)). | W × 768 |
+| Custom | custom | Wide's screen with the controls where the player put them. | W × 768 |
+| Stretched | original, stretch | The Original picture pulled to the whole screen, unevenly. | 1365 or 1024 |
+| Other shape (experimental) | original, custom | A canvas of the chosen shape, in even scale, with borders if it differs from the screen. Phones (16:9 and wider) are offered 16:9, 18:9, 19.5:9, 20:9, 21:9, tablets 4:3, 3:2, 16:10, in both cases only those not wider than the screen, plus the screen's own shape if none matches. | 768 × shape, at least 1024 |
+
+Custom adds the **Arrange in the next game** switch (the arranger opens on the ship screen) and, once a game was
+played, the setup whose arrangement is shown with **Reset** (back to Wide's places). Custom's places are kept per mod
+setup ([HUD_LAYOUT.md](HUD_LAYOUT.md#per-setup)); the dialog
+shows and resets those of the setup played last. Layout, places and the arrange mark are in
+`screen.xml` (`layout`, `places@<setup key>`, `arrange`; `lastSetup`, `lastSetupName`; `placesMovedTo` records where the
+one arrangement kept before went, `SetupPlaces`).
 
 The game view is sized to the picture, so the borders are outside it and take no fingers; a drag that leaves the view
-continues. Screens without a touch layout (1280×720) fit evenly inside the view, or stretch under Stretch. The HUD stays a
-1024 wide block in the middle in every mode; the scene covers the canvas (`InGameState`, `TouchArt.cover`).
+continues. Screens without a touch layout (1280×720) fit evenly inside the view, or stretch under Stretch. In Original the HUD
+stays a 1024 wide block in the middle; the scene covers the canvas (`InGameState`, `TouchArt.cover`).
 
-Resolution, on screens at least 900 pixels tall: **Sharp** (the default) draws the frame at twice the canvas's pixels and
-scales it down, **Standard** draws it at the canvas's pixels and scales it up. Same layout and touch; Sharp keeps the
+Resolution, on screens at least 900 pixels tall, the **Sharp picture** switch: on (the default) draws the frame at twice the canvas's pixels and
+scales it down, off (Standard) draws it at the canvas's pixels and scales it up. Same layout and touch; Sharp keeps the
 art's and text's hard edges and costs four times the pixels. Nothing above double exists because the art is 1:1 at 768.
 
 ## Touch controls
@@ -569,7 +605,7 @@ on yet.
   wording), Don't run back on the launcher, the file in `files/lua-files/<account>/` (`run-as`), a planted symbolic link
   there neither read nor overwritten, the setting's confirmation, real files and `os.execute()` true only for a mod
   allowed with it on, `LUA <a function of the mod's that calls os.exit>` (debug ConsoleReceiver, in flight) and its
-  message, Clear mod files and Ask again (`.build/hs/reports/ps-m1b.md`).
+  message, Clear and Ask again (`.build/hs/reports/ps-m1b.md`).
 
 - `./gradlew --offline :savecore:test` (shared vectors), `:mods:test` (merge and MEGA against the website's
   fixtures; with `FTL_MODS_REAL=<folder>` also `RealModsTest`: the merge of real mod sets against the website's, from
@@ -666,7 +702,7 @@ on yet.
 - Debug console from adb (debug builds): `adb shell am broadcast -n dev.ftl911bob.unofficial/ftl.android.app.debug.ConsoleReceiver --es cmd "'STORE'"`; the same commands as the in-game console ([CONSOLE.md](CONSOLE.md)).
   Debug-only extras for the weapon bars: `weaponpower <slot>`, `weaponcharge <slot> <fraction>`, `touchweapons` (opens the
   touch weapon column); `reload` saves and loads the run as Continue does.
-- The in-game console (release builds too): Settings, Help, **Enable debug console** (off by default, from the next game started)
+- The in-game console (release builds too): Settings > Advanced, **Debug console** (off by default, from the next game started)
   puts a floating `>_` button over a run; a tap opens the console with the keyboard, a drag moves the button (kept for the next
   start, clamped to the screen). `ConsoleTest` checks the place arithmetic; the emulator check is in [CONSOLE.md](CONSOLE.md).
 - Hyperspace Lua bridge under ASan on the emulator: [tools/hs-lua-fuzz](../tools/hs-lua-fuzz/README.md).

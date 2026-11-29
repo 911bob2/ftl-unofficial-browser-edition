@@ -127,7 +127,7 @@ class GameActivity : Activity() {
                 }
                 GameFiles.install(launch?.files ?: app.gameData.files())
                 ModSession.current = launch?.session
-                startGame()
+                startGame(save.setup)
             } catch (e: ModLaunch.MissingMods) {
                 showError(e, "Mods missing")
             } catch (e: Exception) {
@@ -186,9 +186,48 @@ class GameActivity : Activity() {
             .show()
     }
 
-    private fun startGame() {
+    /**
+     * Wide and Custom keep the controls clear of a camera cutout: the part of the cutout's safe insets that falls on the
+     * game view, in canvas units (HudLayout). The picture itself still covers the whole view.
+     */
+    private fun safeArea(fit: ScreenFit, frameW: Int, frameH: Int, viewW: Int, viewH: Int) {
+        val layout = xyz.znix.xftl.game.HudLayout
+        if (fit.layout == ScreenFit.Layout.ORIGINAL || viewW <= 0) {
+            layout.safeLeft = 0; layout.safeRight = 0
+            return
+        }
+        // display cutouts exist from Android 9 (API 28)
+        var insetLeft = 0
+        var insetRight = 0
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val cutout = window.decorView.rootWindowInsets?.displayCutout
+            insetLeft = cutout?.safeInsetLeft ?: 0
+            insetRight = cutout?.safeInsetRight ?: 0
+        }
+        val left = (frameW - viewW) / 2
+        val unit = fit.canvasWidth(viewW, viewH) / viewW.toFloat()
+        layout.safeLeft = ((insetLeft - left).coerceAtLeast(0) * unit).toInt()
+        layout.safeRight = ((insetRight - (frameW - left - viewW)).coerceAtLeast(0) * unit).toInt()
+    }
+
+    /** A setup's name as the save list's badge has it. */
+    private fun setupName(setup: ftl.saves.Setup): String =
+        if (setup.vanilla) "No mods" else if (setup.mods.size == 1) setup.mods[0].name else "${setup.mods.size} mods"
+
+    private fun startGame(setup: ftl.saves.Setup) {
         val app = FtlApplication.app
         val fit = ScreenFit.load(this)
+        // Settings > Screen's layout of the flight controls (HudLayout) as it is now, Custom's places of this save's mod setup
+        // (SetupPlaces); the arranger's Done keeps them for the setup.
+        val setupKey = setup.key
+        val places = ScreenFit.setupPlaces(this)
+        places.migrate(runCatching { app.store.list().map { it.setup.key } }.getOrDefault(emptyList()) + setupKey)
+        ScreenFit.noteSetup(this, setupKey, setupName(setup))
+        xyz.znix.xftl.game.HudLayout.configure(fit.layout.key, places.places(setupKey))
+        xyz.znix.xftl.game.HudLayout.arrangeRequested = fit.layout == ScreenFit.Layout.CUSTOM && ScreenFit.arrangeRequested(this)
+        if (xyz.znix.xftl.game.HudLayout.arrangeRequested) ScreenFit.requestArrange(this, false)
+        val appContext = applicationContext
+        xyz.znix.xftl.game.HudLayout.onSaved = { text -> ScreenFit.savePlaces(appContext, setupKey, text) }
         renderer = GameRenderer(
             fit = fit,
             screenH = ScreenFit.screenSize(this).second,
@@ -212,8 +251,7 @@ class GameActivity : Activity() {
                 runOnUiThread {
                     AlertDialog.Builder(this)
                         .setTitle("Some content is missing")
-                        .setMessage("This save names content the current game files or mods lack. It was removed from the run:\n\n" +
-                            names.joinToString("\n") + "\n\nThe next save keeps the run without it.")
+                        .setMessage("Removed from the run, as the current game files or mods lack it:\n\n" + names.joinToString("\n"))
                         .setPositiveButton("OK", null)
                         .show()
                 }
@@ -240,11 +278,12 @@ class GameActivity : Activity() {
                 val (w, h) = fit.viewSize(frame.width, frame.height)
                 val now = view.layoutParams
                 if (now.width != w || now.height != h) view.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
+                safeArea(fit, frame.width, frame.height, w, h)
                 consoleButton?.place(frame.width, frame.height)
             }
         }
         frame.addView(view, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-        // The debug console's floating >_ button (launcher setting "Enable debug console", docs/CONSOLE.md).
+        // The debug console's floating >_ button (launcher setting "Debug console", docs/CONSOLE.md).
         if (ConsoleButton.enabled(this)) {
             consoleButton = ConsoleButton(this) { view.queueEvent { if (BrowserEngine.running()) BrowserEngine.consoleToggle() } }
             frame.addView(consoleButton)
@@ -449,13 +488,12 @@ class GameActivity : Activity() {
         val id = session?.id
         when {
             MemoryNotice.isOutOfMemory(e) -> dialog.setTitle(MemoryNotice.RAN_OUT_TITLE).setMessage(MemoryNotice.RAN_OUT_TEXT)
-            e is ModLaunch.MissingMods -> dialog.setTitle(title).setMessage((e.message ?: "") + "\n\nYour last save is kept on this device.")
-            importFailure(e) != null -> dialog.setTitle("This import cannot be played").setMessage(importFailure(e) + "\n\nThe save keeps the files from the original game. Your other saves are not affected.")
+            e is ModLaunch.MissingMods -> dialog.setTitle(title).setMessage(e.message ?: "")
+            importFailure(e) != null -> dialog.setTitle("This import cannot be played").setMessage(importFailure(e) + "\n\nThe save keeps the files from the original game.")
             causedByTheRun(e) && id != null -> dialog.setTitle("This run cannot be loaded")
-                .setMessage("It is damaged, or it was made for other game files or mods, so this save cannot go on from it. Your other saves are not affected.\n\nYou can keep this save for now, or delete it.")
+                .setMessage("It is damaged, or it was made for other game files or mods.")
                 .setNegativeButton("Delete this save") { _, _ -> deleteAsked = id; finish() }
-            else -> dialog.setTitle(title).setMessage("The game hit an error it cannot recover from. Your last save is kept on this device.\n\n" +
-                "If this keeps happening, export the log from Settings, under Help, and send it with your report.\n\nDetails: " + (e.message ?: e.javaClass.simpleName))
+            else -> dialog.setTitle(title).setMessage("Your last save is kept. To report this, export the log under Settings > Advanced.\n\n" + (e.message ?: e.javaClass.simpleName))
         }
         dialog.show()
     }

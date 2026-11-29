@@ -1,4 +1,4 @@
-// A run moved between Hyperspace, Multiverse and no mods through Saves > the save > Advanced: mods, on real files, against
+// A run moved between Hyperspace, Multiverse and no mods through Saves > the save > Mods, on real files, against
 // the disposable 8084 fixture. MODMOVE_HS=<Hyperspace.ftl> MODMOVE_MV=<assets,data> (no mod content in Git; without them
 // this skips). Each move loads the run in the new set, plays it and saves it, and the mod-set lock follows.
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ const engineUp = async page => {
   assert.equal(await page.evaluate(() => !!window.ftlEngine), true, await page.locator('#message').textContent());
   if ((await snapshot(page)).window === 'WelcomeChoiceBox') { await page.locator('#game').press('1'); await page.waitForFunction(() => JSON.parse(window.ftlEngine.debugSnapshot()).window !== 'WelcomeChoiceBox'); }
 };
-/** Saves > the save > Advanced: mods: removes the rows named, adds the library files named, applies. */
+/** Saves > the save > Mods: removes the rows named, adds the library files named, applies. */
 async function change(page, id, remove, add, wanted) {
   await savesPage(page);
   await row(page, id).locator('details.row-menu > summary').click(); await row(page, id).locator('[data-action="mods"]').click();

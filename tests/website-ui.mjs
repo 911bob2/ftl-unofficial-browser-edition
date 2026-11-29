@@ -34,8 +34,8 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
    const capture=async label=>{for(const width of widths){await shot.setViewportSize({width,height:1000});await shot.evaluate(()=>document.fonts.ready);assert.ok(await shot.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal overflow '+width+' '+label);await shot.screenshot({path:root+'/screenshots/'+name+'-'+label+'-'+width+'.png',fullPage:true});}await shot.setViewportSize({width:1440,height:1000});};
    const ready=()=>shot.waitForSelector('body[data-session-ready="true"]');
    await shot.goto(origin);await ready();await shot.locator('#consent-panel').waitFor();await capture('consent');
-   await shot.locator('#consent-agree').click();await shot.locator('#mode-panel').waitFor();await capture('mode');
-   await shot.locator('#mode-cloud').click();await shot.locator('#register-panel').waitFor();await capture('register');
+   await shot.locator('#consent-agree').click();await shot.locator('#login-panel').waitFor();await capture('signin-first');
+   await shot.locator('#login-register').click();await shot.locator('#register-panel').waitFor();await capture('register');
    await shot.locator('#register-signin').click();await shot.locator('#login-panel').waitFor();await capture('signin-with-local');
    await shot.locator('#play-local').click();await shot.waitForSelector('body[data-auth-state="local"][data-session-ready="true"]');await capture('local-play');
    for(const view of ['saves','logs','about']){await shot.goto(origin+'/?view='+view);await ready();await capture('local-'+view);}
@@ -54,7 +54,7 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
    // Local-only mode with a real game file: launch, save durably, leave, come back.
    const local=await browser.newContextWithoutOnboarding({viewport:{width:1440,height:1000}}),lp=await local.newPage(),traffic=[];lp.setDefaultTimeout(60000);lp.on('pageerror',e=>errors.push(e.message));
    lp.on('request',r=>{const u=new URL(r.url());if(u.origin===origin&&u.pathname.startsWith('/api/'))traffic.push(r.method()+' '+u.pathname);});
-   await lp.goto(origin);await lp.locator('#consent-agree').click();await lp.locator('#mode-local').click();await lp.waitForSelector('body[data-auth-state="local"][data-session-ready="true"]');
+   await lp.goto(origin);await lp.locator('#consent-agree').click();await lp.locator('#play-local').click();await lp.waitForSelector('body[data-auth-state="local"][data-session-ready="true"]');
    await lp.locator('#local-assets input').setInputFiles(process.env.FTL_DAT_PATH??'game-files/ftl.dat');await lp.waitForFunction(()=>document.querySelector('[data-local-status]').textContent.startsWith('Ready'),{},{timeout:120000});
    await lp.locator('#launch').click();await lp.waitForFunction(()=>!!window.ftlEngine,{},{timeout:120000});await lp.locator('#game-loading').waitFor({state:'hidden'});
    const durable=await lp.evaluate(()=>window.ftlSaveDurably());assert.equal(durable.saved,true);assert.equal(durable.backend,'device');assert.equal(durable.synced,false);

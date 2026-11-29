@@ -3,6 +3,7 @@ import {createFramePacer} from './frame-pacer.mjs';
 import {createBenchmark} from './benchmark.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from './vendor/fflate-0.8.3.mjs';
 import {diagnosticArchive,diagnosticCheckpointFiles} from './diagnostic-export.mjs';
+import {readStore,writeStore,placesFor,migrateStore} from './layout-setting.mjs';
 // node:assert/strict's subset the shared checks use (self-tests-saves.mjs, self-tests-mods.mjs): deepEqual compares
 // structure, not key order.
 const same=(a,b)=>{if(Object.is(a,b))return true;if(typeof a!=='object'||typeof b!=='object'||!a||!b||Object.getPrototypeOf(a)!==Object.getPrototypeOf(b))return false;
@@ -181,4 +182,34 @@ export async function diagnosticExportChecks(){
   assert.deepEqual(diagnosticCheckpointFiles([record(0,'<incomplete>')]),{});
   assert.deepEqual(diagnosticCheckpointFiles([record(-1,'bad'),record(0,'bad',513),{eventName:'checkpoint.part',payload:{id:'../invalid',name:'profile',part:0,parts:1,data:'bad'}}]),{});
   return 'PASS ZIP supplement preserves compressed server entries, offline archive, Unicode, invalid archives and complete/incomplete checkpoint assembly';
+}
+
+// Settings > Layout's Custom arrangement per mod setup (web/layout-setting.mjs, docs/HUD_LAYOUT.md "Per setup"): each
+// setup keeps its own, a new setup starts from Wide, Reset clears only its setup, and the one arrangement kept
+// before goes to every setup of this browser's saves once.
+export async function hudLayoutStoreChecks(){
+  const memory=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),raw:m};};
+  const mv='c0ffee'+'0'.repeat(58),out=[];
+  let st=memory();
+  let s=readStore(st);assert.deepEqual([s.mode,s.setups,s.legacy],['original',{},null],'nothing stored: Original, no arrangement');
+  s.mode='custom';s.setups={vanilla:'crew:0,0.5,0,0',[mv]:'status:0.5,0,0,0'};writeStore(s,st);
+  s=readStore(st);assert.equal(placesFor(s,'vanilla'),'crew:0,0.5,0,0','vanilla keeps its arrangement');assert.equal(placesFor(s,mv),'status:0.5,0,0,0','Multiverse keeps its own');
+  assert.equal(placesFor(s,'hs-only'),'','a new setup starts from Wide');
+  s.setups={...s.setups,[mv]:''};writeStore(s,st);s=readStore(st);
+  assert.equal(placesFor(s,mv),'','Reset clears that setup');assert.equal(placesFor(s,'vanilla'),'crew:0,0.5,0,0','and leaves the others');
+  out.push('per setup: kept apart, a new one from Wide');
+  // the old single arrangement
+  st=memory();st.setItem('ftl-hud-layout',JSON.stringify({mode:'custom',places:'crew:0,1,0,-4'}));
+  s=readStore(st);assert.equal(s.legacy,'crew:0,1,0,-4','the old arrangement is read');assert.equal(s.mode,'custom','the old mode is kept');
+  s.setups={[mv]:'status:0.5,0,0,0'};
+  const m=migrateStore(s,['vanilla',mv,'vanilla',null,'hs']);writeStore(m,st);s=readStore(st);
+  assert.deepEqual(s.movedTo,['vanilla','hs'],'it went to the setups without their own');
+  assert.equal(placesFor(s,'vanilla'),'crew:0,1,0,-4','vanilla has it');assert.equal(placesFor(s,mv),'status:0.5,0,0,0','Multiverse keeps its own');
+  assert.equal(s.legacy,null,'the old key is gone');assert.equal(JSON.parse(st.getItem('ftl-hud-layout')).places,undefined,'nothing of the old form stays');
+  assert.equal(migrateStore(s,['later']),s,'once: a later setup starts from Wide');assert.equal(placesFor(s,'later'),'','a later setup has none');
+  out.push('the old arrangement moved to vanilla and hs');
+  // broken storage
+  st=memory();st.setItem('ftl-hud-layout','{nope');s=readStore(st);assert.deepEqual([s.mode,s.setups],['original',{}],'unreadable: the defaults');
+  // the page's unit runner takes a string as a pass only when it starts with PASS (web/diagnostics.mjs record)
+  return 'PASS HUD layout '+out.join('; ');
 }

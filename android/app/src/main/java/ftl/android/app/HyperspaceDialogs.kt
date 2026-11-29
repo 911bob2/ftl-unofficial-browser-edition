@@ -31,8 +31,7 @@ import kotlinx.coroutines.withContext
 
 const val HS_WARNING_TITLE = "Hyperspace mod without Hyperspace"
 
-fun hsWarningText(mod: ModLibrary.Mod) = "${mod.heading} needs Hyperspace.ftl, " +
-    "Hyperspace's own data, loaded first. Without it some Hyperspace images and text are missing."
+fun hsWarningText(mod: ModLibrary.Mod) = "${mod.heading} needs Hyperspace.ftl loaded first. Without it some images and text are missing."
 
 /** The warning: Enable Hyperspace, Run anyway or Cancel. save: the name of the save that is starting, or null for a new one. */
 @Composable
@@ -44,8 +43,6 @@ fun HyperspaceWarning(mod: ModLibrary.Mod, save: String?, onEnable: () -> Unit, 
     }) {
         save?.let { Txt(it, Ftl.label) }
         Txt(hsWarningText(mod))
-        Txt(if (save != null) "This save's mods change only under ⋯ > Advanced. Enable Hyperspace takes you there, or to a new save."
-            else "Enable Hyperspace puts Hyperspace.ftl first in this save's mods.", Ftl.small)
     }
 }
 
@@ -57,7 +54,7 @@ fun HyperspaceForSave(save: String, onAdvanced: () -> Unit, onNewSave: () -> Uni
         FtlButton("New save with Hyperspace", onNewSave)
         FtlButton("Change this save's mods", onAdvanced, kind = ButtonKind.PRIMARY)
     }) {
-        Txt("A save is locked to its mods. Add Hyperspace.ftl to this save's mods under Advanced, where you confirm the change, or start a new save with Hyperspace and these mods.")
+        Txt("Changing this save's mods can break its run.")
     }
 }
 
@@ -113,26 +110,26 @@ fun GetHyperspace(onSignIn: () -> Unit, onDone: (ModLibrary.Mod?) -> Unit) {
     }
     val cancel = @Composable { FtlButton("Cancel", { onDone(null) }, kind = ButtonKind.GHOST) }
     val page = @Composable { FtlButton("Official page", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.mods.hyperspacePage))) } }) }
-    val elsewhere = @Composable { Txt("Or get Hyperspace.ftl from its official release page (${app.mods.hyperspacePage}) and add it, or the release zip, under Mods.", Ftl.small) }
+    val elsewhere = @Composable { Txt("Or get it from the official page and add it under Mods.", Ftl.small) }
     when (val s = state) {
         Get.Looking -> FtlDialog("Hyperspace", { onDone(null) }, { cancel() }) { Txt("Looking for Hyperspace on the server…", Ftl.small) }
         Get.SignIn -> FtlDialog("Sign in to download Hyperspace", { onDone(null) }, { cancel(); page(); FtlButton("Sign in", { onDone(null); onSignIn() }, kind = ButtonKind.PRIMARY) }) {
-            Txt("$what is not on this device. Signed in, you can download it from this server.")
+            Txt("$what is not on this device.")
             elsewhere()
         }
         Get.Unreachable -> FtlDialog("Hyperspace is not on this device", { onDone(null) }, { cancel(); page(); FtlButton("Try again", { tries++ }, kind = ButtonKind.PRIMARY) }) {
-            Txt("The server cannot be reached right now (offline?).")
+            Txt("The server cannot be reached.")
             elsewhere()
         }
         is Get.NotOffered -> FtlDialog(if (s.checking) "Hyperspace is not ready on this server" else "This server does not offer Hyperspace", { onDone(null) }, {
             cancel(); page(); if (s.checking) FtlButton("Try again", { tries++ }, kind = ButtonKind.PRIMARY)
         }) {
-            Txt(if (s.checking) "This server is still checking its copy of $what. Try again in a moment." else "$what is not on this device, and this server does not offer it.")
+            Txt(if (s.checking) "This server is still checking its copy of $what." else "$what is not on this device.")
             elsewhere()
         }
         Get.Ask -> FtlDialog("Download Hyperspace?", { onDone(null) }, { cancel(); FtlButton("Download ${"%.1f".format(entry.size / 1048576.0)} MB", { download() }, kind = ButtonKind.PRIMARY) }) {
-            Txt("$what is not on this device. Download it from this server (${app.account.user?.server ?: ""})? It is the file our mod catalogue pins, from Hyperspace's own release (GPL-3.0-or-later).")
-            Txt("Source: ${app.mods.hyperspacePage}", Ftl.small)
+            Txt("$what, from ${app.account.user?.server?.substringAfter("://") ?: "this server"}.")
+            Txt("Hyperspace's own release (GPL-3.0-or-later): ${app.mods.hyperspacePage}", Ftl.small)
         }
         is Get.Downloading -> FtlDialog("Downloading Hyperspace", {}, {}) { Txt("Downloading $what… ${s.percent}%", Ftl.small) }
         is Get.Failed -> FtlDialog("Hyperspace did not download", { onDone(null) }, { cancel(); page(); FtlButton("Try again", { download() }, kind = ButtonKind.PRIMARY) }) {

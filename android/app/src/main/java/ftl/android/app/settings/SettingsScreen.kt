@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,9 +53,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
-import ftl.android.app.BuildConfig
 import ftl.android.app.FtlApplication
 import ftl.android.app.ScreenDialog
+import ftl.android.app.SignOut
+import ftl.android.app.sync.Account
 import ftl.android.app.game.Magnifier
 import ftl.android.app.game.ScreenFit
 import ftl.android.app.game.Zoom
@@ -66,7 +69,9 @@ import ftl.android.app.ui.Ftl
 import ftl.android.app.ui.FtlButton
 import ftl.android.app.ui.FtlDialog
 import ftl.android.app.ui.FtlSwitch
+import ftl.android.app.ui.OptionRow
 import ftl.android.app.ui.Panel
+import ftl.android.app.ui.Segmented
 import ftl.android.app.ui.Tick
 import ftl.android.app.ui.Txt
 import ftl.android.app.ui.clock
@@ -81,48 +86,33 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A row that opens something: what it is on the left, what it is set to below, an arrow on the right. */
-@Composable
-private fun OptionRow(title: String, value: String, onClick: () -> Unit, picture: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().border(1.dp, Ftl.line).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(title, Ftl.label)
-            Txt(value, Ftl.small)
-        }
-        picture?.invoke()
-        Txt("›", Ftl.h1.copy(color = Ftl.secondary), Modifier.clearAndSetSemantics {})
-    }
-}
-
 /**
  * A row that turns something on or off, the whole row being the target; dimmed while it has no effect ([active]); [framed]:
- * in a frame like the option rows beside it.
+ * in a frame like the option rows beside it. [text]: a few words under the name, only where the name does not say it.
  */
 @Composable
-internal fun SwitchRow(title: String, text: String, on: Boolean, active: Boolean = true, framed: Boolean = false, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, text: String?, on: Boolean, active: Boolean = true, framed: Boolean = false, onChange: (Boolean) -> Unit) {
     val frame = if (framed) Modifier.border(1.dp, Ftl.line) else Modifier
-    Row(Modifier.fillMaxWidth().then(frame).toggleable(on, role = Role.Switch, onValueChange = onChange)
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).then(frame).toggleable(on, role = Role.Switch, onValueChange = onChange)
         .then(if (framed) Modifier.padding(horizontal = 12.dp, vertical = 10.dp) else Modifier).alpha(if (active) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(title, Ftl.label)
-            Txt(text, Ftl.small)
+            if (text != null) Txt(text, Ftl.small)
         }
         FtlSwitch(on)
     }
 }
 
 /**
- * The launcher's settings, over the screen they were opened from: a page that fits in one look, each choice a row that opens
- * its own dialog. They belong to this device, not to a save. Saves are here only as a way in: each save's own ⋯ menu exports
- * it too, and New save imports too.
- *
- * withSaves: false until the device has saves to speak of (no account or game files chosen yet); the log stays reachable,
- * since those steps can fail too.
+ * The launcher's settings, over the screen they were opened from: one page, each choice a switch or a row that opens its
+ * own dialog. They belong to this device, not to a save. Game is what a player sets for play; App is the icon and the
+ * updates; Account (signed in only) has Sign out, the one place it is; Advanced, closed until it is asked for or
+ * something in it is on, holds what is for problems, testing and trusted mods: the debug log, the debug console and the
+ * Lua sandbox. A save's export is in its own ⋯ menu and import is on the saves list.
  */
 @Composable
-fun SettingsPage(withSaves: Boolean, onChanged: () -> Unit, onClose: () -> Unit) {
+fun SettingsPage(user: Account.User?, onSignOut: () -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val page = Modifier.widthIn(max = 820.dp).fillMaxWidth()
     // The empty pointer input takes every touch, so that none reaches the screen lying underneath.
@@ -136,37 +126,53 @@ fun SettingsPage(withSaves: Boolean, onChanged: () -> Unit, onClose: () -> Unit)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp), contentAlignment = Alignment.TopCenter) {
             val twoColumns = maxWidth >= 680.dp
-            val version = @Composable { Txt("FTL Unofficial ${BuildConfig.VERSION_NAME}", Ftl.small, Modifier.padding(start = 4.dp)) }
             if (twoColumns) Row(page, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) { GameSection() }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    GeneralSection()
-                    if (withSaves) SavesSection(onChanged, onClose)
-                    version()
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    UpdatesSection()
-                    ModScriptsSection()
-                    LogSection()
+                    AppSection()
+                    if (user != null) AccountSection(user, onSignOut)
+                    AdvancedSection()
                 }
             } else Column(page, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                GeneralSection()
-                if (withSaves) SavesSection(onChanged, onClose)
-                UpdatesSection()
-                ModScriptsSection()
-                LogSection()
-                version()
+                GameSection()
+                AppSection()
+                if (user != null) AccountSection(user, onSignOut)
+                AdvancedSection()
             }
         }
     }
 }
 
+/** Who is signed in and where, with Sign out (it asks first: SignOut). */
 @Composable
-private fun GeneralSection() {
+private fun AccountSection(user: Account.User, onSignOut: () -> Unit) {
+    Panel(tab = "Account") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Txt(user.username, Ftl.label)
+                Txt(user.server.substringAfter("://"), Ftl.small)
+            }
+            FtlButton(SignOut.YES, onSignOut)
+        }
+    }
+}
+
+/** What Settings > Screen is set to: the layout's name, and Standard where the sharper picture was turned off. */
+internal fun screenValue(fit: ScreenFit, sharpOffered: Boolean): String {
+    val layout = when {
+        fit.layout == ScreenFit.Layout.WIDE -> "Wide"
+        fit.layout == ScreenFit.Layout.CUSTOM -> "Custom"
+        fit.mode == ScreenFit.Mode.DEFAULT -> "Original"
+        fit.mode == ScreenFit.Mode.STRETCH -> "Stretched"
+        else -> "Other shape ${fit.ratio?.label ?: ""}".trim()
+    }
+    return if (sharpOffered && !fit.sharp) "$layout · Standard resolution" else layout
+}
+
+@Composable
+private fun GameSection() {
     val context = LocalContext.current
     val app = FtlApplication.app
-    val icons = remember { IconState(AppIcons(context)) }
-    // Not the chooser's: closing it right after a tap must not lose the answer.
-    val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<String?>(null) }
     var fit by remember { mutableStateOf(ScreenFit.load(context)) }
     var language by remember { mutableStateOf(GameLanguage.read(app.store.settings())) }
@@ -174,32 +180,25 @@ private fun GeneralSection() {
     var magnifier by remember { mutableStateOf(Magnifier.enabled(context)) }
     var zoomOn by remember { mutableStateOf(Zoom.enabled(context)) }
     var zoom by remember { mutableStateOf(Zoom.load(context)) }
-    Panel(tab = "General") {
-        val mode = when (fit.mode) {
-            ScreenFit.Mode.DEFAULT -> "Default"
-            ScreenFit.Mode.STRETCH -> "Stretch"
-            ScreenFit.Mode.CUSTOM -> "Custom ${fit.ratio?.label ?: ""}".trim()
-        }
-        OptionRow("Screen", mode + if (ScreenFit.screenSize(context).second >= ScreenFit.SHARP_FROM) " · " + (if (fit.sharp) "Sharp" else "Standard") else "", { dialog = "screen" })
+    Panel(tab = "Game") {
+        OptionRow("Screen", screenValue(fit, ScreenFit.screenSize(context).second >= ScreenFit.SHARP_FROM), { dialog = "screen" })
+        OptionRow("Language", GameLanguage.label(language), { dialog = "language" })
         OptionRow("Haptics", haptics, { dialog = "haptics" })
-        SwitchRow("Magnifier", "While a finger is held on the game, shows what is under it, larger. Slide onto a small button, then lift. From the next time a game starts.", magnifier, framed = true) { on ->
+        SwitchRow("Magnifier", "Enlarges what is under a held finger", magnifier, framed = true) { on ->
             Magnifier.setEnabled(context, on)
             magnifier = on
         }
-        SwitchRow("Pinch to zoom", "Two fingers pinch the game larger and move it; a two-finger tap goes back to 1x. From the next time a game starts.", zoomOn, framed = true) { on ->
+        SwitchRow("Pinch to zoom", "A two-finger tap goes back to 1x", zoomOn, framed = true) { on ->
             Zoom.setEnabled(context, on)
             zoomOn = on
         }
         if (zoomOn) OptionRow("Minimap", Zoom.describe(zoom), { dialog = "minimap" })
-        OptionRow("Language", GameLanguage.label(language), { dialog = "language" })
-        if (icons.supported) OptionRow("App icon", if (icons.random) "Random, now ${icons.current.title}" else icons.current.title, { dialog = "icon" }) { IconImage(icons.current, 36) }
     }
     when (dialog) {
         "screen" -> ScreenDialog { dialog = null; fit = ScreenFit.load(context) }
         "haptics" -> HapticsDialog { dialog = null; haptics = hapticsValue(context) }
         "minimap" -> MinimapDialog(zoom, { s -> Zoom.save(context, s); zoom = s }) { dialog = null }
         "language" -> FtlDialog("Language", { dialog = null }, { FtlButton("Cancel", { dialog = null }) }) {
-            Txt("The game's language, from the next time a game starts. This launcher stays in English.", Ftl.small)
             val shown = GameLanguage.CHOICES + listOfNotNull(language?.takeIf { code -> code != "en" && GameLanguage.CHOICES.none { it.first == code } }?.let { it to it })
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((code, name) in shown) ChoiceRow(name, language == code || code == "" && language == "en") {
@@ -209,24 +208,18 @@ private fun GeneralSection() {
                 }
             }
         }
-        "icon" -> if (icons.supported) IconDialog(icons, scope) { dialog = null }
     }
-    IconQuestions(icons)
 }
 
-/** Settings > Pinch to zoom's minimap: on or off, its size, and back to its first place. It is dragged by its bar in the game. */
+/** Settings > Minimap (with Pinch to zoom on): shown or not, its size, and back to its first place. It is dragged by its bar in the game. */
 @Composable
 private fun MinimapDialog(s: Zoom.Settings, onChange: (Zoom.Settings) -> Unit, onClose: () -> Unit) {
     FtlDialog("Minimap", onClose, { FtlButton("Done", onClose, kind = ButtonKind.PRIMARY) }) {
-        SwitchRow("Show the minimap", "While zoomed: the whole screen, small, with the part in view framed. Touch it to look elsewhere; drag its bar to move it; its 1x button goes back to 1x.", s.minimap) {
-            onChange(s.copy(minimap = it))
-        }
+        SwitchRow("Show while zoomed", null, s.minimap) { onChange(s.copy(minimap = it)) }
         Txt("Size", Ftl.label)
-        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (size in Zoom.Size.entries) ChoiceRow(size.label, s.size == size) { onChange(s.copy(size = size)) }
-        }
+        Segmented(Zoom.Size.entries.map { it.label }, s.size.ordinal, name = "Size") { onChange(s.copy(size = Zoom.Size.entries[it])) }
         val home = s.placeX == Zoom.DEFAULT_X && s.placeY == Zoom.DEFAULT_Y
-        FtlButton(if (home) "In its first place (top right)" else "Put it back top right", { onChange(s.copy(placeX = Zoom.DEFAULT_X, placeY = Zoom.DEFAULT_Y)) }, enabled = !home)
+        FtlButton("Move back to the top right", { onChange(s.copy(placeX = Zoom.DEFAULT_X, placeY = Zoom.DEFAULT_Y)) }, enabled = !home)
     }
 }
 
@@ -270,10 +263,7 @@ private fun IconDialog(state: IconState, scope: CoroutineScope, onClose: () -> U
 
     // One row where the screen is wide enough, so that landscape needs no scrolling; three rows of three otherwise.
     FtlDialog("App icon", onClose, { FtlButton("Done", onClose, kind = ButtonKind.PRIMARY) }, wide = true) {
-        SwitchRow("Random",
-            if (state.random) "A new icon each time you leave the app or restart the device, but not while a game is open."
-            else "Off: the icon stays as you choose below.",
-            state.random) { apply(null, it) }
+        SwitchRow("Random", "A new icon each time you leave the app", state.random) { apply(null, it) }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // A tile needs room for its longest label, whole, at the player's font size.
             val tile = 66.dp * LocalDensity.current.fontScale
@@ -284,12 +274,8 @@ private fun IconDialog(state: IconState, scope: CoroutineScope, onClose: () -> U
                 }
             }
         }
-        val changed = state.changedTo
-        Txt(when {
-            state.random -> "Showing now: ${state.current.title}. Choose an icon to keep it and turn Random off."
-            changed != null -> "${changed.title} is your icon. Your home screen shows it within a few seconds."
-            else -> "Tap an icon to use it. Your home screen shows it within a few seconds, and the app stays open."
-        }, Ftl.small)
+        // Said only after a change: the home screen takes a moment, which would otherwise look like nothing happened.
+        if (state.changedTo != null) Txt("Your home screen shows it within a few seconds.", Ftl.small)
     }
 }
 
@@ -302,11 +288,10 @@ private fun IconQuestions(state: IconState) {
             FtlButton("Continue", { state.warning = null; go() }, kind = ButtonKind.PRIMARY)
         }) {
             Txt("Some home screen apps remove the icon you placed when an app changes its icon. If yours does, add it again from the app list.")
-            Txt("Your saves are not affected. This is asked only once.", Ftl.small)
         }
     }
     if (state.refused) FtlDialog("Icon not changed", { state.refused = false }, { FtlButton("OK", { state.refused = false }, kind = ButtonKind.PRIMARY) }) {
-        Txt("This device does not let apps change their icon, so it stays on the standard one.")
+        Txt("This device does not let apps change their icon.")
     }
 }
 
@@ -333,39 +318,29 @@ private fun IconImage(icon: AppIcon, sizeDp: Int) {
     if (shown != null) Image(shown, null, Modifier.size(sizeDp.dp)) else Spacer(Modifier.size(sizeDp.dp))
 }
 
+/**
+ * The app itself: its icon, Check for updates (now, whatever the switch) and the automatic check's switch
+ * (docs/ANDROID.md, "Updates"). The row names this version, so the page has no other version line.
+ */
 @Composable
-private fun SavesSection(onChanged: () -> Unit, onClose: () -> Unit) {
-    // An imported save is what the player came for: back to the list, where it now is.
-    val files = rememberSaveFiles { onChanged(); onClose() }
-    var picking by remember { mutableStateOf(false) }
-    val saves = remember { SaveFileIo.exportable() }
-    Panel(tab = "Saves") {
-        Txt("Keep a save as a file, or move it to another device or the website. Mods are not in the file: the other device needs the same mod files.", Ftl.small)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FtlButton("Import a save", files.import)
-            FtlButton("Export a save", { saves.singleOrNull()?.let { files.export(it.first, it.second) } ?: run { picking = true } }, enabled = saves.isNotEmpty())
-        }
-    }
-    if (picking) ExportPicker(saves, { picking = false }) { id, name -> picking = false; files.export(id, name) }
-    files.dialogs()
-}
-
-/** Check for updates (now, whatever the switch) and the automatic check's switch (docs/ANDROID.md, "Updates"). */
-@Composable
-private fun UpdatesSection() {
+private fun AppSection() {
     val context = LocalContext.current
     val updates = FtlApplication.app.updates
+    // Not the icon chooser's: closing it right after a tap must not lose the answer.
     val scope = rememberCoroutineScope()
+    val icons = remember { IconState(AppIcons(context)) }
+    var choosingIcon by remember { mutableStateOf(false) }
     var auto by remember { mutableStateOf(updates.auto) }
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<UpdateCheck.Result?>(null) }
-    Panel(tab = "Updates") {
+    Panel(tab = "App") {
+        if (icons.supported) OptionRow("App icon", if (icons.random) "Random" else icons.current.title, { choosingIcon = true }) { IconImage(icons.current, 36) }
         val mine = updates.current
         OptionRow("Check for updates", when (val r = result) {
-            null -> if (checking) "Version $mine · asking GitHub…" else "Version $mine · tap to check now"
-            UpdateCheck.Result.UpToDate -> "Version $mine · You have the latest version"
-            is UpdateCheck.Result.Available -> "Version ${r.release.version} is available (you have $mine)"
-            is UpdateCheck.Result.Failed -> "Version $mine · ${r.reason}"
+            null -> if (checking) "Checking…" else "Version $mine"
+            UpdateCheck.Result.UpToDate -> "Version $mine is the latest"
+            is UpdateCheck.Result.Available -> "Version ${r.release.version} is available"
+            is UpdateCheck.Result.Failed -> r.reason
         }, {
             if (!checking) {
                 checking = true
@@ -377,44 +352,28 @@ private fun UpdatesSection() {
             }
         })
         (result as? UpdateCheck.Result.Available)?.let { a -> FtlButton("Download", { Updates.open(context, a.release) }, kind = ButtonKind.PRIMARY) }
-        SwitchRow("Check for updates automatically",
-            if (auto) "On. Once a day the launcher asks GitHub whether a newer version is out. Only this app's version is sent, nothing about you or this device."
-            else "Off: no request is made. Check for updates asks GitHub when you tap it.",
-            auto, framed = true) { on -> updates.auto = on; auto = on }
+        SwitchRow("Check automatically", "Asks GitHub once a day", auto, framed = true) { on -> updates.auto = on; auto = on }
     }
+    if (choosingIcon && icons.supported) IconDialog(icons, scope) { choosingIcon = false }
+    IconQuestions(icons)
 }
 
 /**
- * "Disable Lua sandboxing (dangerous)" (sweep M1b, docs/HS_LUA.md): off by default, per device. On, mods the player
- * lets run (asked again with the dangers) get real files in this app's storage and /system/bin/sh. Turning it on asks
- * twice; turning it off asks nothing.
+ * What a player seldom needs and what can do harm, one level down: the debug log with its export (docs/ANDROID.md, "Debug
+ * log"), the debug console (docs/CONSOLE.md) and "Disable Lua sandboxing (dangerous)" (sweep M1b, docs/HS_LUA.md: off by
+ * default, per device; on, mods the player lets run get real files in this app's storage and /system/bin/sh; turning it on
+ * asks with the dangers, turning it off asks nothing). Closed at first; open when one of the three is on, so that what is
+ * switched on is in sight.
  */
 @Composable
-private fun ModScriptsSection() {
-    val context = LocalContext.current
-    var on by remember { mutableStateOf(ftl.android.app.mods.LuaSandbox.unsandboxed(context)) }
-    var confirm by remember { mutableStateOf(false) }
-    Panel(tab = "Mod scripts") {
-        SwitchRow("Disable Lua sandboxing (dangerous)",
-            if (on) "On. Mods you allow again when a game starts can use this app's files and run programs."
-            else "Off: mod scripts keep their files in a private folder and cannot run programs. Only for mods you trust.",
-            on, framed = true) { want -> if (want) confirm = true else { ftl.android.app.mods.LuaSandbox.setUnsandboxed(context, false); on = false } }
-    }
-    if (confirm) FtlDialog("Disable Lua sandboxing?", { confirm = false }, {
-        FtlButton("Cancel", { confirm = false }, kind = ButtonKind.GHOST)
-        FtlButton("Disable sandboxing", { ftl.android.app.mods.LuaSandbox.setUnsandboxed(context, true); on = true; confirm = false }, kind = ButtonKind.DANGER)
-    }) {
-        Txt("Only for mods you trust. A mod could delete your saves, read your account sign-in and send it anywhere.")
-        Txt("Scripts of the mods you allow then read and write this app's own files, not a private folder, and run programs on this device as this app (/system/bin/sh), which can reach the network. Each mod that uses files or programs is asked about again when a game starts. Mods you do not allow stay sandboxed.", Ftl.small)
-        Txt("You can turn it off at any time; that needs no confirmation.", Ftl.small)
-    }
-}
-
-@Composable
-private fun LogSection() {
+private fun AdvancedSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(DebugLog.enabled) }
+    var console by remember { mutableStateOf(ftl.android.app.game.ConsoleButton.enabled(context)) }
+    var unsandboxed by remember { mutableStateOf(ftl.android.app.mods.LuaSandbox.unsandboxed(context)) }
+    var open by rememberSaveable { mutableStateOf(enabled || console || unsandboxed) }
+    var confirm by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     var exporting by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -437,35 +396,50 @@ private fun LogSection() {
                         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
                         out.use { DebugLog.export(context, it) }
                     }
-                    Toast.makeText(context, "Log saved. Attach that file when you report the problem.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Log saved.", Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
                     runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
                     android.util.Log.w("FTL", "Log export failed", e)
-                    problem = "The log could not be written there. Try saving it somewhere else."
+                    problem = "The log could not be written there."
                 } finally {
                     exporting = false
                 }
             }
         }
     }
-    Panel(tab = "Help") {
-        SwitchRow("Debug log",
-            if (enabled) "On. Repeat the problem, then export the log. It keeps the latest 2 MB."
-            else "Keeps a detailed record to help track down a problem. Leave it off otherwise.",
-            enabled) { enabled = it; DebugLog.enabled = it; tick++ }
-        Txt("It holds what the app and game did, and this device's model and Android version, with passwords and email addresses taken out. It stays here until you export it. A short crash report is always kept.", Ftl.small)
-        Txt(listOfNotNull(if (bytes == 0L) "Nothing recorded yet" else "Recorded: " + if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB", lastProblem?.let { "last problem ${clock(it)}" }).joinToString(" · "),
-            Ftl.small.copy(color = if (lastProblem != null) Ftl.accent else Ftl.muted))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FtlButton(if (exporting) "Exporting…" else "Export log", { create.launch("ftl-debug-log-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")) + ".txt") }, enabled = !exporting && (bytes > 0 || enabled))
-            FtlButton("Clear", { DebugLog.clear(); tick++ }, kind = ButtonKind.GHOST, enabled = bytes > 0)
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).border(1.dp, Ftl.line)
+        .clickable(role = Role.Button, onClickLabel = if (open) "Close" else "Open") { open = !open }.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Txt("Advanced", Ftl.label)
+            Txt("Debug log, debug console, Lua sandbox", Ftl.small)
+        }
+        Txt(if (open) "▾" else "▸", Ftl.h2.copy(color = Ftl.secondary), Modifier.clearAndSetSemantics {})
+    }
+    if (open) Panel {
+        SwitchRow("Debug log", "For reporting a problem", enabled) { enabled = it; DebugLog.enabled = it; tick++ }
+        // What there is to send, and what is in it: shown once there is a log or a crash report to export.
+        if (enabled || bytes > 0) {
+            Txt(listOfNotNull(if (bytes == 0L) "Nothing recorded yet" else "Recorded: " + if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB", lastProblem?.let { "last problem ${clock(it)}" }).joinToString(" · "),
+                Ftl.small.copy(color = if (lastProblem != null) Ftl.accent else Ftl.muted))
+            Txt("It holds what the app and game did and this device's model and Android version; passwords and email addresses are removed.", Ftl.small)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FtlButton(if (exporting) "Exporting…" else "Export log", { create.launch("ftl-debug-log-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")) + ".txt") }, enabled = !exporting)
+                FtlButton("Clear", { DebugLog.clear(); tick++ }, kind = ButtonKind.GHOST, enabled = bytes > 0, description = "Clear the log")
+            }
         }
         problem?.let { Txt(it, Ftl.small.copy(color = Ftl.error)) }
         // docs/CONSOLE.md: the debug console and its floating >_ button, from the next game started
-        var console by remember { mutableStateOf(ftl.android.app.game.ConsoleButton.enabled(context)) }
-        SwitchRow("Enable debug console",
-            if (console) "On. A >_ button over the game opens the console; drag it where it suits you. Its commands can change your profile for good, and that syncs."
-            else "For testing: a console for cheats and test commands during a run. Takes effect when a game starts.",
-            console) { console = it; ftl.android.app.game.ConsoleButton.setEnabled(context, it) }
+        SwitchRow("Debug console", "Its cheat commands can change your profile for good", console) { console = it; ftl.android.app.game.ConsoleButton.setEnabled(context, it) }
+        SwitchRow("Disable Lua sandboxing (dangerous)", "Lets mods you allow use this app's files and run programs", unsandboxed) { want ->
+            if (want) confirm = true else { ftl.android.app.mods.LuaSandbox.setUnsandboxed(context, false); unsandboxed = false }
+        }
+    }
+    if (confirm) FtlDialog("Disable Lua sandboxing?", { confirm = false }, {
+        FtlButton("Cancel", { confirm = false }, kind = ButtonKind.GHOST)
+        FtlButton("Disable sandboxing", { ftl.android.app.mods.LuaSandbox.setUnsandboxed(context, true); unsandboxed = true; confirm = false }, kind = ButtonKind.DANGER)
+    }) {
+        Txt("Only for mods you trust. A mod could delete your saves, read your account sign-in and send it anywhere.")
+        Txt("Scripts of the mods you allow read and write this app's own files and run programs on this device as this app (/system/bin/sh), which can reach the network. The game asks about each such mod when it starts; the others stay sandboxed.", Ftl.small)
     }
 }

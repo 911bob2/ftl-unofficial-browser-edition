@@ -66,11 +66,11 @@ h3 { font-size: 1rem; }
 .banner-inner { display: grid; place-items: center; padding: 1.5rem; position: relative; z-index: 1; }
 .banner-logo { display: block; width: 290px; max-width: 75vw; height: auto; filter: drop-shadow(0 0 10px #d4e9eb33); }
 .banner-caption { margin-top: -.2rem; font: 600 .72rem/1.6 var(--ftl-font); text-transform: uppercase; letter-spacing: .4em; color: #d1e4e5; }
-.site-page:not(:is([data-panel="login-panel"],[data-panel="launch-panel"],[data-panel="consent-panel"],[data-panel="mode-panel"],[data-panel="register-panel"])) .ftl-banner { display: none; }
+.site-page:not(:is([data-panel="login-panel"],[data-panel="launch-panel"],[data-panel="consent-panel"],[data-panel="register-panel"])) .ftl-banner { display: none; }
 /* The banner already says "Unofficial Browser Edition"; the header repeats it only where the banner is hidden. */
 .brand-short { display: none; }
-.site-page:is([data-panel="login-panel"],[data-panel="launch-panel"],[data-panel="consent-panel"],[data-panel="mode-panel"],[data-panel="register-panel"]) .brand-long { display: none; }
-.site-page:is([data-panel="login-panel"],[data-panel="launch-panel"],[data-panel="consent-panel"],[data-panel="mode-panel"],[data-panel="register-panel"]) .brand-short { display: inline; }
+.site-page:is([data-panel="login-panel"],[data-panel="launch-panel"],[data-panel="consent-panel"],[data-panel="register-panel"]) .brand-long { display: none; }
+.site-page:is([data-panel="login-panel"],[data-panel="launch-panel"],[data-panel="consent-panel"],[data-panel="register-panel"]) .brand-short { display: inline; }
 .site-main { width: min(100%,1240px); flex: 1; margin: 0 auto; padding: 2.5rem clamp(1rem,4vw,3rem); }
 .site-page[data-panel="game-panel"] .site-main { width: min(100%,1600px); padding: 1.25rem; }
 .site-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .7rem 2rem; margin-top: auto; padding: 1.1rem 1rem; border-top: 1px solid #35464a; background: #0b1215e6; color: #a9bdbf; font-size: .74rem; }
@@ -202,6 +202,7 @@ td button { margin-right: .4rem; }
 .native-guide, .native-found { font-size: .9rem; }
 .native-guide .plain-list, .native-found .plain-list { gap: .4rem; margin: .4rem 0 .8rem; font-size: inherit; }
 .native-guide code { overflow-wrap: anywhere; }
+.native-guide li > div { min-width: 0; }
 .new-save-mods { list-style: none; margin: 0; padding: .5rem .7rem; display: grid; gap: .35rem; opacity: .6; border: 1px solid rgba(255, 255, 255, .14); }
 .new-save-mods li { display: flex; align-items: center; gap: .5rem; }
 .dialog-foot { justify-content: space-between; align-items: center; margin-top: 1rem; }
@@ -220,6 +221,24 @@ td button { margin-right: .4rem; }
 .gamebar label { font-size: .75rem; }
 #game { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; flex: 1; min-height: 0; }
 .game-container:fullscreen #game { height: 0; }
+/* Settings > Layout (web/layout-setting.mjs): Wide and Custom fill the window's width and the height left under the game
+   bar (--game-h, measured), with the frame's own shape; fullscreen fills the screen as before. */
+.site-page[data-panel="game-panel"] .site-main:has(.layout-free) { width: 100%; }
+.game-container.layout-free:not(:fullscreen) #game { aspect-ratio: auto; height: var(--game-h, calc(100dvh - var(--gamebar-h, 0px))); flex: none; }
+.layout-panel { width: 21rem; }
+.layout-choice { display: grid; grid-template-columns: auto 64px 1fr; align-items: center; gap: .55rem; padding: .45rem; border: 1px solid rgba(141,167,170,.45); cursor: pointer; }
+.layout-choice:has(input:checked) { border-color: #ffd94d; background: rgba(255,217,77,.07); }
+.layout-choice span { font-size: .72rem; color: #b9cbc8; line-height: 1.35; }
+.layout-choice b { display: block; color: #e1ece8; font-weight: 600; font-size: .78rem; }
+.layout-pic { width: 64px; height: 30px; display: block; }
+.layout-pic .pic-bar { fill: #000; }
+.layout-pic .pic-screen { fill: #2b2140; }
+.layout-pic .pic-hud { fill: #8fd18a; }
+.layout-pic .pic-enemy { fill: none; stroke: #e7e7e7; stroke-width: 1; }
+.layout-pic .pic-ship { fill: #9aa5ad; }
+.layout-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.layout-actions [hidden] { display: none; }
+#layout-note:empty { display: none; }
 /* Pinch to zoom (web/zoom.mjs): the zoomed canvas is clipped to the game; the minimap floats over it. */
 .game-container.zoomed { overflow: hidden; }
 .zoom-minimap { position: absolute; z-index: 4; display: flex; flex-direction: column; border: 2px solid #8da7aa; background: #000; touch-action: none; user-select: none; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
@@ -235,6 +254,13 @@ td button { margin-right: .4rem; }
 .zoom-options > summary::-webkit-details-marker { display: none; }
 .zoom-options-panel { position: absolute; right: 0; top: calc(100% + .3rem); z-index: 6; display: grid; gap: .5rem; width: 16rem; padding: .7rem; background: #19282c; border: 1px solid #8da7aa; }
 .zoom-options-panel p { margin: 0; font-size: .72rem; color: #b9cbc8; }
+.zoom-minimap-options { display: grid; gap: .5rem; padding-top: .5rem; border-top: 1px solid rgba(141,167,170,.45); }
+.zoom-minimap-options[hidden] { display: none; }
+/* A narrow window: the game bar's menus open under the whole bar, as wide as it, instead of hanging off one button. */
+@media(max-width: 700px) {
+ .gamebar .zoom-options { position: static; }
+ .gamebar .zoom-options-panel { left: 0; right: 0; width: auto; }
+}
 .game-container.header-hidden .gamebar { position: absolute; top: 0; left: 0; right: 0; transform: translateY(-100%); transition: transform 140ms ease; }
 .game-container.header-hidden.header-peek .gamebar,.game-container.header-hidden .gamebar:focus-within { transform: none; }
 .show-header { display: none; position: absolute; top: 0; left: 50%; z-index: 5; width: 72px; height: 14px; padding: 0; transform: translateX(-50%); border: 0; border-radius: 0 0 6px 6px; background: rgba(141,167,170,.55); cursor: pointer; }
@@ -279,9 +305,6 @@ td button { margin-right: .4rem; }
 .user-dialog { width: min(560px,calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.5rem; border: 1px solid transparent; border-image: url("./ftl/panel-frame.svg") 12 fill / 12px; background: transparent; color: var(--site-ink); }
 .user-dialog::backdrop { background: #000b; }
 .user-dialog .subcard h3,.danger-zone h3 { margin-bottom: .8rem; }
-#migrate-dialog .section-heading { flex-wrap: nowrap; margin-bottom: .9rem; }
-#migrate-dialog .section-heading > div { min-width: 0; }
-#migrate-dialog .section-heading h2 { margin-top: .25rem; }
 .danger-zone { margin-top: 1.5rem; padding: 1.2rem; border: 1px solid #aa736a; background: #2e2424; }
 .danger-zone p { margin-bottom: 1rem; font-size: .83rem; color: #cdbcb9; }
 @media(max-width: 1099px) { .site-header { gap: .8rem; }.main-nav { order: 3; flex-basis: 100%; }.user-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; }.user-row > div:nth-child(4) { display: none; } }
@@ -339,23 +362,19 @@ td button { margin-right: .4rem; }
 .diagnostic-local .resource-card h2 { font-size: 1rem; }
 .diagnostic-local .resource-card p { font-size: .75rem; }
 
-.site-page:is([data-panel="login-panel"],[data-panel="password-panel"],[data-panel="register-panel"],[data-panel="consent-panel"],[data-panel="mode-panel"]) #message { max-width: 480px; margin: 1.5rem auto 0; color: #ffe0d7; border-color: #d99789; background: #382b29; }
+.site-page:is([data-panel="login-panel"],[data-panel="password-panel"],[data-panel="register-panel"],[data-panel="consent-panel"]) #message { max-width: 480px; margin: 1.5rem auto 0; color: #ffe0d7; border-color: #d99789; background: #382b29; }
 
-/* Onboarding: disclaimer, save-mode choice and registration. */
+/* Onboarding: the notice, then sign-in with its two other ways in (a new account, play without one), and registration. */
 .welcome-screen { display: grid; gap: 1.8rem; justify-items: center; margin: .4rem auto 1rem; }
 .welcome-card { width: min(100%,780px); padding: clamp(1.8rem,4vw,3rem) clamp(1.3rem,5vw,3.4rem) !important; text-align: center; }
-.welcome-card h1,.mode-heading h1 { font-size: clamp(2rem,6.5vw,3.5rem); line-height: 1.08; letter-spacing: .01em; margin: .7rem 0 1.4rem; }
+.welcome-card h1 { font-size: clamp(2rem,6.5vw,3.5rem); line-height: 1.08; letter-spacing: .01em; margin: .7rem 0 1.4rem; }
 .welcome-lead { margin: 0 auto 1rem; max-width: 34em; font: 400 clamp(1.05rem,2.6vw,1.4rem)/1.5 var(--ftl-font); color: var(--site-ink); }
 .welcome-card p.muted { margin: 0 auto; max-width: 34em; font-size: .92rem; }
 .welcome-actions { display: flex; justify-content: center; margin: 2.1rem 0 .4rem; }
 .welcome-actions .btn { width: min(100%,340px); min-height: 68px; font-size: 1.5rem; }
 .welcome-card .signin-note { justify-content: center; margin-top: 1.8rem; }
-.mode-heading { text-align: center; max-width: 40rem; }
-.mode-heading h1 { margin-bottom: .8rem; }
-.mode-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.8rem; width: min(100%,980px); }
-.mode-card { display: flex; flex-direction: column; padding: 2.1rem 1.8rem 1.8rem !important; }
-.mode-card h2 { margin: .3rem 0 1.1rem; font-size: clamp(1.4rem,3vw,1.9rem); }
-.mode-card .btn { width: 100%; }
+.signin-other { display: grid; gap: .2rem; padding-top: .8rem; margin-top: 1.3rem; border-top: 1px solid #455d61; }
+.signin-other [hidden] { display: none; }
 .plain-list { display: grid; flex: 1; gap: .75rem; margin: 0 0 1.8rem; padding: 0; list-style: none; font-size: .95rem; color: var(--site-ink); }
 .plain-list li { display: flex; gap: .7rem; }
 .plain-list li::before { content: ""; flex: none; width: 7px; height: 7px; margin-top: .6em; background: var(--site-accent); }
@@ -366,10 +385,7 @@ td button { margin-right: .4rem; }
 #delete-zone { margin-top: 1.5rem; }
 #delete-zone h2 { margin-bottom: .8rem; }
 #delete-zone form { margin-top: .5rem; max-width: 26rem; }
-.migrate-compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
-.migrate-compare p { margin: .3rem 0 .8rem; font-size: .85rem; overflow-wrap: anywhere; }
 @media(max-width: 700px) {
- .mode-grid,.migrate-compare { grid-template-columns: 1fr; }
  .welcome-screen { gap: 1.3rem; }
  .welcome-actions .btn { min-height: 60px; font-size: 1.3rem; }
 }

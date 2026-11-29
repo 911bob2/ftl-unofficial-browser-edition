@@ -10,9 +10,9 @@ const MAX_FILE = 4 * 1024 * 1024;
 
 /** Where the original game keeps its saves, per system (the guide in the dialog). */
 export const FOLDERS = [
-  ['Windows', 'Documents\\My Games\\FasterThanLight', 'In the file window, paste %USERPROFILE%\\Documents\\My Games\\FasterThanLight into the address bar.'],
-  ['macOS', '~/Library/Application Support/FasterThanLight', 'In the file window, press Cmd+Shift+G and paste the folder.'],
-  ['Linux', '~/.local/share/FasterThanLight', 'The folder is hidden: press Ctrl+H in the file window. With Proton or Wine it is the Windows folder inside the prefix.'],
+  ['Windows', '%USERPROFILE%\\Documents\\My Games\\FasterThanLight', 'Paste it into the file window\'s address bar.'],
+  ['macOS', '~/Library/Application Support/FasterThanLight', 'In the file window: Cmd+Shift+G, then paste it.'],
+  ['Linux', '~/.local/share/FasterThanLight', 'Hidden: Ctrl+H in the file window. Proton or Wine: the Windows folder in the prefix.'],
 ];
 
 async function base64(file) {
@@ -74,11 +74,9 @@ export function importFromGame(ctx) {
         choices = await setupChoices(ctx, picked);
         if (!choices.length) throw Error('These files come from ' + picked.from + '. Add Hyperspace in Mods first, then import them.');
         const s = picked.run?.summary;
-        found.replaceChildren(...[el('p', {}, 'From ' + picked.from + ':'), el('ul', {className: 'plain-list'},
-          picked.profile ? el('li', {dataset: {kind: 'profile'}}, 'Profile (' + picked.profile.file + '): unlocked ships, achievements and scores') : null,
-          picked.run ? el('li', {dataset: {kind: 'run'}}, 'Run (' + picked.run.file + '): ' + [s?.ship, s?.sector ? 'sector ' + s.sector : null, s?.scrap != null ? s.scrap + ' scrap' : null, s?.hull != null ? 'hull ' + s.hull : null].filter(Boolean).join(' · ')) : null),
-          !picked.profile ? el('p', {className: 'muted text-sm'}, 'Without the profile the save starts with the default unlocks.') : null,
-          !picked.run ? el('p', {className: 'muted text-sm'}, 'Without a run the save starts in the hangar.') : null].filter(Boolean));
+        found.replaceChildren(el('p', {}, 'From ' + picked.from), el('ul', {className: 'plain-list'},
+          el('li', {dataset: {kind: 'profile', has: String(!!picked.profile)}}, 'Profile: ' + (picked.profile ? picked.profile.file : 'none, so the default unlocks')),
+          el('li', {dataset: {kind: 'run', has: String(!!picked.run)}}, 'Run: ' + (picked.run ? [s?.ship, s?.sector ? 'sector ' + s.sector : null, s?.scrap != null ? s.scrap + ' scrap' : null, s?.hull != null ? 'hull ' + s.hull : null].filter(Boolean).join(' · ') || picked.run.file : 'none, so it starts in the hangar'))));
         mods.replaceChildren(...choices.map((c, i) => el('option', {value: String(i)}, c.label)));
         mods.disabled = choices.length < 2;
         const rows = await service.rows();
@@ -101,16 +99,16 @@ export function importFromGame(ctx) {
     };
 
     dialog.append(el('h2', {id: 'native-import-title'}, 'Import from FTL'),
-      el('p', {className: 'muted text-sm'}, 'Bring your profile and your run from FTL on Steam, GOG or another store. The files are read in this browser and become a new save.'),
       el('div', {className: 'native-guide', id: 'native-import-guide'},
         el('p', {}, 'Choose one or both files:'),
         el('ul', {className: 'plain-list'},
-          el('li', {}, el('strong', {}, 'ae_prof.sav'), ': your profile (unlocked ships, achievements, scores).'),
-          el('li', {}, el('strong', {}, 'continue.sav'), ': the run you left with Save and Quit.'),
-          el('li', {}, 'With Hyperspace: hs_prof.sav and hs_continue.sav. With Multiverse: hs_mv_prof.sav and hs_mv_continue.sav.')),
+          el('li', {}, el('div', {}, el('strong', {}, 'ae_prof.sav'), ': profile (unlocks, achievements, scores)')),
+          el('li', {}, el('div', {}, el('strong', {}, 'continue.sav'), ': the run left with Save and Quit')),
+          el('li', {}, el('div', {}, 'Hyperspace: hs_prof.sav, hs_continue.sav. Multiverse: hs_mv_prof.sav, hs_mv_continue.sav.'))),
         el('p', {}, 'They are in this folder:'),
-        el('ul', {className: 'plain-list'}, ...FOLDERS.map(([os, folder, tip]) => el('li', {dataset: {os}}, el('strong', {}, os + ': '), el('code', {}, folder), el('br'), el('span', {className: 'muted text-sm'}, tip)))),
-        el('p', {className: 'muted text-sm'}, 'With Steam Cloud, start FTL once on that computer so Steam puts the latest files there. Quit FTL before you copy them.')),
+        // each row is the bullet and one block: the folder, then its tip on a line of its own
+        el('ul', {className: 'plain-list'}, ...FOLDERS.map(([os, folder, tip]) => el('li', {dataset: {os}}, el('div', {}, el('strong', {}, os + ': '), el('code', {}, folder), el('br'), el('span', {className: 'muted text-sm'}, tip))))),
+        el('p', {className: 'muted text-sm'}, 'With Steam Cloud, start FTL once first, then quit it.')),
       el('div', {className: 'actions'}, choose), found, details, note, el('div', {className: 'actions'}, create, cancel));
     dialog.showModal();
   });

@@ -5,8 +5,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,10 +14,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import ftl.android.app.FtlApplication
 import ftl.android.app.ui.ButtonKind
-import ftl.android.app.ui.ChoiceRow
 import ftl.android.app.ui.Ftl
 import ftl.android.app.ui.FtlButton
 import ftl.android.app.ui.FtlDialog
@@ -90,7 +86,7 @@ object SaveFileIo {
         return SaveFile.write(data.cloud.name, data.cloud.setup, data.cloud.meta, data.run, data.profile, now)
     }
 
-    private const val NOT_HERE = "This save has not reached this device yet. Connect to the internet and try again."
+    private const val NOT_HERE = "Connect to the internet to download this save first."
 
     fun write(resolver: ContentResolver, uri: Uri, text: String) {
         val out = resolver.openOutputStream(uri, "wt") ?: throw IOException("The file could not be written.")
@@ -112,13 +108,6 @@ object SaveFileIo {
     fun taken(): List<String> {
         val app = FtlApplication.app
         return (app.store.list().map { it.name } + app.sync.state.value.cloud.values.map { it.name }).distinct()
-    }
-
-    /** Every save there is to export, by id and name. */
-    fun exportable(): List<Pair<String, String>> {
-        val app = FtlApplication.app
-        val locals = app.store.list().map { it.id to it.name }
-        return locals + app.sync.state.value.cloud.values.filter { c -> locals.none { it.first == c.id } }.map { it.id to it.name }
     }
 
     fun count(): Int {
@@ -152,7 +141,7 @@ fun rememberSaveFiles(onChanged: () -> Unit): SaveFileActions {
                 } catch (e: Exception) {
                     runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
                     android.util.Log.w("FTL", "Save export failed", e)
-                    problem = "Not exported" to ((e as? SaveFileIo.Unavailable)?.message ?: "The file could not be written there. Try saving it somewhere else.")
+                    problem = "Not exported" to ((e as? SaveFileIo.Unavailable)?.message ?: "The file could not be written there.")
                 } finally {
                     busy = null
                 }
@@ -234,22 +223,12 @@ private fun MissingModsDialog(parsed: SaveFile.Parsed, onCancel: () -> Unit, onI
     val app = FtlApplication.app
     val name = remember { SaveFile.uniqueName(parsed.name, SaveFileIo.taken()) }
     val missing = remember { missingMods(parsed.setup, app.mods.list().map { it.sha256 }.toSet()) }
-    FtlDialog("This save needs mods you do not have", onCancel, {
+    FtlDialog("Mods missing", onCancel, {
         FtlButton("Cancel", onCancel)
         FtlButton("Import anyway", onImport, kind = ButtonKind.PRIMARY)
     }) {
         Txt(name, Ftl.h2)
-        for (m in missing) Txt(m.name + (m.version.takeIf { it.isNotEmpty() }?.let { " $it" } ?: ""), Ftl.small.copy(color = Ftl.error))
-        Txt("You can import it now and play it once these files are added under Mods.", Ftl.small)
-    }
-}
-
-/** Settings > Export a save, when there is more than one: which one. */
-@Composable
-fun ExportPicker(saves: List<Pair<String, String>>, onCancel: () -> Unit, onPick: (String, String) -> Unit) {
-    FtlDialog("Export which save?", onCancel, { FtlButton("Cancel", onCancel) }) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((id, name) in saves) ChoiceRow(name, false) { onPick(id, name) }
-        }
+        for (m in missing) Txt(ftl.android.app.modName(m), Ftl.small.copy(color = Ftl.error))
+        Txt("Add them under Mods to play it.", Ftl.small)
     }
 }

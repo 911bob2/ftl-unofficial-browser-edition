@@ -148,6 +148,8 @@ object TouchPointers {
      */
     @JvmStatic
     fun arrow(g: Graphics, x: Float, y: Float, w: Float, h: Float, degrees: Float, draw: (Float, Float, Float) -> Unit): Boolean {
+        // the desktop layout: with the group its tip points into (HudLuaMap)
+        if (HudLuaMap.arrow(g, x, y, w, h, degrees, draw)) return true
         if (!active) return false
         val c = desk(g, x + w / 2, y + h / 2)
         val r = Math.toRadians(degrees.toDouble())

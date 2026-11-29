@@ -89,7 +89,7 @@ class GameRenderer(
 
     private fun layOut(w: Int, h: Int) {
         val even = minOf(viewW / w.toFloat(), viewH / h.toFloat())
-        val stretch = fit.mode == ScreenFit.Mode.STRETCH
+        val stretch = fit.stretched
         frameScaleX = if (stretch) viewW / w.toFloat() else even
         frameScaleY = if (stretch) viewH / h.toFloat() else even
         frameLeft = (viewW - w * frameScaleX) / 2
@@ -387,7 +387,7 @@ class GameRenderer(
         const val WIDTH = 1280
         const val HEIGHT = 720
         /** The widest canvas the setting offers (21:9), for checking the driver can hold the doubled frame. */
-        private const val MAX_CANVAS = 1792
+        private const val MAX_CANVAS = 1920
 
         // The minimap's "1x" in blocks.
         private const val GLYPH_W = 5

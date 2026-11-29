@@ -23,9 +23,16 @@ import kotlin.math.roundToInt
  *
  * [sharp]: the frame is drawn at twice the canvas's pixels and scaled down to the screen, instead of drawn at the canvas's
  * pixels and scaled up. The game's nearest-filtered art keeps hard edges that way. Layout and touch do not change.
+ *
+ * [layout]: where the flight controls go (HudLayout, docs/HUD_LAYOUT.md). [Layout.ORIGINAL] keeps everything above. Wide
+ * and Custom take the whole screen whatever [mode] says (a screen narrower than 4:3 keeps 4:3 with borders above and
+ * below: the touch layout is 768 high): the controls stand at its edges (Wide) or where the player put them (Custom).
  */
-data class ScreenFit(val mode: Mode = Mode.DEFAULT, val ratio: Ratio? = null, val sharp: Boolean = true) {
+data class ScreenFit(val mode: Mode = Mode.DEFAULT, val ratio: Ratio? = null, val sharp: Boolean = true, val layout: Layout = Layout.ORIGINAL) {
     enum class Mode { DEFAULT, STRETCH, CUSTOM }
+
+    /** Settings > Screen's layout of the flight controls; [key] is HudLayout's. */
+    enum class Layout(val key: String) { ORIGINAL("original"), WIDE("wide"), CUSTOM("custom") }
 
     /** A screen shape, width to height, written "19.5:9". */
     data class Ratio(val label: String) {
@@ -33,8 +40,9 @@ data class ScreenFit(val mode: Mode = Mode.DEFAULT, val ratio: Ratio? = null, va
     }
 
     /** The picture's width over height on a screen of this size. */
-    fun shape(screenW: Int, screenH: Int): Double = when (mode) {
-        Mode.CUSTOM -> ratio?.value?.coerceAtLeast(ORIGINALS.last().value) ?: original(screenW, screenH).value
+    fun shape(screenW: Int, screenH: Int): Double = when {
+        layout != Layout.ORIGINAL -> wholeScreen(screenW, screenH)
+        mode == Mode.CUSTOM -> ratio?.value?.coerceAtLeast(ORIGINALS.last().value) ?: original(screenW, screenH).value
         else -> original(screenW, screenH).value
     }
 
@@ -44,7 +52,7 @@ data class ScreenFit(val mode: Mode = Mode.DEFAULT, val ratio: Ratio? = null, va
 
     /** The game view's size, width then height, centred on a screen of this size. */
     fun viewSize(screenW: Int, screenH: Int): Pair<Int, Int> {
-        if (mode == Mode.STRETCH || screenW <= 0 || screenH <= 0) return screenW to screenH
+        if ((mode == Mode.STRETCH && layout == Layout.ORIGINAL) || screenW <= 0 || screenH <= 0) return screenW to screenH
         val r = shape(screenW, screenH)
         return if (screenW / screenH.toDouble() > r) (screenH * r).roundToInt() to screenH
         else screenW to (screenW / r).roundToInt()
@@ -53,9 +61,12 @@ data class ScreenFit(val mode: Mode = Mode.DEFAULT, val ratio: Ratio? = null, va
     /** Pixels drawn per canvas unit on a screen this tall: doubling only helps where the frame is scaled up. */
     fun renderScale(screenH: Int): Int = if (sharp && screenH >= SHARP_FROM) 2 else 1
 
+    /** Stretch pulls the picture only in the Original layout. */
+    val stretched: Boolean get() = mode == Mode.STRETCH && layout == Layout.ORIGINAL
+
     fun save(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("mode", mode.name).putString("ratio", ratio?.label).putBoolean("sharp", sharp).apply()
+            .putString("mode", mode.name).putString("ratio", ratio?.label).putBoolean("sharp", sharp).putString("layout", layout.key).apply()
     }
 
     companion object {
@@ -96,8 +107,51 @@ data class ScreenFit(val mode: Mode = Mode.DEFAULT, val ratio: Ratio? = null, va
             val mode = Mode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: Mode.DEFAULT
             val ratio = runCatching { prefs.getString("ratio", null)?.let(::Ratio) }.getOrNull()
             val sharp = prefs.getBoolean("sharp", true)
-            return if (mode == Mode.CUSTOM && ratio == null) ScreenFit(sharp = sharp) else ScreenFit(mode, ratio, sharp)
+            val layout = Layout.entries.firstOrNull { it.key == prefs.getString("layout", null) } ?: Layout.ORIGINAL
+            return if (mode == Mode.CUSTOM && ratio == null) ScreenFit(sharp = sharp, layout = layout) else ScreenFit(mode, ratio, sharp, layout)
         }
+
+        /** Wide and Custom: the screen's own shape, kept between 4:3 (the touch layout's narrowest) and [WIDEST]. */
+        fun wholeScreen(screenW: Int, screenH: Int): Double {
+            if (screenW <= 0 || screenH <= 0) return ORIGINALS.first().value
+            return (max(screenW, screenH) / min(screenW, screenH).toDouble()).coerceIn(ORIGINALS.last().value, WIDEST)
+        }
+
+        /** The widest canvas, 1920 x 768 (no phone is wider than 2.5:1; GameRenderer's largest frame). */
+        const val WIDEST = 2.5
+
+        /** Custom's places (HudLayout.serialize) per mod setup, kept with the screen setting ([SetupPlaces]). */
+        fun setupPlaces(context: Context): SetupPlaces {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return SetupPlaces(object : SetupPlaces.Store {
+                override fun get(key: String): String? = prefs.getString(key, null)
+                override fun put(key: String, value: String) { prefs.edit().putString(key, value).apply() }
+                override fun remove(key: String) { prefs.edit().remove(key).apply() }
+            })
+        }
+
+        /** [setup]'s places (ftl.saves.Setup.key). */
+        fun places(context: Context, setup: String): String = setupPlaces(context).places(setup)
+
+        fun savePlaces(context: Context, setup: String, places: String) = setupPlaces(context).save(setup, places)
+
+        /** The setup of the last game started and its name, for Settings > Screen (which arrangement it shows). */
+        fun lastSetup(context: Context): Pair<String, String>? {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val key = prefs.getString("lastSetup", null) ?: return null
+            return key to (prefs.getString("lastSetupName", null) ?: key)
+        }
+
+        fun noteSetup(context: Context, key: String, name: String) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("lastSetup", key).putString("lastSetupName", name).apply()
+        }
+
+        /** Settings > Screen's "Arrange in the next game": the next game opens the arranger when it reaches the ship screen. */
+        fun requestArrange(context: Context, on: Boolean = true) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("arrange", on).apply()
+        }
+
+        fun arrangeRequested(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("arrange", false)
 
         /** The whole display in landscape, bars and cutouts included: the game hides the bars and draws beside the cutout. */
         @Suppress("DEPRECATION")

@@ -1,7 +1,7 @@
 const version=new URL(import.meta.url).search;
 const {loadGame}=await import('./game.mjs'+version);
 const {createAssetProvider}=await import('./asset-provider.mjs'+version);
-const {audioClockChecks,framePacingChecks,diagnosticExportChecks,assert:pageAssert}=await import('./self-tests.mjs'+version);
+const {audioClockChecks,framePacingChecks,diagnosticExportChecks,hudLayoutStoreChecks,assert:pageAssert}=await import('./self-tests.mjs'+version);
 const {measureBrowserRate}=await import('./benchmark.mjs'+version);
 const $=id=>document.getElementById(id);
 const admin=document.body.dataset.role==='admin';
@@ -36,6 +36,7 @@ const suites=[
  ['vanilla','Vanilla layouts','18 layouts across three difficulties'],
  ['ae','AE layouts','28 layouts across three difficulties'],
  ['encounters','Encounters','137 enemy specifications, combat and save restoration'],
+ ['hud-layout','Screen layout','Original, Wide and Custom on touch and mouse frames of many shapes: places, overlaps, the ships, hit areas and the arranger'],
  ['crash-sweep','Crash sweep','Seeded fights to destruction, crew kill, surrender, escape and jumps away with a save and reload at every change'],
  ['ability-sweep','Ability sweep','Every crew power, passive and stat boost and augment used in a fight, through endings and a save and reload'],
  ['unit-sweep','Unit sweep','Every crew race and drone blueprint spawned, used, killed or destroyed, with a save and reload after every step'],
@@ -177,10 +178,10 @@ async function boot(ae,mods=null,label='the temporary engine'){
 // The campaign's AE and vanilla halves (tests/baseline.mjs BASELINE_CAMPAIGN): ?campaign=ae or ?campaign=vanilla runs that
 // half alone on the page's first engine: a second Multiverse engine start in one page adds several GB within seconds.
 const campaignHalves=()=>{const half=new URLSearchParams(location.search).get('campaign');return half==='ae'?[true]:half==='vanilla'?[false]:[true,false];};
-const probes={mechanics:'mechanicsProbe',progress:'progressProbe',combat:'combatProbe',interaction:'interactionProbe',warnings:'warningsProbe','gameplay-options':'optionsProbe','gameplay-parity':'gameplayParityProbe','ae-mode':'aeProbe',drones:'droneProbe',unlocks:'unlockProbe',achievements:'achievementProbe',tutorial:'tutorialProbe','tutorial-isolation':'tutorialIsolationProbe','tutorial-gates':'tutorialGatesProbe','tutorial-adapter':'tutorialAdapterProbe','tutorial-overlay':'tutorialOverlayProbe','tutorial-entry':'tutorialEntryProbe','tutorial-encounters':'tutorialEncountersProbe','tutorial-play':'tutorialPlayProbe'};
+const probes={mechanics:'mechanicsProbe',progress:'progressProbe',combat:'combatProbe',interaction:'interactionProbe',warnings:'warningsProbe','gameplay-options':'optionsProbe','gameplay-parity':'gameplayParityProbe','ae-mode':'aeProbe',drones:'droneProbe',unlocks:'unlockProbe',achievements:'achievementProbe',tutorial:'tutorialProbe','tutorial-isolation':'tutorialIsolationProbe','tutorial-gates':'tutorialGatesProbe','tutorial-adapter':'tutorialAdapterProbe','tutorial-overlay':'tutorialOverlayProbe','tutorial-entry':'tutorialEntryProbe','tutorial-encounters':'tutorialEncountersProbe','tutorial-play':'tutorialPlayProbe','hud-layout':'hudLayoutChecks'};
 // Browser modules: checks of the page's own code with in-memory inputs only (no saves, account, mod library or storage).
 const vectors='/web/test-vectors/mods/',loadVector=name=>name.endsWith('.json')?fetch(vectors+name,{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Test vectors unavailable (HTTP '+r.status+')');return r.json();}):import(vectors+name);
-const unitCases=[['Audio clock',audioClockChecks],['Frame pacing',framePacingChecks],['Diagnostic ZIP export',diagnosticExportChecks],
+const unitCases=[['Audio clock',audioClockChecks],['Frame pacing',framePacingChecks],['Diagnostic ZIP export',diagnosticExportChecks],['HUD layout per setup',hudLayoutStoreChecks],
  ['Save sync rules',async()=>{const [{loadSaveCore},{saveSyncChecks}]=await Promise.all([import('./savecore.mjs'+version),import('./self-tests-saves.mjs'+version)]);return saveSyncChecks({core:await loadSaveCore(version),assert:pageAssert});}],
  ['Mod merge',async()=>{const m=await import('./self-tests-mods.mjs'+version);return (await m.appendChecks({assert:pageAssert,load:loadVector}))+'\n'+(await m.f1Checks({assert:pageAssert,load:loadVector}));}],
  ['Mod Lua patch scripts',async()=>{const m=await import('./self-tests-mods.mjs'+version);return (await m.luaCaseChecks({assert:pageAssert,load:loadVector}))+'\n'+(await m.l1Checks({assert:pageAssert,load:loadVector}));}]];

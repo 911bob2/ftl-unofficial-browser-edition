@@ -148,6 +148,11 @@ public final class BrowserEngine {
     @JSExport public static void restore(String xml){game.loadSavedGame(BrowserXml.parse(xml));}
     public static MainGame getGame(){return game;}
     @JSExport public static void debugConfig(boolean enabled){BrowserDebug.enabled=enabled;}
+    /** Test-only (tests/hud-layout.mjs): runs Lua [code] in the running Hyperspace session; answers what it printed, or "error: ...". */
+    @JSExport public static String hudLayoutLua(String code){return BrowserHudLayoutProbe.INSTANCE.lua(code);}
+    /** Test-only (tests/hud-layout.mjs): where Hyperspace's hull number and version label are drawn now (their pixels), JSON. */
+    @JSExport public static String hudLayoutPixels(){return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState state?BrowserHudLayoutElementDiagnostics.INSTANCE.pixels(game,container,state):"{}";}
+    @JSExport public static String hudLayoutProbe(){return BrowserHudLayoutProbe.INSTANCE.probe(game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState state?state:null,container.input.getMouseX(),container.input.getMouseY());}
     @JSExport public static String debugSnapshot(){return game==null?"{}":BrowserDebug.snapshot(game);}
     @JSExport public static String diagnosticRun(){return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState state ? BrowserXml.write(state.saveGameState()) : null;}
     @JSExport public static String diagnosticProfile(){return game==null ? null : BrowserXml.write(game.getProfile().save());}
@@ -162,6 +167,23 @@ public final class BrowserEngine {
     @JSExport public static void consoleExecute(String command){if(game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState state)state.getDebugConsole().execute(command);}
     /** The device's "Debug console" setting (docs/CONSOLE.md): the console opens on ` and \ in every mode. */
     @JSExport public static void consoleConfig(boolean enabled){xyz.znix.xftl.devutil.ConsoleGate.setting=enabled;}
+    /** The canvas box's size in CSS pixels (web/game.mjs): the flight frame takes its shape under Settings > Layout (HudLayout). */
+    private static int viewW=1280,viewH=720;
+    @JSExport public static void viewSize(int w,int h){if(w>0&&h>0){viewW=w;viewH=h;}}
+    static int[] diagnosticView(){return new int[]{viewW,viewH};}
+    @JSExport public static String hudLayoutChecks(){return BrowserHudLayoutDiagnostics.INSTANCE.run(game,container);}
+    @JSExport public static String hudLayoutSpawnEnemy(){return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState state?BrowserHudLayoutDiagnostics.INSTANCE.spawnEnemy(state):null;}
+    /** The frame the current screen draws, in game units: 1280 x 720, or in flight under Wide or Custom the view's shape (HudLayout.desktopFrame). */
+    private static int[] frame(){return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState?xyz.znix.xftl.game.HudLayout.desktopFrame(viewW,viewH):new int[]{1280,720};}
+    @JSExport public static int frameWidth(){return frame()[0];}
+    @JSExport public static int frameHeight(){return frame()[1];}
+    /** The game bar's Layout setting (web/layout-setting.mjs): "original", "wide" or "custom", and Custom's places. */
+    @JSExport public static void hudLayout(String mode,String places){xyz.znix.xftl.game.HudLayout.configure(mode,places);xyz.znix.xftl.game.HudLayout.onSaved=BrowserEngine::hudLayoutSaved;}
+    /** The game bar's Arrange: Custom's arranger opens as soon as the ship screen has no window open. */
+    @JSExport public static void hudArrange(){xyz.znix.xftl.game.HudLayout.mode=xyz.znix.xftl.game.HudLayout.Mode.CUSTOM;xyz.znix.xftl.game.HudLayout.arrangeRequested=true;}
+    @JSExport public static boolean hudArranging(){return xyz.znix.xftl.game.HudLayout.editor.isOpen();}
+    @JSBody(params="text",script="if(window.ftlHudLayoutSaved)window.ftlHudLayoutSaved(text);") private static native void hudLayoutSavedJs(String text);
+    private static kotlin.Unit hudLayoutSaved(String text){hudLayoutSavedJs(text);return kotlin.Unit.INSTANCE;}
     /** Tests (tests/console.mjs): what the console's commands change, as JSON. */
     @JSExport public static String consoleProbe(){return game==null?"{}":BrowserConsoleDiagnostics.INSTANCE.state(game);}
     /** tests/console.mjs: the get/unlock picker's items of a kind and the data's names (BrowserConsoleDiagnostics.items). */
@@ -232,7 +254,7 @@ public final class BrowserEngine {
     @JSBody(script="if(window.ftlExit)window.ftlExit();") private static native void exit();
     private static class Container implements GameContainer {
         final BrowserInput input=new BrowserInput();
-        public xyz.znix.xftl.sys.Input getInput(){return input;} public int getWidth(){return 1280;}public int getHeight(){return 720;}
+        public xyz.znix.xftl.sys.Input getInput(){return input;} public int getWidth(){return frame()[0];}public int getHeight(){return frame()[1];}
         public void exit(){BrowserEngine.save();BrowserEngine.exit();}
         public void setCursor(Cursor c){cursor(c==null?null:c.getKey());}
     }

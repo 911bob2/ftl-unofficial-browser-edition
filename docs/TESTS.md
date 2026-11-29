@@ -27,8 +27,7 @@ tmpfs can exercise bundle reuse. The physical filesystem limit still applies;
 storage-failure fallback has separate coverage. This preference affects only the
 disposable automated browser, not visitors' browser settings.
 
-Sign in, open **Tests** in the website navigation or **Tests & benchmarks** beside
-Launch FTL. The page is included in the normal Docker application, including
+Sign in and open **Tests** in the website navigation. The page is included in the normal Docker application, including
 Production. A disabled account or one awaiting password rotation cannot run it.
 
 External users must choose a matching `ftl.dat` in **Local game files** before
@@ -357,6 +356,8 @@ door past the clone bay ship's doors for it loads (unit sweep F3 case 19's die s
 Free Mantis clone bay, IndexOutOfBoundsException at the load); and (F3) the Manager Drone, its one bar covered by its
 own body's bonus, switches off and stays off (DroneSystem::DePowerDrone succeeds, UpdateBonusPower powers again only a
 drone still covered, and the body's bonus ends with its drone; oracle r27u-drones1 MANNING_ENEMY, r27u-d2a DIRECTOR).
+
+`gameplay-parity`'s `GameplayR28LangChecks` (round 28 report 1, vanilla, F2, F3): event texts follow a language chosen after the game content was read, as the first-start language list of a new install, the options and the console's LANG do (`LanguageSwitch`). Switched to zh-Hans, every event, nested event, choice and text-list text with an id in the data, the events of a sector created before the switch, the beacons of a new run and of two later sectors, and after a save and Continue the restored sector and a new one must read the language's text (the translator's, English where the language has none); vanilla's ESCORT_BEACON choice box (the report's screenshot) shows its text and choices in Chinese; switched back, English again. The original looks an event's and its choices' text ids up when it makes the box (WorldManager::CreateChoiceBox 0x616680, TextString::GetText 0x77a7d0). Before, the ids were looked up once with the content, so every new event stayed English (only a save's restored events were looked up again); the failure lists the count and the first ids per stage (negative run in `.build/hs/r28/lang/`).
 
 ## Unit sweep (engine mode `unit-sweep`)
 
@@ -896,6 +897,15 @@ nothing while it runs, a jump ends it and frees the system. Each enemy blueprint
 fights 30 s; at least one uses it. The touch cases failed before the temporal panel had its two buttons (one button,
 pressed at no point of the box).
 
+`gameplay-parity`'s `GameplayParityHullNumberChecks` (player report r28-2, vanilla, F2, F3) finds the target box's hull
+number as the pixels that change when it is hidden (`HsHullNumbers.diagnosticHide`). Vanilla: none on either layout
+(1.6.14 draws none). Hyperspace, mouse layout: placed by `enemyText` (centred at x, in its rows) and red for a hostile
+ship, also in the first language that has its own `enemyText` (F2: es at 1008). Touch layout, at both focus states on a
+4:3, an S23 Ultra (3088 x 1440) and a 2400 x 1080 canvas: just after the box's HULL label, centred on the label's drawn
+rows, inside the box, on no pixel of the hull bar.
+Before the fix the touch number kept the mouse layout's offset from the box corner (on the box's top frame) and every
+language used the English place. `hsRuntimeProbe("hull-shots")` returns the frames of those cases (evidence only).
+
 `gameplay-parity`'s `GameplayParityCrewlessChecks` holds report 201, ships without a starting crew (vanilla, F2, F3):
 `everyPlayerShipStarts` (player ships of the loaded data, all layouts: the run starts, two seconds on it is not over,
 a ship without living crew of its own is automated, and those ships are exactly the ones the data gives no crew; with
@@ -1032,6 +1042,36 @@ gives CommandGui::OnLanguageChange's system levels box widths and the ship and s
 the equipment tab's item box (`consoleProbe().screens.equipmentInfo`: x + 600, top 134, 323 wide, the first weapon
 hovered), and every other window at the original's place (their frames' edges measured equal to the oracle's).
 
+## Screen layout
+
+Settings for [HUD_LAYOUT.md](HUD_LAYOUT.md), on every fixture (runner jobs `hs-hudlayout-vanilla`, `-F2`, `-F3` and the
+engine mode `hud-layout` in the modes jobs):
+
+- Engine mode `hud-layout` (`BrowserHudLayoutDiagnostics`): touch canvases 1024, 1365, 1647 (S23 Ultra), 1707 and 1920
+  ×768 and desktop views 1920×1080, 3088×1440, 2376×1080, 2560×1080 and 1600×1200, each in Original, Wide and Custom with
+  a fixed enemy (the first ship of four or more rooms by name). Checks: the frame's shape; Original's shifts zero; every
+  group on the frame; no overlap Original does not have; the player's rooms covered no more than in Original; the ships
+  apart by at least Original's gap; the enemy's rooms inside its box; taps (touch) and hovers (mouse) on every control at
+  its drawn place, refused at its old one; the arranger (a drag snaps onto the middle line, Done keeps it, the text form
+  reads back, Cancel drops a move); the arranger's words have their glyphs in every language's fonts or fall back.
+  Mods ([HUD_LAYOUT.md](HUD_LAYOUT.md#mods), `BrowserHudLayoutElementDiagnostics`, mouse cases): Hyperspace's target hull
+  number in the drawn target box's top strip, its version label and a `topright` triggered-event box at the frame's top
+  right corner, a `default` one in the status bar's place (found by their pixels); a test script's marker in each Lua HUD
+  render event drawn with its group (or where it was, in none), the mouse it reads there and a click's x, y its own
+  point, the old place refused; a TutorialArrow with the group its tip points into; a full-frame rectangle covers the
+  frame; Multiverse's speed buttons with the status bar, pressed by a click on their drawn place, not on the old one.
+  Touch: the version label and every TouchExtras piece in its group's place.
+- `tests/hud-layout.mjs` (`sh $D/t.sh hudlayout-F2 F2 hud-layout.mjs`): the website in Chrome at 16:9, 19.3:9, 2.2:1,
+  21:9 and 4:3 windows in each mode: canvas = frame, the same layout checks through `hudLayoutProbe()`, real mouse hovers,
+  the arranger by mouse (snap, Done, `localStorage`, Escape cancels), a reload keeps Custom, Reset, Original again.
+  Also the hull number and version label by the page's pixels, script pieces and HS elements inside their groups,
+  Multiverse's speed buttons by a real click (F3), the arranger listing the setup's own pieces, the places kept for this
+  setup only (another setup's left as it was). Screenshots
+  `hudlayout-<fixture>-<mode>-<size>.png`. `web/self-tests.mjs` (`HUD layout per setup`): setups apart, the old single arrangement moved.
+- Android: `HudLayoutTest` and `SetupPlacesTest` (unit) and `node tools/android-touch/layout.mjs` on the emulator
+  (`wm size` 4:3, 16:9, 19.3:9, 20:9, 2.5:1; `adb input tap` on a system, a crew box and the jump button; the old single
+  arrangement moved to the vanilla setup; the arranger by `input swipe`, kept as `places@vanilla`).
+
 ## Android update check
 
 `UpdateCheckTest` (`android :app:testDebugUnitTest`): version parsing and comparison, the once-a-day rule (failures
@@ -1105,7 +1145,7 @@ hook, coroutines), the debug library's limits, os.exit and the folder kept per a
 (unit suite) and Android's `LuaScanTest` run the launcher's scan on `tests/hs-lua/lua-scan-cases.json`.
 `tests/mods-scripts.mjs` (menus suite; screenshots in `MODSCRIPTS_OUT`) plays a test mod in Chromium and Firefox:
 the question, Don't run, Run, the script's file in IndexedDB, os.exit's message, the Mods panel's folder, Ask again,
-Clear mod files and the disabled setting. Android on the emulator: [ANDROID.md](ANDROID.md#testing).
+Clear, and that the browser has no sandbox switch. Android on the emulator: [ANDROID.md](ANDROID.md#testing).
 
 ## Packaged integration runner
 

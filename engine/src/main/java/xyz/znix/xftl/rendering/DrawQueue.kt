@@ -108,11 +108,49 @@ object DrawQueue {
     @JvmField var probe: DrawProbe? = null
 
     /**
+     * While set, every finished draw is handed to it with its vertices still held here ([vertexX], [vertexY],
+     * [moveVertices]): the desktop layout moves a script's HUD drawing with the group it belongs to (HudLuaMap).
+     */
+    @JvmField var remap: Remap? = null
+
+    /** See [remap]: the vertices [first] until [first] + [count] of the batch, [triangles] when they are a triangle list. */
+    fun interface Remap {
+        fun finished(first: Int, count: Int, triangles: Boolean)
+    }
+
+    private var pendingFirst = -1
+    private var pendingCount = 0
+    private var pendingTriangles = false
+
+    /** Hands the last draw to [remap] now (before its vertices are uploaded or a caller needs where it went). */
+    @JvmStatic
+    fun finishPending() {
+        val first = pendingFirst
+        if (first < 0) return
+        pendingFirst = -1
+        remap?.finished(first, pendingCount, pendingTriangles)
+    }
+
+    /** A held vertex's position, for [remap]. */
+    fun vertexX(i: Int): Float = stream.getFloat(i * STRIDE)
+    fun vertexY(i: Int): Float = stream.getFloat(i * STRIDE + 4)
+
+    /** Moves the held vertices [first] until [first] + [count] by ([dx], [dy]) framebuffer pixels, for [remap]. */
+    fun moveVertices(first: Int, count: Int, dx: Float, dy: Float) {
+        val s = stream
+        for (i in first until first + count) {
+            s.putFloat(i * STRIDE, s.getFloat(i * STRIDE) + dx)
+            s.putFloat(i * STRIDE + 4, s.getFloat(i * STRIDE + 4) + dy)
+        }
+    }
+
+    /**
      * Start a draw of [vertCount] vertices. A draw without a picture passes a null [texture]: its shader path ignores
      * whatever is bound, so it can share a run with any picture.
      */
     fun begin(mode: Int, texture: Texture?, filter: Int, vertCount: Int) {
         flushes++
+        if (pendingFirst >= 0) finishPending()
         probe?.newDraw(if (mode == GL11.GL_TRIANGLES) texture else null)
         if (unbatched) drain()
         val needed = (verts + vertCount) * STRIDE
@@ -140,6 +178,11 @@ object DrawQueue {
             filters[runCount] = filter
             runCount++
         }
+        if (remap != null) {
+            pendingFirst = verts
+            pendingCount = vertCount
+            pendingTriangles = mode == GL11.GL_TRIANGLES
+        }
         verts += vertCount
     }
 
@@ -160,6 +203,7 @@ object DrawQueue {
     /** Draw everything held, now. */
     @JvmStatic
     fun drain() {
+        if (pendingFirst >= 0) finishPending()
         val runs = runCount
         if (runs == 0) return
         // First, as the GL calls below come back here through the wrappers.

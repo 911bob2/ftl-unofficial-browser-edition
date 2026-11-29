@@ -23,7 +23,7 @@ export async function loadGame({canvas,manifest,fetchBoot,fetchEngine=null,fetch
   if(window.ftlModSession?.hyperspace||window.ftlModSession?.scripts?.length){const rt=await (await import('./hs-lua.mjs'+version)).loadHsLua(version);await rt.mountFiles(accountId).catch(e=>console.warn('Lua files could not be loaded',e));}
   // engine.start is one long synchronous task (MV: several seconds): paint the stage first, as the page cannot repaint it.
   onProgress('Starting the engine…',{stage:'engine',blocking:true});await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-  const engine=Object.fromEntries(['start','step','render','renderFrame','mouse','wheel','key','pause','focusChanged','save','newRun','restore','runSave','profileSave','inFlight','resetInput','shutdown','debugConfig','debugSnapshot','diagnosticRun','diagnosticProfile','diagnosticSettings','consoleOpen','consoleToggle','consoleExecute','consoleConfig','consoleOutput','menuCancel','saveKind','saveSettle','frameRateLimit','missingContent'].map(name=>[name,window[name]]));engine.start(ae,run,profile);
+  const engine=Object.fromEntries(['start','step','render','renderFrame','mouse','wheel','key','pause','focusChanged','save','newRun','restore','runSave','profileSave','inFlight','resetInput','shutdown','debugConfig','debugSnapshot','diagnosticRun','diagnosticProfile','diagnosticSettings','consoleOpen','consoleToggle','consoleExecute','consoleConfig','consoleOutput','menuCancel','saveKind','saveSettle','frameRateLimit','missingContent','viewSize','frameWidth','frameHeight','hudLayout','hudArrange','hudArranging'].map(name=>[name,window[name]]));engine.start(ae,run,profile);
   // Hyperspace's start-up error boxes (HsConfig.errorBoxes): one at a time before the first frame, as the original's system
   // box "Error" over a black screen; the start waits until each is dismissed (OK, Enter or Escape).
   const hsErrorBoxes=JSON.parse(window.hsErrorBoxes?.()??'[]');
@@ -36,7 +36,8 @@ export async function loadGame({canvas,manifest,fetchBoot,fetchEngine=null,fetch
   window.ftlCheckpointImport=()=>{const input=document.createElement('input');input.type='file';input.accept='.xml,application/xml';input.onchange=async()=>{try{if(input.files[0].size>16*1024*1024)throw Error('Checkpoint exceeds 16 MiB');engine.restore(await input.files[0].text());}catch(e){window.dispatchEvent(new CustomEvent('ftl-engine-error',{detail:e}));}};input.click();};
   const audio=window.ftlAudio,events=[],listeners=new AbortController();
   const listen=(target,name,handler,options={})=>target.addEventListener(name,handler,{...options,signal:listeners.signal});
-  const position=e=>{const r=canvas.getBoundingClientRect(),scale=Math.min(r.width/1280,r.height/720),left=r.left+(r.width-1280*scale)/2,top=r.top+(r.height-720*scale)/2;return [Math.round((e.clientX-left)/scale),Math.round((e.clientY-top)/scale)];};
+  // The frame is 1280x720, or in flight under Settings > Layout's Wide and Custom the canvas box's own shape (web/layout-setting.mjs).
+  const position=e=>{const r=canvas.getBoundingClientRect(),fw=canvas.width,fh=canvas.height,scale=Math.min(r.width/fw,r.height/fh),left=r.left+(r.width-fw*scale)/2,top=r.top+(r.height-fh*scale)/2;return [Math.round((e.clientX-left)/scale),Math.round((e.clientY-top)/scale)];};
   listen(canvas,'contextmenu',e=>e.preventDefault());
   // Pinch to zoom (web/zoom.mjs): null while the setting is off, and then every pointer goes as it always did. On, it
   // sees a touch pointer first and may hold it back; toGame then gives the game what these listeners would have.
@@ -50,11 +51,20 @@ export async function loadGame({canvas,manifest,fetchBoot,fetchEngine=null,fetch
   listen(canvas,'pointerdown',e=>{if(zoom?.take(e))return;audio.resume();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);const [x,y]=position(e);events.push(()=>engine.mouse(x,y,0,0),()=>engine.mouse(x,y,1,[0,2,1][e.button]));});
   listen(canvas,'pointerup',e=>{if(zoom?.take(e))return;const [x,y]=position(e);events.push(()=>engine.mouse(x,y,2,[0,2,1][e.button]));});
   // the notch for the game, and the distance in screen units for the debug console's smooth scrolling (a trackpad's small steps)
-  listen(canvas,'wheel',e=>{e.preventDefault();if(zoom&&e.ctrlKey){zoom.wheel(e);return;}const [x,y]=position(e),r=canvas.getBoundingClientRect(),scale=Math.min(r.width/1280,r.height/720)||1,px=e.deltaY*(e.deltaMode===1?40:e.deltaMode===2?720*scale:1)/scale,change=Math.sign(e.deltaY)*-120;events.push(()=>engine.wheel?engine.wheel(x,y,change,px):engine.mouse(x,y,3,change));},{passive:false});
+  listen(canvas,'wheel',e=>{e.preventDefault();if(zoom&&e.ctrlKey){zoom.wheel(e);return;}const [x,y]=position(e),r=canvas.getBoundingClientRect(),scale=Math.min(r.width/canvas.width,r.height/canvas.height)||1,px=e.deltaY*(e.deltaMode===1?40:e.deltaMode===2?canvas.height*scale:1)/scale,change=Math.sign(e.deltaY)*-120;events.push(()=>engine.wheel?engine.wheel(x,y,change,px):engine.mouse(x,y,3,change));},{passive:false});
   const special={Space:32,Quote:39,Comma:44,Minus:45,Period:46,Slash:47,Semicolon:59,Equal:61,BracketLeft:91,Backslash:92,BracketRight:93,Backquote:96,Escape:256,Enter:257,Tab:258,Backspace:259,Insert:260,Delete:261,ArrowRight:262,ArrowLeft:263,ArrowDown:264,ArrowUp:265,PageUp:266,PageDown:267,Home:268,End:269,CapsLock:280,ScrollLock:281,NumLock:282,PrintScreen:283,Pause:284,Numpad0:320,Numpad1:321,Numpad2:322,Numpad3:323,Numpad4:324,Numpad5:325,Numpad6:326,Numpad7:327,Numpad8:328,Numpad9:329,NumpadDecimal:330,NumpadDivide:331,NumpadMultiply:332,NumpadSubtract:333,NumpadAdd:334,NumpadEnter:335,NumpadEqual:336,ShiftLeft:340,ControlLeft:341,AltLeft:342,MetaLeft:343,ShiftRight:344,ControlRight:345,AltRight:346,MetaRight:347};
   function key(e,down){let k=special[e.code]??(/^Key[A-Z]$/.test(e.code)?e.code.charCodeAt(3):/^Digit\d$/.test(e.code)?e.code.charCodeAt(5):/^F\d+$/.test(e.code)?289+Number(e.code.slice(1)):e.key.length===1?e.key.toUpperCase().charCodeAt(0):0);log('input',down?'key.down':'key.up',{physicalKey:e.code,character:e.key,keyId:k,modifiers:{ctrl:e.ctrlKey,shift:e.shiftKey,alt:e.altKey,meta:e.metaKey},...diagnosticContext()});if(k){e.preventDefault();events.push(()=>engine.key(k,e.key.length===1?e.key.charCodeAt(0):0,down));}}
   listen(canvas,'keydown',e=>{audio.resume();if(!e.repeat)key(e,true);});listen(canvas,'keyup',e=>key(e,false));
   let last=performance.now(),lastRendered=last,stopped=false,suspended=false,benchmark,updateWork=0,renderDelta=0;
+  // The engine's frame size for the current screen: the canvas's pixels follow it (Settings > Layout; 1280x720 otherwise).
+  const viewSize=()=>{if(canvas.clientWidth>0&&canvas.clientHeight>0)engine.viewSize?.(canvas.clientWidth,canvas.clientHeight);};
+  const viewWatch=new ResizeObserver(viewSize);viewWatch.observe(canvas);listeners.signal.addEventListener('abort',()=>viewWatch.disconnect());viewSize();
+  function fitFrame(){
+    const w=engine.frameWidth?.()??1280,h=engine.frameHeight?.()??720;
+    if(canvas.width===w&&canvas.height===h)return;
+    canvas.width=w;canvas.height=h;window.ftlGL.gl.viewport(0,0,w,h);
+    log('runtime','frame.size',{width:w,height:h});
+  }
   const pacer=createFramePacer();
   function frame(now){
     if(stopped)return;
@@ -70,6 +80,7 @@ export async function loadGame({canvas,manifest,fetchBoot,fetchEngine=null,fetch
         const updated=benchmark?performance.now():0;
         if(benchmark)updateWork+=updated-started;
         if(pacer.shouldRender(now,engine.frameRateLimit())){
+          fitFrame();
           engine.renderFrame(renderDelta);
           if(benchmark)benchmark.record(now,now-lastRendered,updateWork,performance.now()-updated);
           lastRendered=now;updateWork=0;renderDelta=0;
@@ -91,7 +102,7 @@ export async function loadGame({canvas,manifest,fetchBoot,fetchEngine=null,fetch
   listen(canvas,'webglcontextrestored',()=>{log('runtime','webgl.context.restored',{},'warn');window.dispatchEvent(new CustomEvent('ftl-engine-error',{detail:Error('Graphics context restored. Reload to recreate game resources.')}));});
   listen(document,'visibilitychange',()=>{if(document.hidden){benchmark?.cancel('Keep the game visible while benchmarking');release();}updateFocus();if(document.hidden)engine.save();last=lastRendered=performance.now();updateWork=renderDelta=0;pacer.reset();});
   engine.render();requestAnimationFrame(frame);canvas.focus();onProgress('Ready');window.ftlEngine={pause:engine.pause,save:engine.save,newRun:engine.newRun,restore:engine.restore,runSave:engine.runSave,profileSave:engine.profileSave,inFlight:engine.inFlight,debugConfig:engine.debugConfig,debugSnapshot:engine.debugSnapshot,diagnosticRun:engine.diagnosticRun,diagnosticProfile:engine.diagnosticProfile,diagnosticSettings:engine.diagnosticSettings,consoleOpen:engine.consoleOpen,consoleToggle:engine.consoleToggle,consoleExecute:engine.consoleExecute,consoleConfig:engine.consoleConfig,consoleOutput:engine.consoleOutput,menuCancel:engine.menuCancel,saveKind:engine.saveKind,saveSettle:engine.saveSettle,
-    frameRateLimit:engine.frameRateLimit,missingContent:engine.missingContent,
+    frameRateLimit:engine.frameRateLimit,missingContent:engine.missingContent,hudLayout:engine.hudLayout,hudArrange:engine.hudArrange,hudArranging:engine.hudArranging,frameWidth:engine.frameWidth,frameHeight:engine.frameHeight,
     // Pinch to zoom on (its settings) or off (null); window.ftlZoom is the running zoom, for the browser checks.
     setZoom(settings){if(!settings){zoom?.destroy();zoom=null;}else if(zoom)zoom.configure(settings);else zoom=createZoom({canvas,container:canvas.parentElement,position,toGame,settings:{...settings}});window.ftlZoom=zoom;},
     async benchmark(durationMs,warmupMs=2000){benchmark??=(await import('./benchmark.mjs'+version)).createBenchmark();updateWork=0;try{return await benchmark.start(durationMs,warmupMs);}finally{benchmark=null;updateWork=0;}},

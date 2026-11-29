@@ -31,10 +31,28 @@ object HsOverlay {
 
     /** Call only while HS.active, where MouseControl::OnRender runs (before the tooltip). */
     @JvmStatic
-    fun versionLabel(content: InGameState.GameContent) {
-        if (!altMode) return
+    fun versionLabel(content: InGameState.GameContent) = versionLabel(content, 1280f)
+
+    /**
+     * [right]: the screen's right edge, frame units. The flight screen in Settings > Layout's Wide and Custom (HudLayout)
+     * is wider than 1280 on a wider screen: the label keeps to that frame's top right corner (inside its safe area).
+     */
+    @JvmStatic
+    fun versionLabel(content: InGameState.GameContent, right: Float) {
+        if (!altMode || diagnosticHide) return
         // Rebuilt when the content (and its font textures) is reloaded.
         val f = font.takeIf { content === fontContent } ?: NativeFonts.font(content::getFont, 51).also { font = it; fontContent = content }
-        f.printRight(1280f, 0f, LABEL, Colour.white)
+        f.printRight(right, 0f, LABEL, Colour.white)
+        diagnosticRight = right
     }
+
+    /** The checks: the right edge the label was last drawn to. */
+    @JvmField var diagnosticRight = 0f
+
+    /** The checks: the label left out of a frame, to find its pixels. */
+    @JvmField var diagnosticHide = false
+
+    /** The flight screen's right edge for the label: 1280, or the layout's frame (HudLayout) less its safe edge. */
+    @JvmStatic
+    fun flightRight(): Float = if (xyz.znix.xftl.game.HudLayout.on) (xyz.znix.xftl.game.HudLayout.frameW - xyz.znix.xftl.game.HudLayout.safeRight).toFloat() else 1280f
 }

@@ -21,4 +21,4 @@ export const noPixelsScript = `(()=>{
 })()`;
 
 /** Modes of tests/baseline.mjs whose checks read the canvas (BrowserPixels / BrowserCanvasShot): they always draw. */
-export const PIXEL_MODES = new Set(['gameplay-parity']);
+export const PIXEL_MODES = new Set(['gameplay-parity', 'hud-layout']);

@@ -1288,6 +1288,18 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             cancelMenu();
         }
 
+        // Settings > Screen > Custom's arranger has the mouse to itself (the touch layout's fingers reach it through TouchHud).
+        if (HudLayout.editor.isOpen() && !TouchMode.enabled) {
+            boolean down = in.isMouseButtonDown(Input.MOUSE_LEFT_BUTTON);
+            boolean was = mouseDownPrev[Input.MOUSE_LEFT_BUTTON];
+            HudArranger.INSTANCE.mouse(down && !was ? 1 : !down && was ? 2 : 0, in.getMouseX(), in.getMouseY());
+            for (int i = 0; i < 3; i++) {
+                mouseDownPrev[i] = in.isMouseButtonDown(i);
+                mouseCaptured[i] = mouseDownPrev[i];
+            }
+            return;
+        }
+
         shipUI.updateUI(in.getMouseX(), in.getMouseY(), playerShipOffset);
         boolean rightClicked = false;
         ftl.browser.BrowserTutorialOverlay tutorialOverlay = mainGame == null ? null : mainGame.getTutorialOverlay();
@@ -1484,6 +1496,13 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
 
     @Override
     public void render(@NotNull GameContainer container, @NotNull Graphics g) throws SlickException {
+        // Settings > Screen's layout (HudLayout): the groups' places for this frame's size; input until the next frame
+        // uses them too, so what takes the pointer is what is drawn.
+        // The touch layout's frame is its canvas (TouchMode), whatever the host's container says.
+        HudLayout.beginFrame(TouchMode.enabled, TouchMode.enabled ? TouchMode.canvasW : container.getWidth(),
+                TouchMode.enabled ? TouchMode.HUD_H : container.getHeight(),
+                !shipUI.isWindowOpen() && !isPlayerJumping() && !debugConsoleVisible);
+        HudArranger.INSTANCE.frame(this);
         g.clear(Colour.black);
         Graphics.setTint(shipUI.getSceneTint());
 
@@ -1494,6 +1513,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         if (luaGui >= 0) renderStatic(container, g);
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.post(xyz.znix.xftl.hs.lua.LuaApi.RE_GUI_CONTAINER, luaGui);
         renderMouseControl(container, g);
+        HudLayout.endFrame();
         g.popTransform();
     }
 
@@ -1504,8 +1524,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
                 ? 1f - JUMP_PLANET_SHRINK * browserJumpZoom(browserPlayerTrackerTime()) : 1f;
         jumpAsteroidScale = playerJumpOut > 0 || playerFlyIn > 0
                 ? 1f - JUMP_ASTEROID_SHRINK * browserJumpZoom(browserPlayerTrackerTime()) : 1f;
-        // The touch layout's canvas is not 1280x720: the scene covers it.
-        boolean coverCanvas = TouchMode.enabled;
+        // The touch layout's canvas is not 1280x720: the scene covers it, as it covers a wide or tall desktop frame (HudLayout).
+        boolean coverCanvas = TouchMode.enabled || container.getWidth() != 1280 || container.getHeight() != 720;
         if (coverCanvas) {
             float cover = Math.max(container.getWidth() / 1280f, container.getHeight() / 720f);
             g.pushTransform();
@@ -1544,6 +1564,9 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // VERTICAL shift, vanilla layouts included (Federation B 27 / -17: native capture vf-run).
         playerShipOffset.setX(playerShipOffset.getX() + player.getType().getLayoutShift().getX());
         playerShipOffset.setY(170 + player.getType().getLayoutShift().getY());
+        // Settings > Screen's layout: the ship keeps the middle of the room the groups at the sides leave.
+        playerShipOffset.setX(playerShipOffset.getX() + HudLayout.shipShiftX(enemy != null));
+        playerShipOffset.setY(playerShipOffset.getY() + HudLayout.shipShiftY());
         }
 
         // Hyperspace LAYER_PLAYER render event around CommandGui::RenderPlayerShip
@@ -1633,6 +1656,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         Graphics.setTint(Colour.white);
 
         shipUI.renderMenus(container, g);
+        HudArranger.INSTANCE.draw(this, g);
 
         if (mainGame != null && mainGame.getTutorialOverlay() != null) {
             mainGame.getTutorialOverlay().draw(this, g);
@@ -1699,7 +1723,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             xyz.znix.xftl.rendering.NativeTooltip.HsScroll.frame();
             xyz.znix.xftl.rendering.NativeTooltip.HsScroll.images = this::getImg;
         }
-        if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsOverlay.versionLabel(content);
+        if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsOverlay.versionLabel(content, xyz.znix.xftl.hs.render.HsOverlay.flightRight());
         xyz.znix.xftl.hs.render.HsConsole.drawSquishy(this);
         if (xyz.znix.xftl.hs.HS.luaActive) { xyz.znix.xftl.hs.lua.LuaPrint.render(); luaMouse = xyz.znix.xftl.hs.render.HsRenderEvents.pre(xyz.znix.xftl.hs.lua.LuaApi.RE_MOUSE_CONTROL); }
         // Render the tooltip: a script's MouseControl tooltip of this frame (or its hidden mouse) in place of the engine's
@@ -3330,6 +3354,17 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
 
     /** The enemy's target box UI, while there is an enemy. */
     @Nullable public HostileShipUI getEnemyShipUI() { return hostileShipUI; }
+    /** Test-only (BrowserHudLayoutProbe): the room under the pointer, either ship. */
+    @Nullable public Room diagnosticHoveredRoom() { return hoveredRoom; }
+    /** Test-only (BrowserHudLayoutDiagnostics): the enemy room the mouse path (updateClickEvent) maps frame (x, y) to. */
+    @Nullable public Room diagnosticEnemyRoomAt(int x, int y) {
+        if (enemy == null || hostileShipUI == null) return null;
+        Point p = new Point(x, y);
+        convertScreenToEnemyShip(p);
+        enemy.screenPosToShipPos(p);
+        RoomPoint rp = enemy.shipToRoomPos(p);
+        return rp == null ? null : rp.getRoom();
+    }
 
     /** The touch HUD's room under the finger, for the highlight (the mouse path sets it in updateClickEvent). */
     public void hoverRoomForTouch(@Nullable Room room) { touchHoverRoom = room; }
@@ -3413,6 +3448,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             debugConsole.closed();
             if (TouchMode.enabled) TouchMode.keyboardWanted = false;
         }
+        // Settings > Screen > Custom's arranger: Escape (Back) leaves it with the places as they were.
+        else if (HudLayout.editor.isOpen()) HudArranger.INSTANCE.cancel();
         else shipUI.escapePressed();
         ftl.browser.BrowserDebug.event("ui", "menu.cancel", "window", shipUI.getDiagnosticWindow());
     }

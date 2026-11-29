@@ -275,11 +275,18 @@ object LuaGraphics {
         })
         LuaReg.method(A.M_CSurface_GL_DrawRect, LuaMethod {
             val g = HsLua.graphics ?: return@LuaMethod ret.bool(true)
-            beginQuads(g)
-            val prev = g.colour
-            g.colour = colour(fill, arg.obj(5) as? GlColorValue)
-            g.fillRect(arg.float(1), arg.float(2), arg.float(3), arg.float(4))
-            g.colour = prev
+            val c = colour(fill, arg.obj(5) as? GlColorValue)
+            fun rect(x: Float, y: Float, w: Float, h: Float) {
+                beginQuads(g)
+                val prev = g.colour
+                g.colour = c
+                g.fillRect(x, y, w, h)
+                g.colour = prev
+            }
+            // the desktop layout's wider or taller frame: a rectangle over the whole 1280 x 720 frame covers it all
+            if (xyz.znix.xftl.game.HudLuaMap.active) flushQuads()
+            if (!xyz.znix.xftl.game.HudLuaMap.stretch(g, arg.float(1), arg.float(2), arg.float(3), arg.float(4)) { x, y, w, h -> rect(x, y, w, h); flushQuads() })
+                rect(arg.float(1), arg.float(2), arg.float(3), arg.float(4))
             ret.bool(true)
         })
         LuaReg.method(A.M_CSurface_GL_DrawRectOutline, LuaMethod {

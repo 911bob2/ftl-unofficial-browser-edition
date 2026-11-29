@@ -19,7 +19,7 @@ object GameLanguage {
     fun read(settings: String?): String? = settings?.let { ROOT.find(it) }?.let { ATTRIBUTE.find(it.value) }?.groupValues?.get(1)
 
     fun label(code: String?): String = when {
-        code == null -> "Not chosen yet: the game asks at its first start"
+        code == null -> "Asked when the game first starts"
         code == "en" -> "English"
         else -> CHOICES.firstOrNull { it.first == code }?.second ?: code
     }

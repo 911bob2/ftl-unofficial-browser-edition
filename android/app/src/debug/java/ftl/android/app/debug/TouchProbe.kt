@@ -59,6 +59,39 @@ object TouchProbe {
         )
     }
 
+    private fun rooms(ship: xyz.znix.xftl.Ship, x: Int, y: Int, s: Float): List<Int>? {
+        if (ship.rooms.isEmpty()) return null
+        val r = xyz.znix.xftl.Constants.ROOM_SIZE
+        val x0 = ship.rooms.minOf { it.x } + ship.offset.x
+        val y0 = ship.rooms.minOf { it.y } + ship.offset.y
+        val x1 = ship.rooms.maxOf { it.x + it.width } + ship.offset.x
+        val y1 = ship.rooms.maxOf { it.y + it.height } + ship.offset.y
+        return listOf(x + (s * x0 * r).toInt(), y + (s * y0 * r).toInt(), (s * (x1 - x0) * r).toInt(), (s * (y1 - y0) * r).toInt())
+    }
+
+    private fun layoutProbe(game: InGameState, hud: TouchHud): Map<String, Any?> {
+        val l = xyz.znix.xftl.game.HudLayout
+        val p = game.playerShipOffsetPoint
+        val enemy = game.enemy
+        val crew = hud.anchors().filter { it.key.startsWith("crew:") }.map { a ->
+            val t = a.touch()
+            mapOf("key" to a.key, "at" to listOf((t[0] + 30).roundToInt() + xyz.znix.xftl.game.TouchMode.hudX, ((t[1] + t[3]) / 2).roundToInt()))
+        }
+        return mapOf(
+            "mode" to l.mode.key, "frame" to listOf(l.frameW, l.frameH), "editor" to l.editor.isOpen,
+            "safe" to listOf(l.safeLeft, l.safeTop, l.safeRight, l.safeBottom),
+            "groups" to l.groups().associate { it.id to l.placed(it).toList() },
+            "shift" to l.groups().associate { it.id to listOf(l.dx(it), l.dy(it)) },
+            "player" to rooms(game.player, p.x, p.y, game.playerShipRenderScale),
+            "enemyShip" to enemy?.let { e -> game.enemyShipRenderToScreen(0, 0).let { o -> rooms(e, o.x, o.y, hud.enemyScale) } },
+            "buttons" to hud.diagnosticButtons().associate { it.first to it.second.toList() },
+            "systems" to hud.diagnosticSystemPoints().map { (sys, at) -> mapOf("id" to sys.codename, "at" to listOf(at.x, at.y)) },
+            "crew" to crew,
+            "open" to hud.diagnosticOpenSystem?.codename,
+            "arranger" to if (l.editor.isOpen) (0..2).map { xyz.znix.xftl.game.HudArranger.button(it).toList() } else null,
+        )
+    }
+
     fun state(tag: String) {
         val out = LinkedHashMap<String, Any?>()
         out["tag"] = tag
@@ -138,6 +171,9 @@ object TouchProbe {
             out["hsActive"] = xyz.znix.xftl.hs.HS.active
             out["luaActive"] = xyz.znix.xftl.hs.HS.luaActive
             out["doors"] = player.doors.map { d -> mapOf("x" to d.offsetX, "y" to d.offsetY, "v" to d.isVertical, "open" to d.open) }
+            // Settings > Screen > Layout (tools/android-touch/layout.mjs): the mode, the frame, each group's drawn rectangle,
+            // the safe area, the ships' rooms, the controls a finger takes (canvas units) and the open system box
+            out["layout"] = layoutProbe(game, hud)
             out["shipOrigin"] = Point(0, 0).let { game.convertScreenToPlayerShip(it); listOf(it.x, it.y) }
             out["crewSel"] = (field(ui, "selectedCrew") as List<*>).size
             // The status bar's messages: running, the middle of their first line, the pointer line.

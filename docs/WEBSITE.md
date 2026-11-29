@@ -55,7 +55,9 @@ audit records remain. Remote browser caches and operational backups are not eras
 
 **First visit.** A new browser sees one screen: an unofficial-fan-project notice
 (not made, endorsed or supported by Subset Games; FTL belongs to Subset Games) with
-one **Agree** button. After that it chooses **Cloud saves** or **Local only**. The
+one **Agree** button. After that comes **Sign in**, with **Create an account** and **Play without an account**
+(local-only mode) under it: there is no separate screen to choose between cloud and local, and a returning player on a
+new browser is one step from signing in. The
 server renders the right first screen from two cookies, so nothing flashes:
 
 | Cookie (Production / Development) | Meaning |
@@ -65,8 +67,8 @@ server renders the right first screen from two cookies, so nothing flashes:
 
 Both are written by the server (a script-written cookie is capped at seven days in
 Safari), last 400 days, are HttpOnly, SameSite=Lax and Secure over HTTPS, and are not
-secrets. Later visits go to sign-in (cloud) or the local launcher (local). Signing in
-or registering sets the mode to cloud. The sign-in screen offers **Play local only**;
+secrets. Later visits go to sign-in (cloud, or no mode yet) or the local launcher (local). Signing in
+or registering sets the mode to cloud; **Play without an account** sets it to local.
 `/?view=about` is reachable before consent.
 
 **Instances and accounts.** A new instance creates only `admin`; its temporary
@@ -167,8 +169,9 @@ import checks use metadata rather than the restricted manifest.
   `docs/MODS.md`.
 - `/api/saves` (save model 3, [SAVES.md](SAVES.md)): up to 30 saves per account, each holding its unlocks and run, with
   revisions, per-save locks (`X-FTL-Instance` per tab, `X-FTL-Device` per browser) and snapshots. Saves lists every
-  save with its mods badge, status, lock line, Play and a ⋯ menu (Rename, Download backup, Recovery snapshots, Advanced:
-  mods, Delete); the Play page names the save Launch FTL uses ("Save: Save 2 · No mods") with a Change link. Play,
+  save with its mods badge (none without mods), a status badge only when it differs from the list's own line ("Synced
+  14:05", "In this browser only"), lock line, Play and a ⋯ menu (Rename, Download backup, Recovery snapshots, Mods,
+  Delete); the Play page names the save Launch FTL uses ("Save: Save 2 · No mods") with a Change link. Play,
   Saves and Mods re-read their data whenever they become visible (tab switch, focus, `visibilitychange`), after every
   action and when another tab of the browser changes saves or mods (`BroadcastChannel` `ftl-saves`, the `storage`
   event of `ftl-mods-enabled:*`); no reload is needed. Questions use the page's own dialogs, never
@@ -186,11 +189,25 @@ into a sign-in screen. Game and diagnostics modules load when needed. Saves are 
 this browser before anything is sent, so navigation and connection failures lose
 nothing; revisions and per-save locks protect the account's copy.
 
+## Screen layout
+
+The game bar's **Layout** (`web/layout-setting.mjs`; rules in [HUD_LAYOUT.md](HUD_LAYOUT.md)): **Original** (the
+default) keeps the 1280×720 picture with bars on other window shapes; **Wide** and **Custom** draw the flight screen in
+the window's own shape (between 4:3 and 32:9), lift the page's width cap and fit the canvas to the window under the bar.
+Custom's **Arrange** opens the arranger in the running game; **Reset** forgets the places. A setting
+of this browser (`localStorage` `ftl-hud-layout`), applied at once; Custom's places are kept per mod setup of the game
+started ([HUD_LAYOUT.md](HUD_LAYOUT.md#per-setup); `useSetup` from `web/app.mjs` at launch). Menus and the hangar keep the
+16:9 picture.
+
 ## Pinch to zoom
 
-The game bar's **Pinch to zoom** (`web/zoom-setting.mjs`, `web/zoom.mjs`): off by default, a setting of this browser
+The game bar's **Zoom** menu (`web/zoom-setting.mjs`, `web/zoom.mjs`; its button reads "Zoom: Off" or "Zoom: On") holds
+**Pinch to zoom**: off by default, a setting of this browser
 (`localStorage` `ftl-zoom`, like the debug console's), applied to the running game at once and kept for the next. With it
-on, **Minimap** in the bar opens its options: Show the minimap, its size (Small, Medium, Large) and Put it back top right.
+on, the same menu has the minimap's options: Minimap, its size (Small, Medium, Large) and Move it back top right.
+
+The bar itself is Zoom, Layout, **Debug** (a menu with Debug logging and Mark issue, which most games never need),
+Save, Fullscreen and Save and close (and Console while the debug console is on): two rows at a phone's width.
 The rules and numbers are the Android app's ([ANDROID.md](ANDROID.md#pinch-to-zoom)):
 
 - Touch: the first finger is held back until it moves 2.5 % of the canvas's height, is held 0.15 s or lifts, then the

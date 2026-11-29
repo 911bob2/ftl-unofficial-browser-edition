@@ -38,7 +38,7 @@ class ModLaunch private constructor(
     override fun close() = zips.forEach { runCatching { it.close() } }
 
     class MissingMods(val mods: List<ftl.saves.ModFile>) :
-        Exception("This save needs mod files this device does not have: " + mods.joinToString { "${it.name} (${it.sha256.take(12)}…)" })
+        Exception("Missing on this device: " + mods.joinToString { "${it.name} (${it.sha256.take(12)}…)" })
 
     companion object {
         private const val MERGE_VERSION = 1

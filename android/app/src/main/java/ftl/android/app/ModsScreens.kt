@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import ftl.android.app.mods.ModLibrary
 import ftl.android.app.ui.Badge
@@ -47,7 +50,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun mib(bytes: Long) = "%.1f MiB".format(bytes / 1048576.0)
+private fun mib(bytes: Long) = if (bytes < 104858) "%.0f KiB".format(maxOf(1.0, bytes / 1024.0)) else "%.1f MiB".format(bytes / 1048576.0)
+
+/** A mod file as a save names it: its name and, when it has one, its version. */
+fun modName(m: ModFile): String = m.name + (m.version.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
+
+/** New save's and a save's Mods dialog's line once Hyperspace.ftl was put first for the player (the "Hyperspace mod without Hyperspace" warning). */
+const val HS_ADDED_FIRST = "Hyperspace.ftl is now first."
 
 /** The badges of one mod file: Verified (in the website's catalogue) or Custom, and Hyperspace. */
 @Composable
@@ -67,6 +76,7 @@ class ModWork {
 /**
  * The mod files on this device: add any local file (badged Verified or Custom), download the catalogue's files this
  * server offers or the official MEGA links, remove files. Mod files never leave the device; saves only name them.
+ * The mod scripts' panel (their files, the mods allowed to run them) shows only once there is something in it.
  */
 @Composable
 fun ModsPanel(work: ModWork, scope: CoroutineScope, onClose: () -> Unit) {
@@ -118,42 +128,43 @@ fun ModsPanel(work: ModWork, scope: CoroutineScope, onClose: () -> Unit) {
         if (uri != null) run("Checking the file…") { p -> app.mods.import(resolver, uri, p) }
     }
 
-    Panel(tab = "Mods") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt("Mod files", Ftl.h1, Modifier.weight(1f))
-            FtlButton("Back to saves", onClose, kind = ButtonKind.GHOST)
-        }
-        Txt("Add .ftl or .zip mod files from this device. Files the website's catalogue lists are marked Verified; any other file is Custom. Mod files stay on this device: a save only names its mods, and another device needs the same files.", Ftl.small)
-        FtlButton(if (busy) "Working…" else "Add a mod file", { pick.launch(arrayOf("*/*")) }, kind = ButtonKind.PRIMARY, enabled = !busy)
-        status?.let { Txt(it, Ftl.small.copy(color = if (busy) Ftl.muted else Ftl.ink)) }
-        if (mods.isEmpty()) Txt("No mod files on this device yet.", Ftl.small)
-        for (m in mods) Row(Modifier.fillMaxWidth().background(Ftl.surface).border(1.dp, Ftl.line).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Txt("Mods", Ftl.h1, Modifier.weight(1f))
+        FtlButton("Back", onClose, kind = ButtonKind.GHOST)
+        FtlButton(if (busy) "Working…" else "Add file", { pick.launch(arrayOf("*/*")) }, kind = ButtonKind.PRIMARY, enabled = !busy, description = "Add a mod file, .ftl or .zip")
+    }
+    status?.let { Txt(it, Ftl.small.copy(color = if (busy) Ftl.muted else Ftl.ink)) }
+    if (mods.isEmpty()) Txt("No mods yet. Add .ftl or .zip files.", Ftl.small)
+    for (m in mods) Row(Modifier.fillMaxWidth().background(Ftl.surface).border(1.dp, Ftl.line).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Txt(m.heading, Ftl.h2)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { ModBadges(m.file, m.hyperspace) }
-                Txt("${m.file.name} · ${mib(m.file.size)} · SHA-256 ${m.sha256.take(12)}…", Ftl.small)
+                ModBadges(m.file, m.hyperspace)
             }
-            FtlButton("Remove", { remove = m }, kind = ButtonKind.DANGER, enabled = !busy)
+            Txt("${m.file.name} · ${mib(m.file.size)}", Ftl.small)
         }
-        val missing = offered.filter { c -> mods.none { it.sha256 == c.sha256 } }
-        if (missing.isNotEmpty()) {
-            Txt("From this server", Ftl.h2)
-            for (c in missing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Txt("${c.title} ${c.version} · ${mib(c.size)}", Ftl.body, Modifier.weight(1f))
-                FtlButton("Download", { run("Downloading ${c.title}…") { p -> app.mods.download(app.account.api!!, c, p) } }, enabled = !busy)
+        FtlButton("Remove", { remove = m }, kind = ButtonKind.DANGER, enabled = !busy, description = "Remove ${m.label}")
+    }
+    val missing = offered.filter { c -> mods.none { it.sha256 == c.sha256 } }
+    val fromMega = app.mods.catalogue.filter { c -> c.id in app.mods.megaLinks && mods.none { it.sha256 == c.sha256 } }
+    if (missing.isNotEmpty() || fromMega.isNotEmpty()) Panel(tab = "Download") {
+        for (c in missing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Txt("${c.title} ${c.version}", Ftl.body)
+                Txt(mib(c.size), Ftl.small)
             }
+            FtlButton("Download", { run("Downloading ${c.title}…") { p -> app.mods.download(app.account.api!!, c, p) } }, enabled = !busy, description = "Download ${c.title}")
         }
-        val fromMega = app.mods.catalogue.filter { c -> c.id in app.mods.megaLinks && mods.none { it.sha256 == c.sha256 } }
-        if (fromMega.isNotEmpty()) {
-            Txt("From mega.nz", Ftl.h2)
-            Txt("The official links from the mod's page. Downloading connects this device to mega.nz; the file must match the catalogue.", Ftl.small)
-            for (c in fromMega) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Txt("${c.title} ${c.version} · ${mib(c.size)}", Ftl.body, Modifier.weight(1f))
-                FtlButton("Download", { run("Downloading ${c.title} from mega.nz…") { p ->
-                    app.mods.downloadMega(c, p) { work.status = "mega.nz is under load and asks for a proof of work: this device is solving it (up to a few minutes)…" }
-                } }, enabled = !busy)
+        for (c in fromMega) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Txt("${c.title} ${c.version}", Ftl.body)
+                // Said where the player acts on it: this download goes to another company's servers.
+                Txt("${mib(c.size)} · from mega.nz", Ftl.small)
             }
+            FtlButton("Download", { run("Downloading ${c.title} from mega.nz…") { p ->
+                app.mods.downloadMega(c, p) { work.status = "mega.nz asks this device for a proof of work (up to a few minutes)…" }
+            } }, enabled = !busy, description = "Download ${c.title} from mega.nz")
         }
     }
     ModScripts(mods)
@@ -164,7 +175,7 @@ fun ModsPanel(work: ModWork, scope: CoroutineScope, onClose: () -> Unit) {
             FtlButton("Cancel", { remove = null })
             FtlButton("Remove", { app.mods.remove(m.sha256); mods = app.mods.list(); remove = null }, kind = ButtonKind.DANGER)
         }) {
-            Txt(if (used == 0) "No save on this device uses this file." else "$used save(s) on this device use this file. They cannot be played here until you add it again.")
+            if (used > 0) Txt((if (used == 1) "1 save uses" else "$used saves use") + " this file and cannot be played here without it.")
         }
     }
 }
@@ -179,24 +190,23 @@ fun ModPicker(library: List<ModLibrary.Mod>, chosen: List<String>, onChange: (Li
         Txt("No mod files on this device. Add them under Mods.", Ftl.small)
         return
     }
-    Txt("Tap files in the order they load: Hyperspace first, then the mods built on it.", Ftl.small)
+    Txt("Tap in load order, Hyperspace first.", Ftl.small)
     for (m in library) {
         val at = chosen.indexOf(m.sha256)
-        Row(Modifier.fillMaxWidth().border(1.dp, if (at >= 0) Ftl.accent else Ftl.line)
-            .clickable { onChange(if (at >= 0) chosen - m.sha256 else chosen + m.sha256) }.padding(10.dp),
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).border(1.dp, if (at >= 0) Ftl.accent else Ftl.line)
+            .toggleable(at >= 0, role = Role.Checkbox) { onChange(if (at >= 0) chosen - m.sha256 else chosen + m.sha256) }.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt(if (at >= 0) "${at + 1}." else "–", Ftl.label, Modifier.width(24.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Txt(m.heading, Ftl.body)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { ModBadges(m.file, m.hyperspace) }
+                ModBadges(m.file, m.hyperspace)
             }
         }
     }
     // A quiet hint while the chosen files use Hyperspace without Hyperspace.ftl (HyperspaceRule); starting asks once.
     val app = FtlApplication.app
     remember(library, chosen) { app.mods.withoutHyperspace(chosen) }?.let { m ->
-        Txt("${m.label} uses Hyperspace, but Hyperspace.ftl is not chosen: some Hyperspace images and text will be missing. Choose Hyperspace.ftl first.",
-            Ftl.small.copy(color = Ftl.accent))
+        Txt("${m.label} needs Hyperspace.ftl, chosen first.", Ftl.small.copy(color = Ftl.accent))
     }
 }
 
@@ -211,8 +221,8 @@ fun AdvancedDialog(id: String, first: String? = null, onChanged: () -> Unit = {}
     val save = remember { app.store.get(id) }
     val library = remember { app.mods.list() }
     if (save == null) {
-        FtlDialog("Advanced", onClose, { FtlButton("OK", onClose, kind = ButtonKind.PRIMARY) }) {
-            Txt("This save is not on this device yet. Download it (connect and open the launcher) first.")
+        FtlDialog("Mods", onClose, { FtlButton("OK", onClose, kind = ButtonKind.PRIMARY) }) {
+            Txt("Connect to the internet to download this save first.")
         }
         return
     }
@@ -230,13 +240,12 @@ fun AdvancedDialog(id: String, first: String? = null, onChanged: () -> Unit = {}
             onChanged()
         }, kind = ButtonKind.DANGER, enabled = chosen != save.setup.mods.map { it.sha256 })
     }) {
-        if (first != null && first in have && first !in save.setup.mods.map { it.sha256 })
-            Txt("${library.first { it.sha256 == first }.label} is added first. Change mods to keep it.", Ftl.small.copy(color = Ftl.accent))
-        Txt("A save is locked to its mod files. Changing them can break the run: content the new files lack is removed when the run loads. The save keeps its own unlocks.", Ftl.small.copy(color = Ftl.error))
+        if (first != null && first in have && first !in save.setup.mods.map { it.sha256 }) Txt(HS_ADDED_FIRST, Ftl.small.copy(color = Ftl.accent))
+        Txt("Changing mods can break this run: content the new mods lack is removed when it loads. The save keeps its unlocks.", Ftl.small.copy(color = Ftl.error))
         for (m in missing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val kept = m.sha256 in chosen
-            Txt("Missing mod: ${m.name}, ${m.sha256}", Ftl.small.copy(color = Ftl.error), Modifier.weight(1f))
-            FtlButton(if (kept) "Remove" else "Keep", { chosen = if (kept) chosen - m.sha256 else chosen + m.sha256 })
+            Txt("Missing mod: ${modName(m)}", Ftl.small.copy(color = Ftl.error), Modifier.weight(1f))
+            FtlButton(if (kept) "Remove" else "Keep", { chosen = if (kept) chosen - m.sha256 else chosen + m.sha256 }, description = (if (kept) "Remove " else "Keep ") + modName(m))
         }
         ModPicker(library, chosen) { chosen = it }
     }
@@ -244,7 +253,7 @@ fun AdvancedDialog(id: String, first: String? = null, onChanged: () -> Unit = {}
 
 /**
  * Mod scripts (sweep M1b, docs/HS_LUA.md): the private folder their io and os write to (this account, this device), with
- * Clear mod files, and the mods allowed to run scripts that use files or programs, each with Ask again.
+ * Clear, and the mods allowed to run scripts that use files or programs, each with Ask again. Shown only when it holds something.
  */
 @Composable
 private fun ModScripts(mods: List<ModLibrary.Mod>) {
@@ -253,26 +262,25 @@ private fun ModScripts(mods: List<ModLibrary.Mod>) {
     val used = remember(tick) { ftl.android.app.mods.LuaSandbox.used(context) }
     val answers = remember(tick) { ftl.android.app.mods.LuaSandbox.answers(context) }
     var confirm by remember { mutableStateOf(false) }
-    Panel(tab = "Mod scripts") {
-        Txt("Files mod scripts wrote on this device: " + (if (used == 0L) "none" else if (used < 1024) "$used bytes" else "%.1f KiB".format(used / 1024.0)) +
-            " (at most 50 MiB, not synced).", Ftl.small)
-        FtlButton("Clear mod files", { confirm = true }, kind = ButtonKind.DANGER, enabled = used > 0)
-        if (answers.isEmpty()) Txt("No mod has been allowed to run scripts that use files or system commands. The game asks before it starts one.", Ftl.small)
-        for ((sha, answer) in answers) Row(Modifier.fillMaxWidth().background(Ftl.surface).border(1.dp, Ftl.line).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val name = mods.firstOrNull { it.sha256 == sha }?.label ?: "SHA-256 ${sha.take(12)}…"
-            Column(Modifier.weight(1f)) {
-                Txt(name, Ftl.h2)
-                Txt((if (answer == "real") "Allowed with Lua sandboxing off: real files and programs." else "Allowed to run in the private folder.") + " SHA-256 ${sha.take(12)}…", Ftl.small)
-            }
-            FtlButton("Ask again", { ftl.android.app.mods.LuaSandbox.setAnswer(context, sha, null); tick++ }, kind = ButtonKind.GHOST)
+    // Nothing written and nothing allowed: nothing to clear or to take back, so no panel.
+    if (used > 0 || answers.isNotEmpty()) Panel(tab = "Mod scripts") {
+        if (used > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Txt("Files they wrote: " + mib(used), Ftl.body, Modifier.weight(1f))
+            FtlButton("Clear", { confirm = true }, kind = ButtonKind.DANGER, description = "Clear the files mod scripts wrote")
         }
-        Txt("Lua sandboxing is in Settings.", Ftl.small)
+        for ((sha, answer) in answers) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val name = mods.firstOrNull { it.sha256 == sha }?.label ?: "A removed mod (${sha.take(12)}…)"
+            Column(Modifier.weight(1f)) {
+                Txt(name, Ftl.body)
+                Txt(if (answer == "real") "Allowed: real files and programs" else "Allowed: its private folder", Ftl.small.copy(color = if (answer == "real") Ftl.error else Ftl.muted))
+            }
+            FtlButton("Ask again", { ftl.android.app.mods.LuaSandbox.setAnswer(context, sha, null); tick++ }, kind = ButtonKind.GHOST, description = "Ask again for $name")
+        }
     }
-    if (confirm) FtlDialog("Clear mod files?", { confirm = false }, {
+    if (confirm) FtlDialog("Clear mod script files?", { confirm = false }, {
         FtlButton("Cancel", { confirm = false })
         FtlButton("Clear", { ftl.android.app.mods.LuaSandbox.clear(context); confirm = false; tick++ }, kind = ButtonKind.DANGER)
     }) {
-        Txt("Delete the files mod scripts wrote on this device for this account? Mods that keep settings or progress in files start over.")
+        Txt("Mods that keep settings or progress in files start over.")
     }
 }

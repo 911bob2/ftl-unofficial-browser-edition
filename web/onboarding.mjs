@@ -1,5 +1,6 @@
-// First-visit screens: the fan-project notice, the cloud/local choice and account registration.
-// The server renders the right first screen from the consent and mode cookies; this module only handles the clicks.
+// First-visit screens: the fan-project notice, then sign-in with its two other ways in (Create an account, Play without an
+// account) and account registration. The server renders the right first screen from the consent and mode cookies; this
+// module only handles the clicks.
 const $=id=>document.getElementById(id);
 export function mountOnboarding({api,show,shell,message,token,signedIn,getMe}){
  const mark=()=>{try{localStorage.setItem('ftl-enable-cloud','1');}catch{}};
@@ -8,7 +9,7 @@ export function mountOnboarding({api,show,shell,message,token,signedIn,getMe}){
 
  $('consent-agree').addEventListener('click',async e=>{
   e.target.disabled=true;
-  try{await api('/onboarding/consent',{method:'POST'});shell.consent='1';if(getMe())shell.mode='cloud';message('');show(getMe()?'launch-panel':'mode-panel');}
+  try{await api('/onboarding/consent',{method:'POST'});shell.consent='1';if(getMe())shell.mode='cloud';message('');show(getMe()?'launch-panel':'login-panel');}
   catch(error){message(error.message);}
   finally{e.target.disabled=false;}
  });
@@ -17,16 +18,15 @@ export function mountOnboarding({api,show,shell,message,token,signedIn,getMe}){
   try{
    await api('/onboarding/mode',{method:'POST',body:{mode}});shell.mode=mode;message('');
    // The local launcher is rendered by the server; reload so it carries the local navigation and cards.
-   if(mode==='local')location.assign('/');else{show('register-panel');button.disabled=false;}
+   location.assign('/');
   }catch(error){message(error.message);button.disabled=false;}
  }
- $('mode-cloud').addEventListener('click',e=>chooseMode('cloud',e.target));
- $('mode-local').addEventListener('click',e=>chooseMode('local',e.target));
  $('play-local').addEventListener('click',e=>chooseMode('local',e.target));
 
  // Links between the sign-in and registration screens stay in the page.
  for(const [id,panel] of [['login-register','register-panel'],['register-signin','login-panel']])$(id).addEventListener('click',e=>{if(getMe()?.local)return;e.preventDefault();message('');show(panel);});
- $('register-back').addEventListener('click',()=>{message('');if(shell.mode==='local')location.assign('/');else show('mode-panel');});
+ // Back is only for a local-only visitor who opened Enable cloud saves: back to the local launcher.
+ $('register-back').addEventListener('click',()=>{message('');if(shell.mode==='local')location.assign('/');else show('login-panel');});
 
  function showClosed(){
   $('register-open').hidden=true;$('register-closed').hidden=false;$('login-register').hidden=true;$('login-closed').hidden=false;

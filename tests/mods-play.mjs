@@ -3,7 +3,7 @@
 // it); MODPLAY_FILES=<file,file> adds real mods in the same run (a mod that adds a choice to START_BEACON, as the examples
 // shipped with Slipstream do, has to be in that box and pay). Covers: the set starts and is not a Hyperspace set; the
 // new stats and blueprints reach the game; a run holding the mod's things plays, saves and loads; Saves > the save >
-// Advanced: mods takes the mod away from that run for real: what the run held is dropped and listed, the run plays on, and
+// The save's Mods dialog takes the mod away from that run for real: what the run held is dropped and listed, the run plays on, and
 // the save is locked to the set it now names; a start ship naming things that do not exist shows in the hangar and starts.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -187,7 +187,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await saveAndClose(page);
     pass('the run saves and loads with the mod\'s things in it and plays on');
 
-    // ---- Advanced: mods takes the mod away from this run ------------------------------------------------------------------
+    // ---- The save's Mods dialog takes the mod away from this run ------------------------------------------------------------------
     await savesPage(page);
     await row(page, id).locator('details.row-menu > summary').click(); await row(page, id).locator('[data-action="mods"]').click();
     await openDialog(page, 'save-mods-dialog').waitFor();

@@ -146,6 +146,8 @@ object BrowserGameplayParityDiagnostics {
             step("GameplayParityTemporalChecks.run") { GameplayParityTemporalChecks.run(main, container) }
             step("GameplayCrashSweepChecks.run") { GameplayCrashSweepChecks.run(main, container) }
             step("GameplayR27PowersChecks.run") { GameplayR27PowersChecks.run(main, container) }
+            step("GameplayR28LangChecks.run") { GameplayR28LangChecks.run(main, container) }
+            step("GameplayParityHullNumberChecks.run") { GameplayParityHullNumberChecks.run(main, container, graphics) }
         } finally {
             BrowserRandom.restore(rng)
             NativeRandom.restore(nativeRng)

@@ -53,15 +53,27 @@ object HsRenderEvents {
     fun pre(ev: Int): Int {
         if (!HsLua.hasRen[ev]) return 0
         begin()
-        val i = LuaJs.renderPre(ev, 0)
-        LuaGraphics.flushQuads()
-        return i
+        // the desktop layout's Wide and Custom: the HUD stages' drawing moves with the groups (HudLuaMap)
+        val mapped = xyz.znix.xftl.game.HudLuaMap.enter(ev, HsLua.graphics)
+        try {
+            val i = LuaJs.renderPre(ev, 0)
+            LuaGraphics.flushQuads()
+            return i
+        } finally {
+            if (mapped) xyz.znix.xftl.game.HudLuaMap.leave(HsLua.graphics)
+        }
     }
 
     @JvmStatic
     fun post(ev: Int, idx: Int) {
         if (!HsLua.hasRen[ev]) return
-        LuaJs.renderPost(ev, if (idx < 0) -idx else idx, 0)
+        val mapped = xyz.znix.xftl.game.HudLuaMap.enter(ev, HsLua.graphics)
+        try {
+            LuaJs.renderPost(ev, if (idx < 0) -idx else idx, 0)
+            LuaGraphics.flushQuads()
+        } finally {
+            if (mapped) xyz.znix.xftl.game.HudLuaMap.leave(HsLua.graphics)
+        }
         end()
     }
 

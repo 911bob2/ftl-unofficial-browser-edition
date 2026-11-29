@@ -120,13 +120,12 @@ fun rememberGameImport(onChanged: () -> Unit): GameImportActions {
             FtlButton(if (busy) "Checking…" else "Choose files", { problem = null; open.launch(arrayOf("*/*")) }, kind = ButtonKind.PRIMARY,
                 enabled = !busy && SaveFileIo.count() < Limits.SAVES)
         }) {
-            Txt("Bring your profile and your run from FTL on a computer (Steam, GOG or another store). The files are read on this device and become a new save.", Ftl.small)
-            Txt("Choose one or both files", Ftl.label)
-            Txt("ae_prof.sav: your profile (unlocked ships, achievements, scores).\ncontinue.sav: the run you left with Save and Quit.\n" +
-                "With Hyperspace: hs_prof.sav and hs_continue.sav. With Multiverse: hs_mv_prof.sav and hs_mv_continue.sav.", Ftl.small)
-            Txt("Where they are on the computer", Ftl.label)
+            Txt("Copy one or both files to this device, then choose them", Ftl.label)
+            Txt("ae_prof.sav: profile (unlocks, achievements, scores)\ncontinue.sav: the run left with Save and Quit\n" +
+                "Hyperspace: hs_prof.sav, hs_continue.sav\nMultiverse: hs_mv_prof.sav, hs_mv_continue.sav", Ftl.small)
+            Txt("On the computer", Ftl.label)
             for ((os, folder) in GUIDE_FOLDERS) Txt("$os: $folder", Ftl.small)
-            Txt("Copy them to this device first (a USB cable, a cloud drive or a message to yourself), then choose them here. With Steam Cloud, start FTL once on the computer so the latest files are there.", Ftl.small)
+            Txt("With Steam Cloud, start FTL once on the computer first.", Ftl.small)
             if (busy) Working()
             if (SaveFileIo.count() >= Limits.SAVES) Txt(ftl.android.app.SaveWords.words("savesFull", "count" to Limits.SAVES.toString()), Ftl.small.copy(color = Ftl.error))
             problem?.let { Txt(it, Ftl.small.copy(color = Ftl.error)) }
@@ -153,7 +152,7 @@ fun rememberGameImport(onChanged: () -> Unit): GameImportActions {
 val GUIDE_FOLDERS = listOf(
     "Windows" to "Documents\\My Games\\FasterThanLight",
     "macOS" to "~/Library/Application Support/FasterThanLight",
-    "Linux" to "~/.local/share/FasterThanLight (with Proton: the same Windows folder inside the game's prefix)",
+    "Linux" to "~/.local/share/FasterThanLight (Proton: the Windows folder in the game's prefix)",
 )
 
 @Composable
@@ -178,26 +177,20 @@ private fun ImportDialog(p: NativeSave.Picked, onCancel: () -> Unit, onImport: (
         FtlButton("Cancel", onCancel)
         FtlButton("Import", { onImport(name, setup!!) }, kind = ButtonKind.PRIMARY, enabled = setup != null && ftl.saves.SaveNames.clean(name) != null)
     }) {
-        Txt("From ${NativeSave.describe(p.prefix)}:", Ftl.small)
-        p.profile?.let { Txt("Profile (${it.fileName}): unlocked ships, achievements and scores", Ftl.small) }
-        p.run?.summary?.let { s ->
-            Txt("Run (${p.run?.fileName}): " + listOfNotNull(s.ship, s.sector?.let { "sector $it" }, s.scrap?.let { "$it scrap" }, s.hull?.let { "hull $it" }).joinToString(" · "), Ftl.small)
-        }
-        if (p.profile == null) Txt("Without the profile the save starts with the default unlocks.", Ftl.small)
-        if (p.run == null) Txt("Without a run the save starts in the hangar.", Ftl.small)
+        Txt("From ${NativeSave.describe(p.prefix)}", Ftl.small)
+        Txt("Profile: " + (p.profile?.fileName ?: "none, so the default unlocks"), Ftl.small)
+        Txt("Run: " + (p.run?.let { r -> listOfNotNull(r.summary?.ship, r.summary?.sector?.let { "sector $it" }, r.summary?.scrap?.let { "$it scrap" }, r.summary?.hull?.let { "hull $it" })
+            .joinToString(" · ").ifEmpty { r.fileName } } ?: "none, so it starts in the hangar"), Ftl.small)
         Field("Name", name, { name = it })
-        Txt("Mods", Ftl.label)
-        if (vanilla) Txt("No mods: the game as it ships.", Ftl.small)
-        else {
-            if (p.setup == "other") Txt("This save prefix is not one of the mod presets. Choose the mods it was played with.", Ftl.small)
+        if (!vanilla) {
+            Txt("Mods it was played with", Ftl.label)
             for (preset in presets) ChoiceRow(preset.title, chosenPreset == preset.id) { chosenPreset = preset.id }
             ChoiceRow("Other mod files", chosenPreset == null) { chosenPreset = null }
             if (chosenPreset == null) ModPicker(library, custom) { custom = it }
         }
         setup?.let { s ->
             val missing = missingMods(s, library.map { it.sha256 }.toSet())
-            if (missing.isNotEmpty()) Txt("This device lacks " + missing.joinToString(", ") { it.name + (it.version.takeIf { v -> v.isNotEmpty() }?.let { v -> " $v" } ?: "") } +
-                ". You can import now and play once the files are added under Mods.", Ftl.small.copy(color = Ftl.error))
+            if (missing.isNotEmpty()) Txt("Missing here: " + missing.joinToString(", ") { ftl.android.app.modName(it) } + ". Add them under Mods to play.", Ftl.small.copy(color = Ftl.error))
         }
     }
 }

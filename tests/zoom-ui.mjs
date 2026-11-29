@@ -27,6 +27,7 @@ export async function zoomUiChecks(page,{snapshot,state,windowIs,pass,name}){
  // Off by default: no zoom object, the canvas as before, Ctrl+wheel is the game's.
  assert.equal(await page.locator('#zoom-enabled').isChecked(),false,'Pinch to zoom starts off');
  assert.ok(await page.locator('#zoom-options').isHidden(),'The Minimap options wait for the setting');
+ assert.equal(await page.locator('#zoom-summary').innerText(),'Zoom: Off','the bar\'s Zoom menu says it is off');
  assert.equal(await page.evaluate(()=>localStorage.getItem('ftl-zoom')),null);
  assert.equal(await page.evaluate(()=>window.ftlZoom??null),null,'No zoom while it is off');
  const off=await canvasStyle(page);
@@ -37,8 +38,9 @@ export async function zoomUiChecks(page,{snapshot,state,windowIs,pass,name}){
  pass('Pinch to zoom is off by default and then the canvas and its input are as before');
 
  // On: the browser's own touch gestures leave the canvas; nothing is zoomed yet.
- await page.locator('#zoom-enabled').check();
- assert.ok(await page.locator('#zoom-options').isVisible());
+ await page.locator('#zoom-menu > summary').click();await page.locator('#zoom-enabled').check();
+ assert.ok(await page.locator('#zoom-options').isVisible());assert.equal(await page.locator('#zoom-summary').innerText(),'Zoom: On');
+ await page.locator('#zoom-menu > summary').click();
  let z=await zoomState(page);
  assert.ok(z&&z.scale===1&&z.minimap===null,'On, at 1x, no minimap: '+JSON.stringify(z));
  assert.equal(await page.evaluate(()=>document.getElementById('game').style.touchAction),'none');
@@ -82,7 +84,7 @@ export async function zoomUiChecks(page,{snapshot,state,windowIs,pass,name}){
  assert.ok(kept.x<1&&kept.y>0,'The place is kept: '+JSON.stringify(kept));
  assert.equal(await engineState(),'MainMenuState/main');
  // Size and the minimap switch from the bar's options.
- await page.locator('#zoom-options > summary').click();
+ await page.locator('#zoom-menu > summary').click();
  await page.locator('#zoom-size').selectOption('large');await settle();
  assert.ok((await zoomState(page)).minimap.map.h>dragged.minimap.map.h*1.2,'Large is larger');
  await page.locator('#zoom-minimap').uncheck();await settle();
@@ -91,7 +93,7 @@ export async function zoomUiChecks(page,{snapshot,state,windowIs,pass,name}){
  s=await zoomState(page);
  assert.deepEqual(s.place,[1,0],'Put back top right');
  await page.locator('#zoom-size').selectOption('medium');
- await page.locator('#zoom-options > summary').click();
+ await page.locator('#zoom-menu > summary').click();
  await page.locator('.zoom-reset').click();await settle();
  pass('The minimap: its map moves the view, its bar moves it (kept), its size and switch, and its fingers stay off the game');
 
@@ -139,7 +141,7 @@ export async function zoomUiChecks(page,{snapshot,state,windowIs,pass,name}){
  assert.equal(await page.locator('#zoom-enabled').isChecked(),true,'Kept on through a reload');
  assert.ok(await page.evaluate(()=>!!window.ftlZoom&&document.getElementById('game').style.touchAction==='none'),'The next game starts with it');
  await page.evaluate(()=>window.ftlZoom.zoomOn(2,640,360));await settle();
- await page.locator('#zoom-enabled').uncheck();await settle();
+ await page.locator('#zoom-menu > summary').click();await page.locator('#zoom-enabled').uncheck();await settle();
  assert.equal(await page.evaluate(()=>window.ftlZoom??null),null);
  assert.deepEqual(await canvasStyle(page),off,'Off again: the canvas is as before');
  assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('ftl-zoom'))).on,false);

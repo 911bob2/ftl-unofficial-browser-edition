@@ -101,7 +101,7 @@ is relaxed. Requests carry `X-FTL-Instance` (instance id) and `X-FTL-Device` (`p
 | `GET /api/saves` | list: metadata, revision, lock, deleted tombstones (`since=` for deltas) |
 | `PUT /api/saves/{id}` | create or update run + profile + metadata; `If-Match` revision (`0` = create); needs the lock when one exists; makes a snapshot |
 | `GET /api/saves/{id}` | metadata + run + profile, `ETag` revision |
-| `PATCH /api/saves/{id}` | rename; Advanced: change the mod list (the save moves to another setup) |
+| `PATCH /api/saves/{id}` | rename; a save's Mods dialog: change the mod list (the save moves to another setup) |
 | `DELETE /api/saves/{id}` | delete (tombstone kept 90 days); refused while another instance holds the lock, unless `?override=true`: the holder then hears `deleted` on its next contact |
 | `POST /api/saves/{id}/lock` | `{override}` → lock, or `409 locked` with the holder |
 | `POST /api/saves/{id}/unlock` | release (holder only) |
@@ -220,7 +220,7 @@ a file to the server's limits before it stores anything, so what imports can als
 
 ## Saves from the original game
 
-**Import from FTL** (website: Saves, beside Import save; Android: the empty list and New save) turns the files of FTL on a
+**Import from FTL** (website: Saves, beside Import save; Android: Saves > Import > FTL on a computer) turns the files of FTL on a
 computer (Steam, GOG, Humble) into a new save: the profile (`ae_prof.sav`: unlocked ships, achievements, scores) and the run
 left with Save and Quit (`continue.sav`), one or both. Hyperspace writes the same files with its save prefix:
 `hs_prof.sav`/`hs_continue.sav`, Multiverse `hs_mv_prof.sav`/`hs_mv_continue.sav` (`<saveFile><prefix>` of its

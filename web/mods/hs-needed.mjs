@@ -46,7 +46,7 @@ const modName = m => { const [name, version] = m.verified || !m.title ? [m.name,
 const mb = n => (n / 1048576).toFixed(1) + ' MB';
 const link = (href, text) => el('a', {className: 'link', href, target: '_blank', rel: 'noopener noreferrer'}, text);
 export const WARNING_TITLE = 'Hyperspace mod without Hyperspace';
-export const warningText = m => `${modName(m)} needs Hyperspace.ftl, Hyperspace's own data, loaded first. Without it some Hyperspace images and text are missing.`;
+export const warningText = m => `${modName(m)} needs Hyperspace.ftl loaded first. Without it some images and text are missing.`;
 
 /**
  * The warning before a start: Enable Hyperspace, Run anyway or Cancel. save: the name of the save that is starting, or null
@@ -54,15 +54,14 @@ export const warningText = m => `${modName(m)} needs Hyperspace.ftl, Hyperspace'
  */
 export function askHyperspace({mod, save = null}) {
   return choose({id: 'hs-missing-dialog', title: WARNING_TITLE, eyebrow: save ?? undefined,
-    text: [warningText(mod), el('p', {className: 'muted text-sm'}, save ? 'This save\'s mods change only under Saves > Advanced: mods. Enable Hyperspace takes you there, or to a new save.'
-      : 'Enable Hyperspace turns on Hyperspace.ftl, first in your mods, and carries on.')],
+    text: [warningText(mod)],
     actions: [{label: 'Cancel', value: null, kind: 'ghost', id: 'hs-missing-cancel'}, {label: 'Run anyway', value: 'run', id: 'hs-missing-run'}, {label: 'Enable Hyperspace', value: 'enable', kind: 'primary', id: 'hs-missing-enable'}]});
 }
 
-/** An existing save: its own mods (Advanced) or a new save. Resolves 'advanced', 'new' or null. */
+/** An existing save: its own mods (its Mods dialog) or a new save. Resolves 'advanced', 'new' or null. */
 export function askSaveHyperspace(save) {
   return choose({id: 'hs-save-dialog', title: 'Hyperspace for ' + save, eyebrow: WARNING_TITLE,
-    text: ['A save is locked to its mods. Add Hyperspace.ftl to this save\'s mods under Advanced, where you confirm the change, or start a new save with Hyperspace and these mods.'],
+    text: ['Changing this save\'s mods can break its run.'],
     actions: [{label: 'Cancel', value: null, kind: 'ghost', id: 'hs-save-cancel'}, {label: 'New save with Hyperspace', value: 'new', id: 'hs-save-new'}, {label: 'Change this save\'s mods', value: 'advanced', kind: 'primary', id: 'hs-save-advanced'}]});
 }
 
@@ -78,31 +77,31 @@ export async function getHyperspace(tools) {
     try { cat = await tools.catalogue(fresh); } catch { cat = null; }
     const entry = hyperspaceEntry(cat);
     if (entry && await tools.have(entry.sha256)) return entry;
-    const page = link(entry?.page ?? HYPERSPACE_RELEASES, 'official Hyperspace release page');
-    const elsewhere = ['Or get Hyperspace.ftl from its ', page, ' and add it (or the release zip) under Mods.'];
+    const page = link(entry?.page ?? HYPERSPACE_RELEASES, 'official page');
+    const elsewhere = ['Or get it from the ', page, ' and add it under Mods.'];
     const cancel = {label: 'Cancel', value: null, kind: 'ghost', id: 'hs-get-cancel'};
     if (!entry) {
-      const again = await choose({id: 'hs-get-dialog', title: 'Hyperspace is not in this browser', text: ['The mod catalogue cannot be reached right now (offline?).', el('p', {}, ...elsewhere)],
+      const again = await choose({id: 'hs-get-dialog', title: 'Hyperspace is not in this browser', text: ['The mod catalogue cannot be reached.', el('p', {}, ...elsewhere)],
         actions: [cancel, {label: 'Try again', value: true, kind: 'primary', id: 'hs-get-retry'}]});
       if (!again) return null; continue;
     }
     const what = `${entry.title} ${entry.version} (${entry.file}, ${mb(entry.size)})`, reason = entry.server?.reason;
     if (reason === 'sign-in') {
-      const go = await choose({id: 'hs-get-dialog', title: 'Sign in to download Hyperspace', text: [`${what} is not in this browser. Signed in, you can download it from this server.`, el('p', {}, ...elsewhere)],
+      const go = await choose({id: 'hs-get-dialog', title: 'Sign in to download Hyperspace', text: [`${what} is not in this browser.`, el('p', {}, ...elsewhere)],
         actions: [cancel, {label: 'Sign in', value: true, kind: 'primary', id: 'hs-get-signin'}]});
       if (go) tools.signIn(); return null;
     }
     if (reason !== 'ready') {
       const checking = reason === 'verifying';
       const again = await choose({id: 'hs-get-dialog', title: checking ? 'Hyperspace is not ready on this server' : 'This server does not offer Hyperspace',
-        text: [checking ? `This server is still checking its copy of ${what}. Try again in a moment.` : `${what} is not in this browser, and this server does not offer it.`, el('p', {}, ...elsewhere)],
+        text: [checking ? `This server is still checking its copy of ${what}.` : `${what} is not in this browser.`, el('p', {}, ...elsewhere)],
         actions: [cancel, checking ? {label: 'Try again', value: 'retry', kind: 'primary', id: 'hs-get-retry'} : {label: 'Open Mods', value: 'mods', kind: 'primary', id: 'hs-get-mods'}]});
       if (again === 'retry') continue;
       if (again === 'mods') tools.openMods();
       return null;
     }
     const yes = asked || await choose({id: 'hs-get-dialog', title: 'Download Hyperspace?',
-      text: [`${what} is not in this browser. Download it from this server? It is the file our mod catalogue pins, from Hyperspace's own release (${entry.license ?? 'its licence'}).`, el('p', {className: 'muted text-sm'}, 'Source: ', link(entry.page ?? HYPERSPACE_RELEASES, entry.page ?? HYPERSPACE_RELEASES))],
+      text: [`${what}, from this server.`, el('p', {className: 'muted text-sm'}, `Hyperspace's own release (${entry.license ?? 'its licence'}): `, link(entry.page ?? HYPERSPACE_RELEASES, entry.page ?? HYPERSPACE_RELEASES))],
       actions: [cancel, {label: 'Download ' + mb(entry.size), value: true, kind: 'primary', id: 'hs-get-download'}]});
     if (!yes) return null;
     asked = true;

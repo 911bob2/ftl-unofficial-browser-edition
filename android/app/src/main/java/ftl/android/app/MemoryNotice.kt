@@ -22,12 +22,11 @@ object MemoryNotice {
     /** By size, so that a large mod is treated alike under any name: Multiverse is 700 MB, Hyperspace alone 10. */
     const val LARGE_MODS_BYTES = 100L shl 20
 
-    const val TOO_SMALL_TITLE = "This phone may run out of memory"
-    const val TOO_SMALL_TEXT = "These mods are large. Multiverse needs a phone with 3 GB of memory or more; on this one it may " +
-        "stop partway through a run. Your last save stays on this device if that happens.\n\nThe unmodded game and Hyperspace on its own fit."
+    const val TOO_SMALL_TITLE = "This device may run out of memory"
+    const val TOO_SMALL_TEXT = "Mods this large need 3 GB of memory or more. Here the game may stop partway through a run; your last save is kept."
     const val RAN_OUT_TITLE = "Out of memory"
-    const val RAN_OUT_TEXT = "The game ran out of this phone's memory and had to stop. Your last save is kept on this device.\n\n" +
-        "Multiverse needs a phone with 3 GB of memory or more. Closing other apps can help; the unmodded game and Hyperspace on its own fit on 2 GB."
+    const val RAN_OUT_TEXT = "The game ran out of memory and stopped. Your last save is kept.\n\n" +
+        "Large mods such as Multiverse need 3 GB of memory or more. Closing other apps can help."
 
     fun tooSmall(totalRam: Long, heapLimit: Long, modBytes: Long): Boolean =
         modBytes >= LARGE_MODS_BYTES && (totalRam < LOW_RAM_BYTES || heapLimit < LOW_HEAP_BYTES)

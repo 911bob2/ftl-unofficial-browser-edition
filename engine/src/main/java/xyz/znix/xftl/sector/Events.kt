@@ -834,13 +834,23 @@ class TextList(val name: String, val items: List<IEventText>) : IEventText {
 /**
  * A picked text. [planet] and [back] are the image list names of the text's own `planet` and `back` attributes
  * (EventGenerator text entry 0x5e2e50); they replace the event's images when this is the event's text.
+ *
+ * A text with an [id] is the original's TextString with `isLiteral` false: it holds the id, and the text is looked up in
+ * the current language when it is read ([library]), as WorldManager::CreateChoiceBox (1.6.14 0x616680) does for the
+ * event's text (TextString::GetText 0x77a7d0) and each choice's (TextLibrary::GetText 0x5cbf30) when it makes the box.
+ * So a language chosen after the data was read (the first-start language list, the options, the console's LANG) shows
+ * in every event, not only in those restored from a save. Without a [library] (tests, Lua's literal texts), [literal]
+ * is the text.
  */
 class EventText(
-    val localised: String,
+    private val literal: String,
     val id: String? = null,
     val planet: String? = null,
-    val back: String? = null
+    val back: String? = null,
+    private val library: xyz.znix.xftl.Translator? = null
 ) : IEventText {
+    val localised: String get() = if (id != null && library != null) library[id] else literal
+
     override fun resolve(rand: Random): String = localised
 }
 

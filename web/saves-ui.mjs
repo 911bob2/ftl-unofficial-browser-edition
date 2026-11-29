@@ -51,10 +51,13 @@ export function summaryLine(row) {
     s.hull != null ? 'hull ' + s.hull + (s.maxHull ? '/' + s.maxHull : '') : null, s.playSeconds > 0 ? duration(s.playSeconds) : null, row.playedAt ? ago(row.playedAt) : null].filter(Boolean);
   return parts.join(' · ') || 'Run in progress';
 }
-/** The status badge of a save, as the Android launcher shows it. */
+/**
+ * The status badge of a save, as the Android launcher shows it (SaveWords.syncBadge): only a sync state that differs from
+ * the list's own line ("Synced 14:05", "In this browser only"). Without an account there is none.
+ */
 export function statusBadge(row, {local}) {
   const status = row.decision?.status;
-  if (local || !row.cloud && (row.local?.base ?? 0) === 0) return ['local', 'This browser'];
+  if (local) return null;
   if (status === 'CONFLICT') return ['conflict', 'Changed in two places'];
   if (status === 'OVERRIDDEN') return ['overridden', 'Taken over'];
   if (status === 'DELETED') return ['deleted', 'Deleted elsewhere'];
@@ -129,16 +132,18 @@ export async function renderSaves({root, ctx, only = null, onPlay = null}) {
       item('Rename', 'rename', () => renameSave(ctx, r)),
       item('Download backup', 'download', async () => ctx.download(await service.backup(r.id), 'ftl-save-' + r.name.replace(/[^\w-]+/g, '-') + '.json')),
       service.sync.cloudEnabled && r.cloud ? item('Recovery snapshots', 'snapshots', () => snapshotsDialog(ctx, r)) : null,
-      item('Advanced: mods', 'mods', () => modsDialog(ctx, r), {disabled: !!busy, title: busy ?? undefined}),
+      item('Mods', 'mods', () => modsDialog(ctx, r), {disabled: !!busy, title: busy ?? undefined}),
       item('Delete', 'delete', () => deleteSave(ctx, r), {disabled: !!busy, title: busy ?? undefined})));
     menu.addEventListener('toggle', () => { if (!menu.open && root._dirty) renderSaves({root, ctx, only, onPlay}); });
     const label = labels.get(r.setup.key);
-    const badges = [el('span', {className: 'badge badge-sm setup-badge', title: r.setup.mods.length ? modsLabel(r.setup.mods) : undefined, dataset: {badge: 'setup', setup: r.setup.key === 'vanilla' ? 'none' : 'mods'}}, label)];
+    // a save's mods are badged; a save without mods needs no badge to say so (as the Android launcher's rows)
+    const badges = r.setup.mods.length ? [el('span', {className: 'badge badge-sm setup-badge', title: modsLabel(r.setup.mods), dataset: {badge: 'setup', setup: 'mods'}}, label)] : [];
     if (isCurrent) badges.push(el('span', {className: 'badge badge-sm badge-primary', dataset: {badge: 'current'}}, 'Current'));
     if (badgeKind) badges.push(el('span', {className: 'badge badge-sm ' + (['conflict', 'overridden', 'deleted'].includes(badgeKind) ? 'badge-error' : 'badge-ghost'), dataset: {badge: badgeKind}}, badgeText));
     const played = r.meta?.playedOn;
     const lines = [el('div', {className: 'muted text-sm save-line'}, summaryLine(r))];
-    if (played?.device) lines.push(el('div', {className: 'muted text-sm save-played'}, 'Last played on ' + played.device + (played.platform ? ' (' + played.platform + ')' : '')));
+    // only another device's play: this browser's own needs no line
+    if (played?.device && !service.sync.sameDevice(played)) lines.push(el('div', {className: 'muted text-sm save-played'}, 'Last played on ' + played.device));
     if (r.lock) lines.push(el('div', {className: 'text-sm text-warning save-lock'}, lockLine(r.lock, service.sync.sameDevice(r.lock))));
     for (const m of missing.get(r.setup.key) ?? []) lines.push(el('div', {className: 'text-sm text-warning save-missing', dataset: {sha: m.sha256}}, m.inCatalogue ? 'Downloads when played: ' + modName(m) : 'missing mod: ' + m.name + ', ' + m.sha256));
     if (r.error) lines.push(el('div', {className: 'text-sm text-warning save-error'}, words('notSynced', {reason: r.error})));
@@ -204,7 +209,7 @@ async function snapshotsDialog(ctx, r) {
 }
 
 /**
- * Saves > a save > Advanced: its mod files (only here, with a warning: a save is locked to its mods). first: a mod put at
+ * Saves > a save > Mods: its mod files (only here, with a warning: a save is locked to its mods). first: a mod put at
  * the top of the list for the player to confirm (Hyperspace.ftl, from the "Hyperspace mod without Hyperspace" warning).
  * Resolves true when the save's mods changed.
  */
@@ -220,7 +225,7 @@ export async function modsDialog(ctx, r, {first = null} = {}) {
       const down = el('button', {className: 'btn btn-sm', type: 'button', disabled: i === mods.length - 1, ariaLabel: 'Move down ' + m.name}, '↓'); down.onclick = () => { mods.splice(i + 1, 0, ...mods.splice(i, 1)); draw(); };
       const remove = el('button', {className: 'btn btn-ghost btn-sm', type: 'button', ariaLabel: 'Remove ' + m.name}, 'Remove'); remove.onclick = () => { mods.splice(i, 1); draw(); };
       return el('li', {className: 'mod-row', dataset: {sha: m.sha256}}, el('span', {className: 'mod-name'}, el('strong', {}, m.name), m.version ? ' ' + m.version : '', ' ',
-        el('span', {className: 'badge badge-sm ' + (m.verified ? 'badge-primary' : 'badge-ghost')}, m.verified ? 'Verified' : 'Custom'), el('br'), el('span', {className: 'muted text-sm'}, m.sha256)), el('span', {className: 'actions'}, up, down, remove));
+        el('span', {className: 'badge badge-sm ' + (m.verified ? 'badge-primary' : 'badge-ghost')}, m.verified ? 'Verified' : 'Custom')), el('span', {className: 'actions'}, up, down, remove));
     }) : el('li', {className: 'muted'}, 'No mods.'));
     const available = library.filter(l => !mods.some(m => m.sha256 === l.sha256));
     fill(add, available.map(l => el('option', {value: l.sha256}, modName(l) + (l.verified ? '' : ' (Custom)'))));
@@ -228,18 +233,17 @@ export async function modsDialog(ctx, r, {first = null} = {}) {
   };
   addButton.onclick = () => { const l = library.find(x => x.sha256 === add.value); if (l) { mods.push({name: l.name, version: l.version ?? '', sha256: l.sha256, size: l.size, verified: !!l.verified}); draw(); } };
   draw();
-  const answer = await choose({id: 'save-mods-dialog', title: 'Mods of ' + r.name, eyebrow: 'Advanced', className: 'slot-dialog',
-    text: ['A save is locked to its mods, in this order. Other mod files in this browser can be added here.',
-      first ? el('p', {className: 'text-sm', id: 'save-mods-added'}, first.name + ' is added first. Change the mods to keep it.') : null],
+  const answer = await choose({id: 'save-mods-dialog', title: 'Mods of ' + r.name, className: 'slot-dialog',
+    text: [first ? el('p', {className: 'text-sm', id: 'save-mods-added'}, first.name + ' is now first.') : null],
     content: [listBox, el('div', {className: 'actions'}, add, addButton)],
-    warning: 'Changing the mods can break this run: what a removed mod added is dropped when the save loads (the game lists it), and Hyperspace data of the old set is not read. The save keeps its unlocks.',
-    actions: [{label: 'Cancel', value: false, kind: 'ghost', id: 'save-mods-cancel'}, {label: 'Change the mods', value: true, kind: 'danger', id: 'save-mods-apply'}], cancel: false});
+    warning: 'Changing mods can break this run: content the new mods lack is removed when it loads. The save keeps its unlocks.',
+    actions: [{label: 'Cancel', value: false, kind: 'ghost', id: 'save-mods-cancel'}, {label: 'Change mods', value: true, kind: 'danger', id: 'save-mods-apply'}], cancel: false});
   if (!answer) return false;
   const setup = service.setupOf(mods);
   if (setup.key === r.setup.key && JSON.stringify(setup.mods) === JSON.stringify(r.setup.mods)) return false;
   if (!r.local) await service.sync.prepare(r.id);
   const changed = await service.store.update(r.id, cur => ({...cur, setup, dirty: true, run: cur.run == null ? cur.run : service.runForSetup(cur.run, setup.key)}));
-  if (!changed) throw Error('Download this save first: connect and open it once.');
+  if (!changed) throw Error('Connect to the internet to download this save first.');
   service.choose(setup.key, r.id);
   service.sync.requestSync(); refreshSaves();
   if (!first) ctx.message('The mods of ' + r.name + ' changed.'); // from the Hyperspace warning the save starts next
@@ -262,7 +266,7 @@ export async function newSave({ctx, onLeave = null}) {
     const mods = el('ul', {className: 'new-save-mods', id: 'new-save-mods', ariaLabel: 'Enabled mods'});
     const drawMods = () => fill(mods, enabled.mods.length
       ? enabled.mods.map(m => el('li', {}, el('input', {type: 'checkbox', className: 'checkbox checkbox-sm', checked: true, disabled: true, tabIndex: -1, ariaHidden: 'true'}), modName(m)))
-      : [el('li', {}, 'No mods: the game as it ships.')]);
+      : [el('li', {}, 'No mods')]);
     drawMods();
     const name = el('input', {className: 'input w-full', id: 'new-save-name', maxLength: 40, autocomplete: 'off', value: service.core.nextName(rows.map(r => r.name))});
     const note = el('p', {className: 'text-sm text-warning', id: 'new-save-note', role: 'status'});
@@ -289,7 +293,7 @@ export async function newSave({ctx, onLeave = null}) {
           hsAsked = true;
           if (step === 'again') {
             enabled = await ctx.enabled(); drawMods();
-            note.className = 'text-sm'; note.textContent = 'Hyperspace.ftl is enabled now, first in your mods. Create to go on.'; create.disabled = false; return;
+            note.className = 'text-sm'; note.textContent = 'Hyperspace.ftl is now first.'; create.disabled = false; return;
           }
         }
         const made = await service.create(enabled, name.value); refreshSaves(); done(made);
@@ -298,10 +302,9 @@ export async function newSave({ctx, onLeave = null}) {
     };
     name.addEventListener('keydown', e => { if (e.key === 'Enter' && !create.disabled) { e.preventDefault(); create.click(); } });
     fill(dialog, el('h2', {id: 'new-save-title'}, 'New save'),
-      el('p', {className: 'muted text-sm'}, 'A new save starts like a fresh install: only the default ships are unlocked.'),
       el('label', {className: 'field'}, 'Name', name),
-      el('div', {className: 'field'}, el('span', {}, 'Mods'), mods,
-        el('p', {className: 'muted text-sm'}, enabled.mods.length ? 'This save starts with the enabled mods. For other mods, change them first.' : 'To start with mods, enable them first.'), el('div', {}, change)),
+      el('p', {className: 'muted text-sm'}, 'Each save has its own unlocks.'),
+      el('div', {className: 'field'}, el('span', {}, 'Mods'), mods, el('div', {}, change)),
       note, el('div', {className: 'actions'}, create, cancel));
     dialog.showModal(); name.focus(); name.select();
   });
@@ -389,5 +392,5 @@ export function snapshotBackup(p) {
 /** What a loaded save lost because the game files or mods lack it. */
 export function showMissingContent(names) {
   return notice({id: 'missing-content-dialog', title: 'Some content is missing',
-    text: ['This save names content the current game files or mods lack. It was removed from the run:', el('ul', {className: 'plain-list', id: 'missing-content-list'}, ...names.map(n => el('li', {}, n))), 'The next save keeps the run without it.']});
+    text: ['Removed from the run, as the current game files or mods lack it:', el('ul', {className: 'plain-list', id: 'missing-content-list'}, ...names.map(n => el('li', {}, n)))]});
 }

@@ -145,7 +145,7 @@ with the same return values and messages, run on a private file system (the user
   does not replace an existing file (Windows; oracle rows `remove-open`, `rename-onto`). A write-only file reads as at
   its end, writes to a read-only file are taken and dropped (msvcrt). errno numbers and texts are msvcrt's (2, 13, 17, 22,
   28) on every build. The standard input is empty; `io.write`/`io.stdout`/`io.stderr` go to the game's log, line by line.
-  Clear mod files: the Mods panel (web), Mods screen (Android).
+  Clear: the Mods panel (web), Mods screen (Android).
 - **Programs.** No shell, as Lua built for a system without one: `os.execute()` is `false`, `os.execute(cmd)` is
   `nil, "No such file or directory", 2`, `io.popen` raises `'popen' not supported` (Lua's own message; no mode check
   first, as Lua 5.3.5, the original's). `os.getenv` is `nil`. `os.tmpname` returns a name of the shape msvcrt's `tmpnam`
@@ -183,7 +183,8 @@ with the same return values and messages, run on a private file system (the user
   "Run scripts from a Custom mod?" is gone; a mod whose scripts use none of these starts without a question). Run is kept per mod version (archive SHA-256) and account (web: `localStorage`
   `ftl-lua-consent:<account>`; Android: `lua-consent` preferences) and can be taken back with Ask again in the Mods panel.
   No script can answer it or reach the setting: both live in the page or the app, and the runtime has no call for them.
-- **"Disable Lua sandboxing (dangerous)"** (Android Settings, Mod scripts; per device, off by default). Turning it on
+- **"Disable Lua sandboxing (dangerous)"** (Android Settings > Advanced; per device, off by default; the website has no
+  such switch, as a page cannot leave its sandbox). Turning it on
   needs a second confirm naming the dangers; off needs nothing. With it on, the prompt says what scripts can really do,
   an earlier Run given with the sandbox on does not count, and only the scripts of mods allowed with it on
   (`LuaLibs.sources`, by chunk name of the nearest Lua function on the stack) get real files (relative paths start in

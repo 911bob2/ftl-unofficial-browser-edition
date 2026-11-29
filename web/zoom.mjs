@@ -58,7 +58,7 @@ export function createZoom({canvas,container,position,toGame,settings}){
   // the screen's edge, where a phone's system takes a swipe; it changes side when a drag ends.
   let placeX=settings.x,placeY=settings.y,barBelow=placeY<0.5;
   // Where the game's 1280x720 picture lies in the canvas box (object-fit: contain), unzoomed.
-  const picture=()=>{const {w,h}=box(),s=Math.min(w/1280,h/720);return {s,left:(w-1280*s)/2,top:(h-720*s)/2};};
+  const picture=()=>{const {w,h}=box(),fw=canvas.width,fh=canvas.height,s=Math.min(w/fw,h/fh);return {s,left:(w-fw*s)/2,top:(h-fh*s)/2};};
   function minimapRect(){
     const {w,h}=box(),u=h/100,mh=u*SIZES[settings.size][1],mw=mh*16/9,bh=u*BAR,m=u*MARGIN;
     const roomX=Math.max(0,w-2*m-mw),roomY=Math.max(0,h-2*m-mh-bh);
@@ -75,11 +75,11 @@ export function createZoom({canvas,container,position,toGame,settings}){
     if(mapCanvas.width!==cw||mapCanvas.height!==ch){mapCanvas.width=cw;mapCanvas.height=ch;}
     // The part in view, in game units, then in the map.
     const p=picture(),{w,h}=box(),[x0,y0]=unzoom(0,0),[x1,y1]=unzoom(w,h);
-    const gx0=clamp((x0-p.left)/p.s,0,1280),gx1=clamp((x1-p.left)/p.s,0,1280),gy0=clamp((y0-p.top)/p.s,0,720),gy1=clamp((y1-p.top)/p.s,0,720);
-    Object.assign(seen.style,{left:(gx0/1280*r.w)+'px',top:((barBelow?0:r.bh)+gy0/720*r.mh)+'px',width:((gx1-gx0)/1280*r.w)+'px',height:((gy1-gy0)/720*r.mh)+'px'});
+    const fw=canvas.width,fh=canvas.height,gx0=clamp((x0-p.left)/p.s,0,fw),gx1=clamp((x1-p.left)/p.s,0,fw),gy0=clamp((y0-p.top)/p.s,0,fh),gy1=clamp((y1-p.top)/p.s,0,fh);
+    Object.assign(seen.style,{left:(gx0/fw*r.w)+'px',top:((barBelow?0:r.bh)+gy0/fh*r.mh)+'px',width:((gx1-gx0)/fw*r.w)+'px',height:((gy1-gy0)/fh*r.mh)+'px'});
   }
   // The view's centre on the map's point.
-  function mapLook(e){const rr=mapCanvas.getBoundingClientRect(),p=picture();lookAt(clamp((e.clientX-rr.left)/rr.width,0,1)*1280*p.s+p.left,clamp((e.clientY-rr.top)/rr.height,0,1)*720*p.s+p.top);}
+  function mapLook(e){const rr=mapCanvas.getBoundingClientRect(),p=picture();lookAt(clamp((e.clientX-rr.left)/rr.width,0,1)*canvas.width*p.s+p.left,clamp((e.clientY-rr.top)/rr.height,0,1)*canvas.height*p.s+p.top);}
   const stop=e=>{e.preventDefault();e.stopPropagation();};
   map.addEventListener('pointerdown',e=>{
     stop(e);map.setPointerCapture?.(e.pointerId);

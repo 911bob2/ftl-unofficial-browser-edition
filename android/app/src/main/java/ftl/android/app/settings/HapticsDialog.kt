@@ -42,6 +42,7 @@ import ftl.android.app.ui.ChoiceRow
 import ftl.android.app.ui.Ftl
 import ftl.android.app.ui.FtlButton
 import ftl.android.app.ui.FtlDialog
+import ftl.android.app.ui.Segmented
 import ftl.android.app.ui.Tick
 import ftl.android.app.ui.Txt
 
@@ -50,7 +51,8 @@ fun hapticsValue(context: android.content.Context): String = Haptics.load(contex
 
 /**
  * Settings > Haptics: the overall strength (off, or a strength; only on or off where the vibrator has one), then what
- * vibrates: a preset, or the player's own strengths from Advanced. Choosing a strength plays a sample tick.
+ * vibrates: a preset, or the player's own strengths from Advanced. Choosing a strength plays a sample tick. Haptics apply
+ * from the next game started, like every setting of this page (no game runs while the launcher is in front).
  */
 @Composable
 fun HapticsDialog(onClose: () -> Unit) {
@@ -70,43 +72,29 @@ fun HapticsDialog(onClose: () -> Unit) {
         if (kind != Haptics.Kind.NONE) FtlButton("Advanced", { advanced = true })
         FtlButton("Done", onClose, kind = ButtonKind.PRIMARY)
     }) {
-        Txt("Vibration for the touch controls and for what happens in the game. From the next time a game starts; saves are not affected.", Ftl.small)
-        when (kind) {
-            Haptics.Kind.NONE -> Txt("This device cannot vibrate.", Ftl.body)
-            Haptics.Kind.ON_OFF -> Txt("This device cannot vary the strength of its vibration, so haptics are on or off.", Ftl.small)
-            else -> {}
-        }
-        if (kind != Haptics.Kind.NONE) Txt("Strength", Ftl.label)
-        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (s in Haptics.choices(kind)) ChoiceRow(Haptics.label(s, kind), Haptics.label(settings.master, kind) == Haptics.label(s, kind)) {
-                change(settings.copy(master = s))
-                Haptics.load(context, settings).play(Haptics.SAMPLE, 1)
-            }
-        }
-        if (kind != Haptics.Kind.NONE) {
-            val off = settings.master == Strength.OFF
-            Txt("What vibrates", Ftl.label, Modifier.padding(top = 4.dp))
-            Column(Modifier.selectableGroup().alpha(if (off) 0.45f else 1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (p in Haptics.Preset.entries) PresetRow(p.title, p.text, settings.preset == p) { change(settings.with(p)) }
-                if (settings.preset == null) PresetRow("Custom", "Your own strengths and kinds of vibration, set under Advanced.", true) { advanced = true }
-            }
-            if (off) Txt("Haptics are off, so nothing vibrates.", Ftl.small)
-            Txt("Advanced has a strength and a kind of vibration for every single moment. Android's Touch feedback and Media vibration settings (Sound and vibration) apply too.", Ftl.small)
-        }
+        if (kind == Haptics.Kind.NONE) Txt("This device cannot vibrate.", Ftl.body)
+        else HapticsChoices(settings, kind, change) { advanced = true }
     }
 }
 
-/** One preset: its name, what it covers, and the mark of the chosen one. */
+/** The strength and what vibrates, on a device that can. */
 @Composable
-private fun PresetRow(title: String, text: String, chosen: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().border(1.dp, if (chosen) Ftl.accent else Ftl.line)
-        .selectable(chosen, role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(title, Ftl.label.copy(color = if (chosen) Ftl.accent else Ftl.ink))
-            Txt(text, Ftl.small)
+private fun HapticsChoices(settings: Haptics.Settings, kind: Haptics.Kind, change: (Haptics.Settings) -> Unit, onAdvanced: () -> Unit) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The strengths side by side (only Off and On where the vibrator has no strength); choosing one plays a sample tick.
+        val steps = Haptics.choices(kind)
+        Segmented(steps.map { Haptics.label(it, kind) }, steps.indexOfFirst { Haptics.label(it, kind) == Haptics.label(settings.master, kind) }.takeIf { it >= 0 }, name = "Strength") { i ->
+            val next = settings.copy(master = steps[i])
+            change(next)
+            Haptics.load(context, next).play(Haptics.SAMPLE, 1)
         }
-        if (chosen) Tick()
+        Txt("What vibrates", Ftl.label, Modifier.padding(top = 4.dp))
+        Column(Modifier.selectableGroup().alpha(if (settings.master == Strength.OFF) 0.45f else 1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (p in Haptics.Preset.entries) ChoiceRow(p.title, settings.preset == p, p.text) { change(settings.with(p)) }
+            if (settings.preset == null) ChoiceRow("Custom", true, "Set under Advanced", onAdvanced)
+        }
+        Txt("Android's own vibration settings apply too.", Ftl.small)
     }
 }
 
@@ -128,14 +116,13 @@ private fun HapticsAdvancedDialog(settings: Haptics.Settings, kind: Haptics.Kind
         Haptics.load(context, with).sample(m, with.kind(m), if (level == Strength.OFF) Strength.MEDIUM else level)
     }
     FtlDialog("Haptics: advanced", onBack, { FtlButton("Back", onBack, kind = ButtonKind.PRIMARY) }, wide = true) {
-        Txt("Now: " + (settings.preset?.title ?: "Custom") + ". Choosing a strength or a kind plays it; Try plays it again. From the next time a game starts.", Ftl.small)
-        LevelRow("Overall strength", "Scales everything below. Off turns all haptics off.", settings.master, steps, kind, strong = true,
+        LevelRow("Overall strength", null, settings.master, steps, kind, strong = true,
             onTry = { Haptics.load(context, settings).play(Haptics.SAMPLE, 1) }) { s ->
             val next = settings.copy(master = s)
             change(next)
             Haptics.load(context, next).play(Haptics.SAMPLE, 1)
         }
-        Txt("Reset to a preset", Ftl.label, Modifier.padding(top = 4.dp))
+        Txt("Preset", Ftl.label, Modifier.padding(top = 4.dp))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (p in Haptics.Preset.entries) FtlButton(p.title, { change(settings.with(p)) }, kind = if (settings.preset == p) ButtonKind.PRIMARY else ButtonKind.NORMAL)
         }
@@ -147,8 +134,8 @@ private fun HapticsAdvancedDialog(settings: Haptics.Settings, kind: Haptics.Kind
                 val other = settings.changed(g)
                 Column(Modifier.fillMaxWidth().border(1.dp, if (shown) Ftl.headerLine else Ftl.line).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // The kind for all is with the rows it sets: in the open group. A closed one says when kinds were picked.
-                    LevelRow(g.title, g.text + " " + moments.size + (if (moments.size == 1) " moment" else " moments") + (if (level == null) ", each at its own strength" else "") +
-                        (if (other > 0) ", $other with a kind you picked." else "."),
+                    LevelRow(g.title, moments.size.toString() + (if (moments.size == 1) " moment" else " moments") + (if (level == null) ", mixed strengths" else "") +
+                        (if (other > 0) ", $other with a changed kind" else ""),
                         level, steps, kind, strong = true, expanded = shown, onExpand = { open = if (shown) null else g },
                         kindLabel = "Kind for all: " + (settings.kind(g)?.title ?: if (other == 0) "each its own" else "$other picked"), kindChanged = other > 0,
                         onKind = if (shown) ({ picking = g }) else null) { s -> change(settings.with(g, s)) }
@@ -165,13 +152,13 @@ private fun HapticsAdvancedDialog(settings: Haptics.Settings, kind: Haptics.Kind
         }
     }
     when (val what = picking) {
-        is Haptics.Moment -> KindDialog(what.title + ": kind", "Its own kind is " + what.pattern.title + ". Choosing one plays it at this moment's strength.", settings.kind(what), what.pattern, null,
+        is Haptics.Moment -> KindDialog(what.title + ": kind", null, settings.kind(what), what.pattern, null,
             context, settings, if (settings.level(what) == Strength.OFF) Strength.MEDIUM else settings.level(what), what, { picking = null }) { k ->
             val next = settings.with(what, k)
             change(next)
             Haptics.load(context, next).sample(what, next.kind(what), if (next.level(what) == Strength.OFF) Strength.MEDIUM else next.level(what))
         }
-        is Haptics.Group -> KindDialog(what.title + ": kind for all", "Sets every moment of this group, as if you chose it in each row.", settings.kind(what), null,
+        is Haptics.Group -> KindDialog(what.title + ": kind for all", null, settings.kind(what), null,
             if (settings.changed(what) == 0) "Each moment has its own kind now." else "Each its own",
             context, settings, Strength.MEDIUM, null, { picking = null }) { k ->
             val next = settings.with(what, k)
@@ -188,23 +175,23 @@ private fun HapticsAdvancedDialog(settings: Haptics.Settings, kind: Haptics.Kind
  * kind that needs a finer one says what it plays as here.
  */
 @Composable
-private fun KindDialog(title: String, text: String, chosen: Pattern?, own: Pattern?, ownAll: String?, context: android.content.Context, settings: Haptics.Settings,
+private fun KindDialog(title: String, text: String?, chosen: Pattern?, own: Pattern?, ownAll: String?, context: android.content.Context, settings: Haptics.Settings,
                        level: Strength, moment: Haptics.Moment?, onClose: () -> Unit, onPick: (Pattern?) -> Unit) {
     val device = remember { Haptics.load(context, settings) }
     FtlDialog(title, onClose, { FtlButton("Done", onClose, kind = ButtonKind.PRIMARY) }, wide = true) {
-        Txt(text, Ftl.small)
+        if (text != null) Txt(text, Ftl.small)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // A phone held upright has one kind per line; a wider screen is not as high, so two or three side by side.
             val columns = if (maxWidth >= 900.dp) 3 else if (maxWidth >= 520.dp) 2 else 1
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ownAll != null) {
                     if (ownAll.endsWith(".")) Txt(ownAll, Ftl.small)
-                    else KindRow(ownAll, "Puts every moment of the group back to its own kind.", false, null, Modifier.fillMaxWidth()) { onPick(null) }
+                    else KindRow(ownAll, null, false, null, Modifier.fillMaxWidth()) { onPick(null) }
                 }
                 for (line in Pattern.entries.chunked(columns)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (k in line) {
                         val here = device.playsAs(k)
-                        KindRow(k.title + if (k == own) " (its own)" else "", k.text.replaceFirstChar { it.uppercase() } + if (here != null) ". Needs a finer motor: plays as " + here.title + " on this device" else "",
+                        KindRow(k.title + if (k == own) " (its own)" else "", k.text.replaceFirstChar { it.uppercase() } + if (here != null) ". Plays as " + here.title + " on this device" else "",
                             chosen == k, { Haptics.load(context, settings).sample(moment, k, level) }, Modifier.weight(1f).fillMaxHeight()) { onPick(k) }
                     }
                     repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
@@ -216,13 +203,13 @@ private fun KindDialog(title: String, text: String, chosen: Pattern?, own: Patte
 
 /** One kind in the list: the whole line chooses it, Try only plays it. */
 @Composable
-private fun KindRow(title: String, text: String, chosen: Boolean, onTry: (() -> Unit)?, modifier: Modifier, onClick: () -> Unit) {
+private fun KindRow(title: String, text: String?, chosen: Boolean, onTry: (() -> Unit)?, modifier: Modifier, onClick: () -> Unit) {
     Row(modifier.border(1.dp, if (chosen) Ftl.accent else Ftl.line)
         .selectable(chosen, role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(title, Ftl.label.copy(color = if (chosen) Ftl.accent else Ftl.ink))
-            Txt(text, Ftl.small)
+            if (text != null) Txt(text, Ftl.small)
         }
         if (chosen) Tick()
         if (onTry != null) FtlButton("Try", onTry, description = "Try $title")

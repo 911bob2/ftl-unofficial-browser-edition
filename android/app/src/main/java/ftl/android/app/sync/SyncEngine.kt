@@ -117,7 +117,7 @@ class SyncEngine(context: Context, private val account: Account, private val sto
             }
             retryDelay = RETRY_FIRST
         } catch (e: IOException) {
-            updateState { it.copy(error = if (e is ApiError) e.message else "Offline: saves stay on this device and sync later.") }
+            updateState { it.copy(error = if (e is ApiError) e.message else OFFLINE) }
             if (e !is ApiError) scheduleRetry()
         } finally {
             updateState { it.copy(syncing = false) }
@@ -512,9 +512,11 @@ class SyncEngine(context: Context, private val account: Account, private val sto
 
     fun lockState(cloud: CloudSave?): LockState = Locks.state(cloud?.lock, instanceId)
 
-    private companion object {
-        const val RETRY_FIRST = 15_000L
-        const val RETRY_MAX = 10 * 60_000L
-        const val SNAPSHOTS_OFFLINE = "Recovery snapshots are kept in your account. Connect to the internet to see them."
+    companion object {
+        /** The saves list's line while the account cannot be reached: play goes on, the saves upload later. */
+        const val OFFLINE = "Offline: syncs when connected"
+        private const val RETRY_FIRST = 15_000L
+        private const val RETRY_MAX = 10 * 60_000L
+        private const val SNAPSHOTS_OFFLINE = "Connect to the internet to see this save's recovery snapshots."
     }
 }

@@ -11,7 +11,7 @@ import xyz.znix.xftl.game.InGameState
 /**
  * Debug builds only: runs a debug console command on the game thread, for driving the app on an emulator. A command none
  * of the cases below takes goes to the debug console's one registry (devutil/ConsoleRegistry.kt, docs/CONSOLE.md), as if
- * typed there; the release build has the console behind the launcher's "Enable debug console" switch.
+ * typed there; the release build has the console behind the launcher's "Debug console" switch (Settings > Advanced).
  *   adb shell am broadcast -n dev.ftl911bob.unofficial/ftl.android.app.debug.ConsoleReceiver --es cmd "'store'"
  */
 class ConsoleReceiver : BroadcastReceiver() {
@@ -279,6 +279,15 @@ class ConsoleReceiver : BroadcastReceiver() {
                 val beacon = state.currentBeacon
                 val type = xyz.znix.xftl.sector.Beacon.EnvironmentType.valueOf(cmd.substring(7))
                 beacon.debugSetEnvironment(type.create(state, beacon))
+            }
+            else if (cmd == "layoutenemy") {
+                // tools/android-touch/layout.mjs: a fixed enemy, the first ship spec (by name) that builds four rooms or more
+                val specs = state.eventManager.getShips().filter { it.name.isNotEmpty() }.sortedBy { it.name }
+                for ((i, spec) in specs.withIndex()) {
+                    state.debugSpawnShip(spec, xyz.znix.xftl.game.Difficulty.NORMAL, 1, 4242 + i)
+                    val e = state.enemy ?: continue
+                    if (e.rooms.size >= 4 && !e.isUsingBossUI) { Log.i("FTL-Layout", "enemy ${spec.name}"); break }
+                }
             }
             else if (cmd == "enemyleave") {
                 // The enemy jumps away, as one running from a fight does.

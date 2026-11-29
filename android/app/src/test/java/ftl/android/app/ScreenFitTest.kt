@@ -9,6 +9,19 @@ import org.junit.Test
 class ScreenFitTest {
     private fun custom(r: String) = ScreenFit(Mode.CUSTOM, Ratio(r))
 
+    /** Settings > Screen is one list: the row names the choice, and the resolution only when it was turned down. */
+    @Test fun theSettingsRowNamesTheOneChoice() {
+        val value = { fit: ScreenFit -> ftl.android.app.settings.screenValue(fit, true) }
+        assertEquals("Original", value(ScreenFit()))
+        assertEquals("Stretched", value(ScreenFit(Mode.STRETCH)))
+        assertEquals("Other shape 20:9", value(custom("20:9")))
+        // Wide and Custom take the whole screen whatever the picture's mode was
+        assertEquals("Wide", value(ScreenFit(Mode.STRETCH, layout = ScreenFit.Layout.WIDE)))
+        assertEquals("Custom", value(custom("20:9").copy(layout = ScreenFit.Layout.CUSTOM)))
+        assertEquals("Wide · Standard resolution", value(ScreenFit(sharp = false, layout = ScreenFit.Layout.WIDE)))
+        assertEquals("Wide", ftl.android.app.settings.screenValue(ScreenFit(sharp = false, layout = ScreenFit.Layout.WIDE), false))
+    }
+
     @Test fun defaultPicksTheOriginalWithTheLargerPicture() {
         assertEquals("16:9", ScreenFit.original(2400, 1080).label)
         assertEquals("16:9", ScreenFit.original(1920, 1080).label)

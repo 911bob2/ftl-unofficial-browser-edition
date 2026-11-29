@@ -5,7 +5,7 @@ import {hangMs,hangError} from './lib/hang.mjs';
 // overridden tab stops at once); another device (lock line, Override, the overridden game's notice once, then an
 // ordinary "In use" lock, then the free save taken after the notice); both conflict choices; the one-time move of the
 // old browser stores with its backup; Verified and Custom local mod files, a modded save that syncs, "missing mod" on
-// another device and Saves > Advanced.
+// another device and a save's Mods dialog.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -168,7 +168,7 @@ for (const [name, type, options, users] of [['Chromium', chromium, {channel: 'ch
     await row(p, id).locator('[data-action="play"]').click();
     await openDialog(p, 'save-lock-dialog').waitFor();
     assert.equal(await p.locator('#save-lock-dialog-title').textContent(), 'In use on ' + laptopName);
-    assert.match(await p.locator('#save-lock-dialog-warning').textContent(), /may have progress and unlocks that have not synced yet\. Overriding discards them; nothing is kept\./);
+    assert.match(await p.locator('#save-lock-dialog-warning').textContent(), /Overriding discards any progress and unlocks on .+ that have not synced\./);
     await p.locator('#save-lock-dialog-yes').click(); await engineUp(p);
     const taken = await cloud(phoneContext, id);
     assert.equal(taken.lock.device, 'Pixel 8');
@@ -326,7 +326,7 @@ for (const [name, type, options, users] of [['Chromium', chromium, {channel: 'ch
     await d.waitForFunction(s => document.getElementById('message').textContent.includes('missing mod: my-tweaks.zip, ' + s), sha(custom));
     assert.equal(await d.evaluate(() => !!window.ftlEngine), false);
     pass('another device shows "missing mod: name, sha256" for a Custom file and does not start the save without it');
-    // Saves > a save > Advanced: the mods of a save change only there, with a warning.
+    // Saves > a save > Mods: the mods of a save change only there, with a warning.
     await savesPage(modder);
     await modded.locator('details.row-menu > summary').click(); await modded.locator('[data-action="mods"]').click();
     await openDialog(modder, 'save-mods-dialog').waitFor();
@@ -337,7 +337,7 @@ for (const [name, type, options, users] of [['Chromium', chromium, {channel: 'ch
     assert.deepEqual((await cloud(modContext, moddedId)).setup.mods.map(m => m.sha256), [sha(content.bytes)]);
     await syncNow(d); await savesPage(d);
     assert.deepEqual(await row(d, moddedId).locator('.save-missing').allTextContents(), ['Downloads when played: F1 Content 1']);
-    pass('Saves > Advanced changes a save\'s mods after a warning; the change syncs to the other device');
+    pass('Saves > a save > Mods changes its mods after a warning; the change syncs to the other device');
     await other.close(); await modContext.close();
 
     // ---- The old browser stores move once, after a backup ------------------------------------------------------------
@@ -356,7 +356,7 @@ for (const [name, type, options, users] of [['Chromium', chromium, {channel: 'ch
       localStorage.setItem('ftl-local-save:v1', JSON.stringify({schema: 1, revision: 2, run: null, profile: null}));
     }, {run: OLD_RUN, parked: PARKED_RUN});
     await o.goto(origin); await ready(o);
-    await o.locator('#consent-agree').click(); await o.locator('#mode-local').click();
+    await o.locator('#consent-agree').click(); await o.locator('#play-local').click();
     await o.waitForSelector('body[data-auth-state="local"][data-session-ready="true"]');
     await o.locator('#saves-button').click();
     await o.waitForFunction(() => document.querySelectorAll('#saves-list li.save-row').length === 2);

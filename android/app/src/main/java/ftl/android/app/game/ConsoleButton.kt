@@ -14,7 +14,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * The launcher's "Enable debug console" setting and the floating `>_` button it brings (docs/CONSOLE.md). While a run is
+ * The launcher's "Debug console" setting (Settings > Advanced) and the floating `>_` button it brings (docs/CONSOLE.md). While a run is
  * on screen the button sits over the game; a tap opens the debug console with the keyboard (another tap closes it), a
  * drag moves the button. Where it was left is kept for the next start, as fractions of the screen, and it stays on the
  * screen. Only the button's own square takes touches, so the HUD around it gets every other finger.

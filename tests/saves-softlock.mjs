@@ -2,7 +2,7 @@
 // against the disposable 8084 fixture. Covers: a save names its mods by SHA-256 and mod-set hash; a new save in a
 // Hyperspace set asks nothing about vanilla progress and holds only the default unlocks, whatever other saves hold; with
 // a mod file missing or different (same name, other bytes) Play refuses and names the missing mod, and the enabled mods
-// do not touch the save; Saves > the save > Advanced: mods is the only way to change them, behind its warning, and keeps
+// do not touch the save; Saves > the save > Mods is the only way to change them, behind its warning, and keeps
 // the save's unlocks. Without SOFTLOCK_HS_FILES a small Hyperspace archive of our own stands in for the real files
 // (no mod content in Git); SOFTLOCK_HS_FILES=<file,file> runs it on real ones, SOFTLOCK_OUT=<dir> keeps screenshots.
 import assert from 'node:assert/strict';
@@ -253,7 +253,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     assert.equal((await cloud(context, hsOne)).setup.key, key, 'other enabled mods leave the save locked to its own');
     pass('enabling other mods never changes a save: Launch asks for a save of those mods instead, with no transfer or copy');
 
-    // ---- Advanced: mods is the way to change them, behind its warning ------------------------------------------------
+    // ---- The save's Mods dialog is the way to change them, behind its warning ------------------------------------------------
     await savesPage(page);
     const open = async () => { await row(page, hsOne).locator('details.row-menu > summary').click(); await row(page, hsOne).locator('[data-action="mods"]').click(); await openDialog(page, 'save-mods-dialog').waitFor(); };
     await open();
@@ -279,7 +279,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     assert.equal(await page.evaluate(() => window.ftlModSession.hash), changedKey);
     assert.equal(unlocksOf(await page.evaluate(() => window.ftlEngine.profileSave())).length, 3, 'the engine loaded the save\'s unlocks');
     await saveAndClose(page);
-    pass('Saves > Advanced: mods warns; Cancel changes nothing; applying moves the save to the new hash with its unlocks, and it plays');
+    pass('Saves > a save > Mods warns; Cancel changes nothing; applying moves the save to the new hash with its unlocks, and it plays');
     assert.deepEqual(errors, []);
     await context.close();
   } catch (e) {

@@ -142,6 +142,10 @@ class EventManager(
     // For the debug console
     val eventNames: Collection<String> get() = events.keys + eventLists.keys
 
+    /** Diagnostics: the text of every event, choice and text list read from the files (nested events included). */
+    val diagnosticTexts: List<IEventText>
+        get() = byDeserialisationId.values.mapNotNull { it.text } + byChoiceId.values.map { it.text } + textLists.values
+
     /**
      * Hyperspace's CustomEventsParser for this content, null in vanilla (HS.active is false, nothing below runs).
      * Every event made here also gets its HS name ([Event.hsName], EventsParser::ProcessEvent's naming).
@@ -570,7 +574,7 @@ class EventManager(
         elem.getAttributeValue("id")?.let {
             if (planet != null || back != null)
                 textImages[it] = Pair(planet, back)
-            return EventText(translator[it], it, planet, back)
+            return EventText(translator[it], it, planet, back, translator)
         }
         // The CRYSTAL_HELP_DIG event has an empty string for
         // the crew clone message (since that is never triggered).

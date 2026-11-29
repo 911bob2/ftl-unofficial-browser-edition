@@ -39,6 +39,20 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     private val ship get() = ui.ship
     private val hudX get() = TouchMode.hudX
 
+    // Settings > Screen's layout (HudLayout): each group is drawn moved by its shift from the block, and a finger is
+    // taken back by the same shift before the group's own code sees it. Original: every shift is zero.
+    private fun sx(g: HudLayout.Group) = HudLayout.dx(g)
+    private fun sy(g: HudLayout.Group) = HudLayout.dy(g)
+
+    private inline fun shifted(g: Graphics, group: HudLayout.Group, draw: () -> Unit) {
+        val x = sx(group)
+        val y = sy(group)
+        if (x == 0 && y == 0) return draw()
+        g.pushTransform()
+        g.translate(x.f, y.f)
+        try { draw() } finally { g.popTransform() }
+    }
+
     private fun img(path: String): Image = game.getImg("img/$path")
 
     // ---- ship focus: T = 1 the player's ship is large, T = 0 the enemy's ------------------------------------------
@@ -97,6 +111,13 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         }
     }
 
+    /** The focus settled on the player's ship ([onPlayer]) or the enemy's at once; for the gameplay checks. */
+    internal fun diagnosticFocus(onPlayer: Boolean) {
+        lastEnemy = game.enemy
+        focusOnPlayer = onPlayer
+        focusT = if (onPlayer) 1f else 0f
+    }
+
     private fun toggleFocus() {
         if (!hasTarget) return
         focusOnPlayer = !focusOnPlayer
@@ -112,6 +133,9 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         return intArrayOf(x, y, w, h)
     }
 
+    /** The target box at its largest (the enemy in focus), block coordinates: the group's extent (HudLayout). */
+    private fun targetBoxLargest(boss: Boolean): IntArray = if (boss) intArrayOf(461, 72, 542, 534) else intArrayOf(571, 72, 432, 534)
+
     /** The player's ship's origin on the canvas at the current focus: its scale goes about the hull's centre. */
     fun layOutPlayerShip(offset: Point, player: xyz.znix.xftl.Ship) {
         val shift = player.type.layoutShift
@@ -119,16 +143,18 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         // As it shrinks the ship moves left, clear of the target box.
         val x = shift.x + 222 - 2 * (1 - s) * (290 - shift.x) + (1 - s) * player.hullCentreX
         val y = shift.y + 184 + (1 - s) * player.hullCentreY
-        offset.x = hudX + x.roundToInt()
-        offset.y = y.roundToInt()
+        // HudLayout: the ship keeps the middle of the room the groups at the sides leave.
+        offset.x = hudX + x.roundToInt() + HudLayout.shipShiftX(hasTarget)
+        offset.y = y.roundToInt() + HudLayout.shipShiftY()
     }
 
     // ---- buttons ---------------------------------------------------------------------------------------------------
-    private inner class TouchButton(var x: Int, val y: Int, var w: Int, val h: Int) {
+    private inner class TouchButton(var x: Int, val y: Int, var w: Int, val h: Int, val group: HudLayout.Group) {
         var active = true
         var pressed = false
         var clicked = false
-        fun contains(px: Int, py: Int) = px > x && px < x + w && py > y && py < y + h
+        /** [px], [py]: block coordinates of the finger; the button is drawn moved by its group's shift. */
+        fun contains(px: Int, py: Int) = (px - sx(group)).let { lx -> (py - sy(group)).let { ly -> lx > x && lx < x + w && ly > y && ly < y + h } }
 
         /** True while this button holds the finger. */
         fun touch(action: Int, px: Int, py: Int): Boolean {
@@ -157,13 +183,13 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         fun consumeClick(): Boolean = clicked.also { clicked = false }
     }
 
-    private val jumpButton = TouchButton(511, 0, 93, 54)
+    private val jumpButton = TouchButton(511, 0, 93, 54, HudLayout.Group.STATUS)
     /** The touch JUMP button takes a tap (set by [update]); for the gameplay checks. */
     internal val diagnosticJumpActive: Boolean get() = jumpButton.active
-    private val shipButton = TouchButton(606, 0, 82, 63)
-    private val storeButton = TouchButton(693, 0, 90, 53)
-    private val optionsButton = TouchButton(968, 0, 56, 56)
-    private val pauseButton = TouchButton(842, 686, 182, 82)
+    private val shipButton = TouchButton(606, 0, 82, 63, HudLayout.Group.STATUS)
+    private val storeButton = TouchButton(693, 0, 90, 53, HudLayout.Group.STATUS)
+    private val optionsButton = TouchButton(968, 0, 56, 56, HudLayout.Group.OPTIONS)
+    private val pauseButton = TouchButton(842, 686, 182, 82, HudLayout.Group.PAUSE)
     private val hudButtons = listOf(jumpButton, shipButton, storeButton, optionsButton, pauseButton)
     private val storeHere get() = game.currentBeacon?.hasStore == true
 
@@ -209,7 +235,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         val zones = listOf(TouchExtras.Zone.BEFORE_SHIP, TouchExtras.Zone.AFTER_SHIP, TouchExtras.Zone.AFTER_STORE, TouchExtras.Zone.TOP_END)
         val need = zones.sumOf { extras.topWidth(it).toDouble() }.toFloat()
         val fixed = SHIP_STEP + if (storeHere) STORE_STEP else 0f
-        val room = optionsButton.x - 8f - SHIP_X - fixed
+        val room = optionsButton.x + sx(HudLayout.Group.OPTIONS) - sx(HudLayout.Group.STATUS) - 8f - SHIP_X - fixed
         val scale = if (need > room && need > 0f) maxOf(0.5f, room / need) else 1f
         var x = extras.placeTop(TouchExtras.Zone.BEFORE_SHIP, SHIP_X.toFloat(), scale)
         shipButton.x = x.roundToInt()
@@ -222,6 +248,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         x = extras.placeTop(TouchExtras.Zone.AFTER_STORE, x, scale)
         topRowEnd = extras.placeTop(TouchExtras.Zone.TOP_END, x, scale)
         extras.placeRest(CREW_X, stationButtonsY + 50, CREW_X + 55 + 36, stationButtonsY, TouchMode.canvasW, hudX)
+        extras.shiftByGroups()
     }
 
     private fun doButtons() {
@@ -355,22 +382,27 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     fun renderTopButtons(g: Graphics) {
         g.pushTransform()
         g.translate(hudX.f, 0f)
-        drawJump(g)
-        val ship = when {
-            !shipButton.active -> "off"
-            shipButton.pressed -> "select2"
-            else -> "on"
+        shifted(g, HudLayout.Group.STATUS) {
+            drawJump(g)
+            val ship = when {
+                !shipButton.active -> "off"
+                shipButton.pressed -> "select2"
+                else -> "on"
+            }
+            img("statusUI/top_ship_$ship.png").draw(shipButton.x + 4f, 1f)
+            ui.touchDrawInDanger(g)
+            if (storeHere) {
+                drawTextTab(g, storeButton.x - 6, "button_store", storeButton.pressed)
+            }
         }
-        img("statusUI/top_ship_$ship.png").draw(shipButton.x + 4f, 1f)
-        ui.touchDrawInDanger(g)
-        if (storeHere) {
-            drawTextTab(g, storeButton.x - 6, "button_store", storeButton.pressed)
+        shifted(g, HudLayout.Group.OPTIONS) {
+            if (optionsButton.w == 56) {
+                img(if (optionsButton.pressed) "statusUI/top_optionswrench_select2.png" else "statusUI/top_optionswrench_on.png").draw(968f, 1f)
+            } else {
+                drawTextTab(g, 910, "button_options", optionsButton.pressed)
+            }
         }
-        if (optionsButton.w == 56) {
-            img(if (optionsButton.pressed) "statusUI/top_optionswrench_select2.png" else "statusUI/top_optionswrench_on.png").draw(968f, 1f)
-        } else {
-            drawTextTab(g, 910, "button_options", optionsButton.pressed)
-        }
+        g.translate(sx(HudLayout.Group.PAUSE).f, sy(HudLayout.Group.PAUSE).f)
         img("ipad/pause_large_base.png").draw(845f, 689f)
         var colour = BUTTON_TEXT
         if (pauseButton.pressed) colour = BUTTON_PRESSED
@@ -505,7 +537,11 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         img(if (scrapRed) "statusUI/top_scrap_red.png" else "statusUI/top_scrap.png").draw(378f, 0f)
         numberFont.drawStringCentred(460f, 23f + 8f, 0f, ship.scrap.toString(), Constants.UI_SCRAP_TEXT_COLOUR)
         ui.touchUpdateHullWarnings(g)
+        // over the player's ship: drawn where the ship is, not with the status bar
+        g.pushTransform()
+        g.translate((HudLayout.shipShiftX(hasTarget) - sx(HudLayout.Group.STATUS)).f, (HudLayout.shipShiftY() - sy(HudLayout.Group.STATUS)).f)
         ui.touchUpdateIntrudersWarning(g)
+        g.popTransform()
     }
 
     // ---- crew list ---------------------------------------------------------------------------------------------------
@@ -539,7 +575,9 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         }
     }
 
-    private fun stationButtonAt(x: Int, y: Int): Int {
+    private fun stationButtonAt(bx: Int, by: Int): Int {
+        val x = bx - sx(HudLayout.Group.CREW)
+        val y = by - sy(HudLayout.Group.CREW)
         if (boxCrew.isEmpty()) return 0
         val top = stationButtonsY - 10
         if (y <= top || y >= top + 49) return 0
@@ -614,7 +652,9 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     private var reordered = false
 
     /** Reorder's part of a crew list touch; true when it took the touch. */
-    private fun reorderTouch(action: Int, x: Int, y: Int): Boolean {
+    private fun reorderTouch(action: Int, bx: Int, by: Int): Boolean {
+        val x = bx - sx(HudLayout.Group.CREW)
+        val y = by - sy(HudLayout.Group.CREW)
         when (action) {
             TouchRouter.DOWN -> {
                 reorderCrew = null
@@ -711,9 +751,11 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         }
         if (!dragging) return
         var boxHit = false
+        val lx = x - sx(HudLayout.Group.CREW)
+        val ly = y - sy(HudLayout.Group.CREW)
         for ((i, crew) in boxCrew.withIndex()) {
             val by = crewBoxY(i)
-            if (x > CREW_X && x < CREW_X + CREW_W && y > by && y < by + CREW_H) {
+            if (lx > CREW_X && lx < CREW_X + CREW_W && ly > by && ly < by + CREW_H) {
                 touchedBox = i
                 selectOnPlayer = crew.room.ship === ship
                 boxHit = true
@@ -783,6 +825,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     // The panel beside a touched crew box: Hyperspace's power buttons are on it.
     private var crewPanelFinger = false
 
+    /** [x], [y]: crew list coordinates (the group's shift taken off). */
     private fun overCrewPanel(x: Int, y: Int): Boolean {
         val i = boxCrew.indexOf(ui.touchSkillsCrew)
         if (i < 0) return false
@@ -790,7 +833,9 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         return x > CREW_X + 84 && x < CREW_X + 84 + 85 && y > by && y < by + 170
     }
 
-    private fun crewPanelTouch(action: Int, x: Int, y: Int): Boolean {
+    private fun crewPanelTouch(action: Int, bx: Int, by: Int): Boolean {
+        val x = bx - sx(HudLayout.Group.CREW)
+        val y = by - sy(HudLayout.Group.CREW)
         if (action == TouchRouter.DOWN) crewPanelFinger = overCrewPanel(x, y)
         if (!crewPanelFinger) return false
         if (action == TouchRouter.UP || action == TouchRouter.CANCEL) {
@@ -813,15 +858,19 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         return null
     }
 
-    private fun targetBoxContains(x: Int, y: Int): Boolean {
+    private fun targetBoxContains(bx: Int, by: Int): Boolean {
         val enemy = game.enemy ?: return false
+        val x = bx - sx(HudLayout.Group.ENEMY)
+        val y = by - sy(HudLayout.Group.ENEMY)
         val b = targetBox(enemy.isUsingBossUI)
         return x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]
     }
 
-    private fun overSystemsForFinger(x: Int, y: Int): Boolean {
+    private fun overSystemsForFinger(bx: Int, by: Int): Boolean {
         val open = selected
         if (open != null) {
+            val x = bx - sx(open.group)
+            val y = by - sy(open.group)
             if (extraAt(open, x, y) != null || open.hit(x, y)) return true
             val panelTop = open.buttonTops.firstOrNull()
             if (panelTop != null && x > open.x + 6 && x < open.x + 58 && y > panelTop && y < BOX_Y + 66) return true
@@ -836,10 +885,12 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
                 if (open.system is Weapons && x > open.x + 15 && x < open.x + 89 && y > ay && y < ay + 47) return true
             }
         }
-        return boxes().any { it.hit(x, y) }
+        return boxes().any { it.hit(bx - sx(it.group), by - sy(it.group)) }
     }
 
-    private fun overCrewArea(x: Int, y: Int): Boolean {
+    private fun overCrewArea(bx: Int, by: Int): Boolean {
+        val x = bx - sx(HudLayout.Group.CREW)
+        val y = by - sy(HudLayout.Group.CREW)
         if (boxCrew.isEmpty()) return false
         return x > CREW_X && x < CREW_X + CREW_W && y > crewBoxY(0) && y < crewBoxY(boxCrew.size - 1) + CREW_H
     }
@@ -848,6 +899,9 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     private inner class Box(val system: AbstractSystem, val x: Int, val wide: Boolean) {
         val extras: List<Button> = system.makeTouchPanelButtons()
         val isMain get() = system is MainSystem
+
+        /** HudLayout: the main bar moves with the reactor, the subsystems with the pause button beside them. */
+        val group: HudLayout.Group get() = if (isMain) HudLayout.Group.SYSTEMS else HudLayout.Group.PAUSE
         val tooltip = system.createTooltip()
         val drawer = Drawer(!isMain) { (tooltip as? StandardTooltip)?.getText() }
         val slotDrawers = ArrayList<Drawer>()
@@ -1066,13 +1120,32 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
 
     /** Tests: the canvas point a finger opens [system]'s box at, or null without a box. */
     fun diagnosticBoxPoint(system: AbstractSystem): ConstPoint? =
-        boxes().firstOrNull { it.system === system }?.let { ConstPoint(hudX + it.x + 32, BOX_Y + 30) }
+        boxes().firstOrNull { it.system === system }?.let { ConstPoint(hudX + sx(it.group) + it.x + 32, BOX_Y + 30 + sy(it.group)) }
+
+    /** Tests (HudLayout checks): the system whose box is open, or null. */
+    val diagnosticOpenSystem: AbstractSystem? get() = selected?.system
+
+    /** Tests (HudLayout checks): the top row's and the pause button's canvas rectangles (x, y, w, h) as drawn, by name. */
+    fun diagnosticButtons(): List<Pair<String, IntArray>> {
+        val out = ArrayList<Pair<String, IntArray>>()
+        fun add(name: String, b: TouchButton) { out += name to intArrayOf(hudX + b.x + sx(b.group), b.y + sy(b.group), b.w, b.h) }
+        add("status:jump", jumpButton)
+        add("status:ship", shipButton)
+        if (storeHere) add("status:store", storeButton)
+        add("options:options", optionsButton)
+        add("pause:pause", pauseButton)
+        return out
+    }
+
+    /** Tests (HudLayout checks): the main systems' boxes, the canvas point a finger opens each at. */
+    fun diagnosticSystemPoints(): List<Pair<AbstractSystem, ConstPoint>> =
+        boxes().filter { it.isMain }.mapNotNull { b -> diagnosticBoxPoint(b.system)?.let { b.system to it } }
 
     /** Tests: the canvas rectangles (x, y, w, h) of the buttons on [system]'s open panel, the top one first; none while closed. */
     fun diagnosticPanelButtons(system: AbstractSystem): List<IntArray> {
         val box = selected?.takeIf { it.system === system } ?: return emptyList()
         val tops = box.buttonTops
-        return box.panelButtons.indices.mapNotNull { i -> tops.getOrNull(i)?.let { intArrayOf(hudX + box.x + 4, it, 56, 56) } }
+        return box.panelButtons.indices.mapNotNull { i -> tops.getOrNull(i)?.let { intArrayOf(hudX + sx(box.group) + box.x + 4, it + sy(box.group), 56, 56) } }
     }
 
     private var selected: Box? = null
@@ -1131,7 +1204,19 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     }
 
     /** True while the system bar holds the finger. */
+    /** [systemTouch] in block coordinates: the open box's group, else the group of the box under the finger. */
     private fun systemTouch(action: Int, x: Int, y: Int, time: Long): Boolean {
+        val open = selected
+        if (open != null) return systemTouchLocal(action, x - sx(open.group), y - sy(open.group), time)
+        for (b in boxes()) {
+            val lx = x - sx(b.group)
+            val ly = y - sy(b.group)
+            if (b.hit(lx, ly)) return systemTouchLocal(action, lx, ly, time)
+        }
+        return false
+    }
+
+    private fun systemTouchLocal(action: Int, x: Int, y: Int, time: Long): Boolean {
         val open = selected
         if (open != null) {
             drawerOwner?.let { if (drawerTouch(it, action, x)) return true }
@@ -1354,7 +1439,11 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         }
     }
 
-    private fun drawWires() {
+    private fun drawWires(main: Boolean) {
+        if (main) drawMainWires() else drawSubWires()
+    }
+
+    private fun drawMainWires() {
         val mains = boxes().filter { it.isMain }
         for ((i, b) in mains.withIndex()) {
             when {
@@ -1364,6 +1453,9 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
                 else -> img("ipad/wireUI/wire_56.png").draw(b.x - 24f, BOX_Y + 49f)
             }
         }
+    }
+
+    private fun drawSubWires() {
         val subs = boxes().filter { !it.isMain }
         // The subsystems' wires run the other way, so their pictures are mirrored.
         fun mirrored(name: String, x: Float) {
@@ -1825,21 +1917,24 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         val open = selected
         val tint = Graphics.tint
         if (open != null) Graphics.tint = Colour(tint.r * 0.75f, tint.g * 0.75f, tint.b * 0.75f, tint.a)
-        drawWires()
-        drawReactor(g)
+        shifted(g, HudLayout.Group.SYSTEMS) { drawWires(true) }
+        shifted(g, HudLayout.Group.PAUSE) { drawWires(false) }
+        shifted(g, HudLayout.Group.SYSTEMS) { drawReactor(g) }
         for (b in boxes()) {
-            if (b.wide && b !== open) drawArmamentClosed(g, b)
+            if (b.wide && b !== open) shifted(g, b.group) { drawArmamentClosed(g, b) }
         }
-        for (b in boxes()) if (b !== open) drawBox(g, b)
+        for (b in boxes()) if (b !== open) shifted(g, b.group) { drawBox(g, b) }
         Graphics.tint = tint
     }
 
     private fun drawOpenSystem(g: Graphics) {
         val open = selected ?: return
-        val drawers = drawersOf(open)
-        for (d in drawers) drawDrawer(g, d)
-        drawBox(g, open)
-        if (open.wide) drawArmamentOpen(g, open)
+        shifted(g, open.group) {
+            val drawers = drawersOf(open)
+            for (d in drawers) drawDrawer(g, d)
+            drawBox(g, open)
+            if (open.wide) drawArmamentOpen(g, open)
+        }
     }
 
     private fun drawReactor(g: Graphics) {
@@ -1864,7 +1959,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         }
     }
 
-    private fun overSystems(x: Int, y: Int): Boolean = selected != null || boxes().any { it.hit(x, y) }
+    private fun overSystems(x: Int, y: Int): Boolean = selected != null || boxes().any { it.hit(x - sx(it.group), y - sy(it.group)) }
 
     // ---- doors ----------------------------------------------------------------------------------------------------
     private var doorLatchSet = false
@@ -1958,6 +2053,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
      * options and pause buttons still work.
      */
     override fun takesFinger(canvasX: Int, canvasY: Int): Boolean {
+        if (HudLayout.editor.isOpen) return true
         if (!ui.isWindowOpen) return true
         val x = canvasX - hudX
         if (moreInfoOverWindow(x, canvasY)) return true
@@ -2028,6 +2124,11 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
             }
         }
         if (primarySpent) return
+        // Settings > Screen > Custom's arranger has the HUD to itself.
+        if (HudLayout.editor.isOpen) {
+            HudArranger.touch(action, canvasX, canvasY)
+            return
+        }
         val x = canvasX - hudX
         val y = canvasY
 
@@ -2158,7 +2259,9 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     // ---- a finger held on the status bar or the reactor shows what it is ------------------------------------------
     private var statusTip: xyz.znix.xftl.rendering.ITooltipProvider? = null
 
-    private fun statusAt(x: Int, y: Int): xyz.znix.xftl.rendering.ITooltipProvider? {
+    private fun statusAt(bx: Int, by: Int): xyz.znix.xftl.rendering.ITooltipProvider? {
+        var x = bx - sx(HudLayout.Group.STATUS)
+        var y = by - sy(HudLayout.Group.STATUS)
         if (y < 20 && x in 0 until 380) return ui.touchStatusHull
         if (y in 20 until 61) when (x) {
             in 0 until 101 -> return ui.touchStatusShields
@@ -2168,6 +2271,8 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
             in 281 until 380 -> return if (y < 40) ui.touchStatusEvade else ui.touchStatusOxygen
         }
         if (y < 55 && x in 380 until 513) return ui.touchStatusScrap
+        x = bx - sx(HudLayout.Group.SYSTEMS)
+        y = by - sy(HudLayout.Group.SYSTEMS)
         val bars = minOf(ship.purchasedReactorPower + (ship.backupBattery?.contributedPower ?: 0), 30)
         if (x in 12 until 48 && y in 729 - 9 * (bars - 1) until 736) return ui.touchStatusReactor
         return null
@@ -2177,12 +2282,34 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     fun update(dt: Float) {
         ui.touchDropBeamIfTargetGone()
         updateFocus(dt)
+        reportExtents()
         updateButtons()
         extras.update()
         updateAutoPause()
         advancePulse(dt)
         advanceDrawers(dt)
         updateReorder()
+    }
+
+    /** Where each HUD group stands in the block, for HudLayout's places and the arranger. */
+    private fun reportExtents() {
+        if (!HudLayout.on) return
+        val statusRight = maxOf(if (storeHere) storeButton.x + storeButton.w else shipButton.x + shipButton.w, topRowEnd.roundToInt(), 513)
+        HudLayout.extent(HudLayout.Group.STATUS, 0, 0, statusRight, 64)
+        val crewBottom = if (boxCrew.isEmpty()) CREW_TOP + CREW_H else stationButtonsY + 49
+        HudLayout.extent(HudLayout.Group.CREW, 0, CREW_TOP - 10, CREW_X + CREW_W + 90, crewBottom - CREW_TOP + 10)
+        fun top(b: Box) = b.barsTop - (if (b.mannable) 16 else 0) - b.cooldownLevel * 20 + 16
+        val mains = boxes().filter { it.isMain }
+        val mainRight = mains.maxOfOrNull { it.x + (if (it.wide) 96 else 58) } ?: 60
+        val mainTop = minOf(mains.minOfOrNull { top(it) } ?: BOX_Y, 729 - 9 * 29)
+        HudLayout.extent(HudLayout.Group.SYSTEMS, 0, mainTop, mainRight, TouchMode.HUD_H - mainTop)
+        val subs = boxes().filter { !it.isMain }
+        val pauseLeft = minOf(subs.minOfOrNull { it.x + 4 } ?: pauseButton.x, pauseButton.x)
+        val pauseTop = minOf(subs.minOfOrNull { top(it) } ?: pauseButton.y, pauseButton.y)
+        HudLayout.extent(HudLayout.Group.PAUSE, pauseLeft, pauseTop, TouchMode.HUD_W - pauseLeft, TouchMode.HUD_H - pauseTop)
+        val e = targetBoxLargest(game.enemy?.isUsingBossUI == true)
+        HudLayout.extent(HudLayout.Group.ENEMY, e[0], e[1], e[2], e[3])
+        HudLayout.extent(HudLayout.Group.OPTIONS, optionsButton.x, 0, optionsButton.w, optionsButton.h)
     }
 
     /**
@@ -2197,15 +2324,17 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         for (i in boxCrew.indices) {
             val y = DESK_CREW_TOP + CREW_SPACING * i
             out += TouchPointers.Anchor.shift("crew:$i", floatArrayOf(CREW_X.f, y.f, CREW_X + CREW_W + 83f, y + CREW_H.f),
-                0f, (crewBoxY(i) - y).f)
+                sx(HudLayout.Group.CREW).f, (crewBoxY(i) - y + sy(HudLayout.Group.CREW)).f)
         }
         val desk = ui.touchDesktopButtons
         for ((i, b) in listOf(jumpButton, shipButton, storeButton, optionsButton).withIndex()) {
             val d = desk.getOrNull(i) ?: continue
             if (i == 2 && !storeHere) continue
             val dr = floatArrayOf(d.pos.x.f, d.pos.y.f, d.pos.x + d.size.x * d.renderScale, d.pos.y + d.size.y * d.renderScale)
+            val bx = b.x + sx(b.group)
+            val by = b.y + sy(b.group)
             out += TouchPointers.Anchor.fit(listOf("button:jump", "button:ship", "button:store", "button:options")[i], dr,
-                floatArrayOf(b.x.f, b.y.f, (b.x + b.w).f, (b.y + b.h).f))
+                floatArrayOf(bx.f, by.f, (bx + b.w).f, (by + b.h).f))
         }
         // The player's ship: InGameState's desktop origin (350, 200 beside an enemy, 150 beside a boss, y 170, plus the
         // layout's shift), the touch one scaled by the focus.
@@ -2232,10 +2361,11 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     fun render(gc: GameContainer, g: Graphics) {
         g.pushTransform()
         g.translate(hudX.f, 0f)
-        drawCrew(g)
+        shifted(g, HudLayout.Group.CREW) { drawCrew(g) }
         drawSystems(g)
+        // The hazards keep the middle of the gap between the top row and the options button, wherever those two stand.
         val right = maxOf(if (storeHere) storeButton.x + storeButton.w else shipButton.x + shipButton.w - 10, topRowEnd.roundToInt())
-        ui.touchDrawHazards(g, (right + optionsButton.x) / 2)
+        ui.touchDrawHazards(g, (right + sx(HudLayout.Group.STATUS) + optionsButton.x + sx(HudLayout.Group.OPTIONS)) / 2)
         // The banners sit over the open box, except door control's: its panel and drawer stay readable.
         if (commandMode && commandReason != REASON_DOORS) {
             drawOpenSystem(g)
@@ -2245,7 +2375,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
             drawOpenSystem(g)
         }
         drawCrystal()
-        drawStatus(g)
+        shifted(g, HudLayout.Group.STATUS) { drawStatus(g) }
         TouchPointers.beginFrame()
         extras.hudAnchors = anchors()
         extras.render(g)

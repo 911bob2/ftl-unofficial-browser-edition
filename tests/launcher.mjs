@@ -52,7 +52,7 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
  try{
   assert.equal((await page.request.get(origin+'/Diagnostics')).status(),403);
   assert.equal((await page.request.get(origin+'/api/tests')).status(),401);
-  await login(page);await page.goto(origin);await page.locator('#launch-tests').click();await page.waitForURL('**/Diagnostics');
+  await login(page);await page.goto(origin);await page.locator('#tests-button').click();await page.waitForURL('**/Diagnostics');
   await page.locator('#run-tests').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('run-tests').disabled);
   assert.equal(await page.locator('[aria-current="page"]').innerText(),'Tests');
   assert.ok(await page.evaluate(()=>{const ids=[...document.querySelectorAll('[id]')].map(e=>e.id);return new Set(ids).size===ids.length;}),'Duplicate launcher control IDs');
@@ -65,14 +65,14 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
   if(!perfOnly){
   if(name==='Chromium'){
    await page.locator('#run-tests').click();await done(page);
-   const report=await exported(page);assert.equal(report.status,'passed',JSON.stringify(report));assert.equal(report.results.length,19);
+   const report=await exported(page);assert.equal(report.status,'passed',JSON.stringify(report));assert.equal(report.results.length,20);
    assert.equal(report.results.find(r=>r.name.includes('seed 35')).before.rng,'35');
    assert.ok(await page.locator('#test-progressbar').evaluate(p=>p.value===p.max));
    await writeFile('.build/launcher-quick-results.json',JSON.stringify(report,null,2));
    pass('Chrome: Quick checks execute all eleven engine probes, original audio and shared module tests');
   }else{
    await clearSelection(page);await page.locator('#suite-units').check();await page.locator('#run-tests').click();await done(page);
-   const report=await exported(page);assert.equal(report.status,'passed');assert.equal(report.results.length,6);
+   const report=await exported(page);assert.equal(report.status,'passed');assert.equal(report.results.length,7);
    pass(name+': Module checks and JSON report export work');
   }
   await page.locator('.preset[data-preset="all"]').click();assert.ok(await page.locator('#suite-campaign').isChecked());assert.ok(await page.locator('#suite-server').isChecked());assert.ok(!await page.locator('#suite-performance').isChecked());

@@ -7,7 +7,7 @@ import {deviceStore} from './device-store.mjs';
 export const SIGN_OUT = {
   title: 'Sign out?',
   text: "Sign in again to play this account's saves here.",
-  unsynced: 'Your latest progress is saved on this device but not in your account yet. It syncs the next time you sign in here.',
+  unsynced: 'Progress that has not synced stays on this device and syncs when you sign in here again.',
   yes: 'Sign out',
   no: 'Cancel',
 };

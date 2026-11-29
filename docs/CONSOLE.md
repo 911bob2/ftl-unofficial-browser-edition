@@ -21,7 +21,7 @@ original's commands). Tests: `ConsoleTest` (`android :app:testDebugUnitTest`) an
 ## Gating rule
 
 A device setting, **off by default**: the website's Logs page, "Enable debug console" (localStorage
-`ftl-debug-console`, this browser only); Android launcher Settings, Help, "Enable debug console" (shared preferences
+`ftl-debug-console`, this browser only); Android launcher Settings > Advanced, "Debug console" (shared preferences
 `debug-console`, from the next game started). Neither is part of a save or the cloud profile.
 
 - **Setting on:** the console opens in every mode, vanilla or modded, on ``` ` ``` and `\` and the keys bound to either

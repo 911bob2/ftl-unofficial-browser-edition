@@ -281,17 +281,17 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     const menu = async (id, action) => { const r = rowOf(id); await r.locator('summary').click(); await r.locator(`[data-action="${action}"]`).click(); };
     await saves();
     let rows = await listed();
-    assert.deepEqual(rows.map(r => [r.setup === 'vanilla' ? 'vanilla' : 'mods', r.name, r.badges.join('/'), r.buttons.join('/')]), [['vanilla', 'Save 1', 'No mods/Current', 'Play'], ['mods', 'Copy of Save 1', 'F1 pair', 'Play']]);
+    assert.deepEqual(rows.map(r => [r.setup === 'vanilla' ? 'vanilla' : 'mods', r.name, r.badges.join('/'), r.buttons.join('/')]), [['vanilla', 'Save 1', 'Current', 'Play'], ['mods', 'Copy of Save 1', 'F1 pair', 'Play']]);
     assert.match(rows[0].line, /Kestrel|PLAYER_SHIP_HARD/); assert.equal(rows[1].setup, setHash);
     await page.locator('#saves-list').screenshot({path: '.build/mods-browser-saves-' + name + '.png'}).catch(() => {});
-    pass('Saves: one list, each save with its setup badge ("No mods", "F1 pair"), Current on the save Play uses, Play and a ⋯ menu');
+    pass('Saves: one list, a modded save with its setup badge ("F1 pair"; none without mods), Current on the save Play uses, Play and a ⋯ menu');
 
     const openNew = async () => { await page.locator('#new-save').click(); await page.locator('#new-save-dialog[open]').waitFor(); };
     const shownMods = () => page.locator('#new-save-mods li').allTextContents();
     // New save without mods: prefilled with the next free name, becomes the current save without mods, the first keeps its run.
     const firstRun = await deviceRun(first.id); assert.ok(firstRun);
     await openNew();
-    assert.deepEqual(await shownMods(), ['No mods: the game as it ships.']);
+    assert.deepEqual(await shownMods(), ['No mods']);
     assert.equal(await page.locator('#new-save-mods input:not([disabled])').count(), 0);
     assert.equal(await page.locator('#new-save-name').inputValue(), 'Save 2');
     await page.locator('#new-save-dialog').screenshot({path: '.build/mods-browser-new-save-' + name + '.png'}).catch(() => {});
@@ -335,7 +335,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await page.locator('#save-rename-dialog-input').fill('Second voyage'); await page.locator('#save-rename-dialog-ok').click();
     await page.waitForFunction(id => document.querySelector(`#saves-list .save-row[data-id="${id}"] strong`)?.textContent === 'Second voyage', save2.id);
     await menu(contentOnly.id, 'delete');
-    assert.match(await page.locator('#save-delete-dialog').innerText(), /deleted on this device and in your account|deleted from this device/);
+    assert.match(await page.locator('#save-delete-dialog').innerText(), /Deleted on this device and in your account, with its recovery snapshots\. This cannot be undone\.|This cannot be undone\./);
     await page.locator('#save-delete-dialog-yes').click();
     await rowOf(contentOnly.id).waitFor({state: 'detached'});
     assert.equal(await hasModSave(hash1), false);
@@ -473,7 +473,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     // 11. "Hyperspace mod without Hyperspace" (web/mods/hs-needed.mjs): a mod that patches hyperspace.xml, enabled without
     // the catalogue's Hyperspace file (F1 Content stands in for it: mod "hyperspace"). One warning per start; Run anyway
     // carries on; Enable Hyperspace asks before downloading (sign-in, unreachable catalogue and a failed download each say
-    // what to do), puts it first in the picker and carries on; an existing save changes its mods only in Advanced.
+    // what to do), puts it first in the picker and carries on; an existing save changes its mods only in its Mods dialog.
     const shots = (process.env.MODS_SHOTS ?? '.build') + '/hs-warning-' + name + '-'; // MODS_SHOTS: a mounted folder to keep them
     const usesHs = Buffer.from(zipSync({'mod-appendix/metadata.xml': [new TextEncoder().encode('<?xml version="1.0"?>\n<metadata><title>Uses HS</title><version>1</version></metadata>\n'), {level: 6}],
       'data/hyperspace.xml.append': [new TextEncoder().encode('<hullBars><maxHull>20</maxHull></hullBars>'), {level: 6}]}, {mtime: new Date(Date.UTC(2026, 0, 2))}));
@@ -493,7 +493,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     // Cancel: nothing starts.
     await page.locator('#launch').click(); await warned().waitFor();
     assert.equal(await page.locator('#hs-missing-dialog-title').textContent(), 'Hyperspace mod without Hyperspace');
-    assert.match(await warned().innerText(), /Uses HS 1 needs Hyperspace\.ftl, Hyperspace's own data, loaded first\. Without it some Hyperspace images and text are missing\./);
+    assert.match(await warned().innerText(), /Uses HS 1 needs Hyperspace\.ftl loaded first\. Without it some images and text are missing\./);
     assert.deepEqual(await warned().locator('button').allTextContents(), ['Cancel', 'Run anyway', 'Enable Hyperspace']);
     await warned().screenshot({path: shots + '2-warning.png'}).catch(() => {});
     await page.locator('#hs-missing-cancel').click(); await warned().waitFor({state: 'detached'});
@@ -512,7 +512,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await page.locator('#launch').click(); await page.locator('#hs-missing-enable').click();
     await page.locator('#hs-get-dialog[open]').waitFor();
     assert.equal(await page.locator('#hs-get-dialog-title').textContent(), 'Sign in to download Hyperspace');
-    assert.match(await page.locator('#hs-get-dialog').innerText(), /F1 Content 1 \(f1-content\.ftl, 0\.0 MB\) is not in this browser\. Signed in, you can download it from this server\./);
+    assert.match(await page.locator('#hs-get-dialog').innerText(), /F1 Content 1 \(f1-content\.ftl, 0\.0 MB\) is not in this browser\./);
     assert.equal(await page.locator('#hs-get-dialog a').getAttribute('href'), 'https://example.invalid/f1-content.ftl');
     assert.deepEqual(await page.locator('#hs-get-dialog button').allTextContents(), ['Cancel', 'Sign in']);
     await page.locator('#hs-get-dialog').screenshot({path: shots + '3-signin.png'}).catch(() => {});
@@ -523,13 +523,14 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await page.locator('#launch').click(); await page.locator('#hs-missing-enable').click();
     await page.locator('#hs-get-dialog[open]').waitFor();
     assert.equal(await page.locator('#hs-get-dialog-title').textContent(), 'Hyperspace is not in this browser');
-    assert.match(await page.locator('#hs-get-dialog').innerText(), /cannot be reached right now/);
+    assert.match(await page.locator('#hs-get-dialog').innerText(), /The mod catalogue cannot be reached\./);
     await page.locator('#hs-get-dialog').screenshot({path: shots + '4-offline.png'}).catch(() => {});
     await page.unroute('**/api/mods/catalogue', unreachable);
     await page.locator('#hs-get-retry').click();
     await page.waitForFunction(() => document.getElementById('hs-get-dialog-title')?.textContent === 'Download Hyperspace?');
     const asked = await page.locator('#hs-get-dialog').innerText();
-    assert.match(asked, /F1 Content 1 \(f1-content\.ftl, 0\.0 MB\) is not in this browser\. Download it from this server\?/); assert.match(asked, /Source: https:\/\/example\.invalid\/f1-content\.ftl/);
+    // the question names the file and where it comes from, and gives the release it is from with its licence
+    assert.match(asked, /F1 Content 1 \(f1-content\.ftl, 0\.0 MB\), from this server\./); assert.match(asked, /Hyperspace's own release \([^)]+\): https:\/\/example\.invalid\/f1-content\.ftl/);
     assert.deepEqual(await page.locator('#hs-get-dialog button').allTextContents(), ['Cancel', 'Download 0.0 MB']);
     await page.locator('#hs-get-dialog').screenshot({path: shots + '5-download.png'}).catch(() => {});
     await page.locator('#hs-get-cancel').click();
@@ -557,7 +558,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     assert.equal(warnings, 5, 'still one warning per start');
     pass('Enable Hyperspace: a failed download offers Try again; then F1 Content is enabled first and shown in the picker, and the start goes on with it ("No save for", Create save, the game)');
 
-    // An existing save of the set without Hyperspace: Enable Hyperspace leads to its Advanced mods, never changing them by itself.
+    // An existing save of the set without Hyperspace: Enable Hyperspace leads to its Mods dialog, never changing them by itself.
     await openMods(); await page.getByRole('checkbox', {name: 'Enable F1 Content'}).uncheck();
     await page.waitForFunction(() => document.getElementById('launch-save-text').textContent === 'Save: none · uses-hs.zip');
     await page.locator('#launch').click(); await page.locator('#hs-missing-run').click();
@@ -568,7 +569,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await saves();
     await rowOf(plainSave.id).locator('[data-action="play"]').click();
     await warned().waitFor();
-    assert.match(await warned().innerText(), new RegExp(plainSave.name + '[\\s\\S]*Saves > Advanced: mods', 'i')); // the save's name is the eyebrow (upper case)
+    assert.match(await warned().innerText(), new RegExp(plainSave.name + '[\\s\\S]*needs Hyperspace\\.ftl loaded first', 'i')); // the save's name is the eyebrow (upper case)
     await page.locator('#hs-missing-enable').click();
     await page.locator('#hs-save-dialog[open]').waitFor();
     assert.deepEqual(await page.locator('#hs-save-dialog button').allTextContents(), ['Cancel', 'New save with Hyperspace', 'Change this save\'s mods']);
@@ -576,14 +577,14 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await page.locator('#hs-save-advanced').click();
     await page.locator('#save-mods-dialog[open]').waitFor();
     assert.deepEqual(await page.locator('#save-mods-list .mod-row strong').allTextContents(), ['F1 Content', 'uses-hs.zip']);
-    assert.equal(await page.locator('#save-mods-added').textContent(), 'F1 Content is added first. Change the mods to keep it.');
+    assert.equal(await page.locator('#save-mods-added').textContent(), 'F1 Content is now first.');
     assert.equal((await deviceSaves(usesSet)).length, 1, 'nothing changed before the player confirms');
     await page.locator('#save-mods-dialog').screenshot({path: shots + '9-advanced.png'}).catch(() => {});
     await page.locator('#save-mods-apply').click();
     await engineUp();
     assert.equal(await page.evaluate(() => window.ftlModSession.hash), hsSet);
     assert.equal((await page.evaluate(async id => (await (await import('/web/device-store.mjs')).deviceStore(document.body.dataset.account).get(id)).setup.key, plainSave.id)), hsSet);
-    pass('an existing save without Hyperspace: Enable Hyperspace offers its Advanced mods (Hyperspace added first, applied only on confirm) or a new save; the save then starts with Hyperspace');
+    pass('an existing save without Hyperspace: Enable Hyperspace offers its Mods dialog (Hyperspace added first, applied only on confirm) or a new save; the save then starts with Hyperspace');
 
     // New save: the warning at Create; Enable Hyperspace shows the change in the dialog, Create goes on.
     await openMods(); await page.getByRole('checkbox', {name: 'Enable F1 Content'}).uncheck();
@@ -591,7 +592,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await saves(); await openNew();
     await page.locator('#new-save-name').fill('With HS'); await page.locator('#new-save-create').click();
     await warned().waitFor(); await page.locator('#hs-missing-enable').click();
-    await page.waitForFunction(() => /Hyperspace\.ftl is enabled now/.test(document.getElementById('new-save-note')?.textContent));
+    await page.waitForFunction(() => /Hyperspace\.ftl is now first/.test(document.getElementById('new-save-note')?.textContent));
     assert.deepEqual((await shownMods()).map(t => t.trim()), ['F1 Content 1', 'uses-hs.zip']);
     await page.locator('#new-save-dialog').screenshot({path: shots + '10-new-save.png'}).catch(() => {});
     await page.locator('#new-save-create').click(); await page.waitForFunction(() => !document.getElementById('new-save-dialog'));

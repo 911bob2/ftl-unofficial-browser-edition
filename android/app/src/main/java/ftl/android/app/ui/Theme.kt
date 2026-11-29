@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicText
@@ -210,14 +211,47 @@ fun Tick(modifier: Modifier = Modifier) {
     })
 }
 
-/** One line of a list where one thing is chosen. */
+/** One line of a list where one thing is chosen; [caption]: a few words on the same line, where the name alone does not say it. */
 @Composable
-fun ChoiceRow(text: String, chosen: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().border(1.dp, if (chosen) Ftl.accent else Ftl.line)
-        .selectable(chosen, role = Role.RadioButton, onClick = onClick).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Txt(text, Ftl.label.copy(color = if (chosen) Ftl.accent else Ftl.ink), Modifier.weight(1f))
+fun ChoiceRow(text: String, chosen: Boolean, caption: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).border(1.dp, if (chosen) Ftl.accent else Ftl.line)
+        .selectable(chosen, role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Txt(text, Ftl.label.copy(color = if (chosen) Ftl.accent else Ftl.ink), if (caption == null) Modifier.weight(1f) else Modifier)
+        if (caption != null) Txt(caption, Ftl.small, Modifier.weight(1f))
         if (chosen) Tick()
+    }
+}
+
+/** A row that opens something: what it is on the left, what it is set to (or what it leads to) below, an arrow on the right. */
+@Composable
+fun OptionRow(title: String, value: String, onClick: () -> Unit, picture: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).border(1.dp, Ftl.line).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Txt(title, Ftl.label)
+            Txt(value, Ftl.small)
+        }
+        picture?.invoke()
+        Txt("›", Ftl.h1.copy(color = Ftl.secondary), Modifier.clearAndSetSemantics {})
+    }
+}
+
+/**
+ * A few choices side by side, one lit (none when [chosen] is null). [name] is read before each choice by a screen reader
+ * ("Strength: Medium").
+ */
+@Composable
+fun Segmented(options: List<String>, chosen: Int?, modifier: Modifier = Modifier, name: String? = null, onPick: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((i, option) in options.withIndex()) {
+            val on = chosen == i
+            Box(Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).background(if (on) Ftl.accent else Ftl.base200).border(1.dp, if (on) Ftl.accent else Ftl.line)
+                .selectable(on, role = Role.RadioButton) { onPick(i) }.semantics { contentDescription = if (name != null) "$name: $option" else option }
+                .padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Txt(option, Ftl.label.copy(color = if (on) Ftl.accentContent else Ftl.ink, textAlign = TextAlign.Center), Modifier.clearAndSetSemantics {})
+            }
+        }
     }
 }
 

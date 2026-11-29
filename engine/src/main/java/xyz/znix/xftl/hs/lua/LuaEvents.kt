@@ -113,6 +113,12 @@ object LuaEvents {
         val desk = if (xyz.znix.xftl.game.TouchMode.enabled && !deskGiven) xyz.znix.xftl.game.TouchPointers.deskMouse(x, y) else null
         deskX = desk?.get(0) ?: x; deskY = desk?.get(1) ?: y
         if (type == 0) LuaAdaptersWP7Ui.mouseMoved(moved)
+        if (desk == null && !deskGiven && xyz.znix.xftl.game.HudLuaMap.active) {
+            // the desktop layout's Wide and Custom: the events get the point Mouse.position reads (HudLuaMap)
+            val p = xyz.znix.xftl.game.HudLuaMap.mouse(x, y)
+            val o = xyz.znix.xftl.game.HudLuaMap.mouse(oldX, oldY)
+            return mouseEvent(p[0], p[1], o[0], o[1], type, button, l, r, m)
+        }
         return mouseEvent(x, y, oldX, oldY, type, button, l, r, m)
     }
 

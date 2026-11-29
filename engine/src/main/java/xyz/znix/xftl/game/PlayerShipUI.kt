@@ -509,14 +509,128 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     }
 
     private fun toBarSpace(x: Int, y: Int): Pair<Int, Int> = Pair(
-        (x / systemsBarScale).toInt(),
-        ((y - height * (1 - systemsBarScale)) / systemsBarScale).toInt()
+        ((x - gdx(HudLayout.Group.SYSTEMS)) / systemsBarScale).toInt(),
+        ((y - gdy(HudLayout.Group.SYSTEMS) - height * (1 - systemsBarScale)) / systemsBarScale).toInt()
     )
 
     private fun barToScreen(x: Int, y: Int): Pair<Int, Int> = Pair(
-        (x * systemsBarScale).toInt(),
-        (height * (1 - systemsBarScale) + y * systemsBarScale).toInt()
+        (gdx(HudLayout.Group.SYSTEMS) + x * systemsBarScale).toInt(),
+        (gdy(HudLayout.Group.SYSTEMS) + height * (1 - systemsBarScale) + y * systemsBarScale).toInt()
     )
+
+    /**
+     * Settings > Screen's layout (HudLayout) on the mouse layout: how far [group] is drawn from its own place (zero in
+     * Original and on the touch layout, whose TouchHud moves its own groups). The top bar's drawing is moved by it; the
+     * buttons, the crew boxes, the system bar and the subsystems are built or mapped at the moved place.
+     */
+    private fun gdx(group: HudLayout.Group): Int = if (touch == null) HudLayout.dx(group) else 0
+    private fun gdy(group: HudLayout.Group): Int = if (touch == null) HudLayout.dy(group) else 0
+
+    /** Hyperspace's More Info button: from its place on the 1280 x 720 frame to the subsystems' corner of this one. */
+    private val moreInfoX: Int get() = if (touch == null && HudLayout.on) width - 1280 + gdx(HudLayout.Group.SUBSYSTEMS) else 0
+    private val moreInfoY: Int get() = if (touch == null && HudLayout.on) height - 720 + gdy(HudLayout.Group.SUBSYSTEMS) else 0
+
+    /** Where the crew list and the subsystem panel were last drawn (base frame: x, y, w, h), for [reportLayoutExtents]. */
+    private val crewListExtent = intArrayOf(0, 140, 120, 200)
+    private val subSystemsExtent = intArrayOf(1015, 633, 265, 87)
+
+    /** The mouse layout's groups tell the layout (HudLayout) what they take, on the 1280 x 720 frame. */
+    private fun reportLayoutExtents() {
+        // the bar space is the frame's height: its bottom is the 1280 x 720 frame's
+        val toBase = height - 720
+        var right = 300
+        // the reactor's bars and each system's bars above its box (9 px a bar), the weapon box's top
+        var totalPower = ship.purchasedReactorPower
+        ship.backupBattery?.let { totalPower += it.contributedPower }
+        var top = minOf(height - 34 - 9 * (totalPower - 1) - 1, weaponBoxY) - 12
+        for (b in systemsBarButtons) {
+            right = maxOf(right, b.pos.x + b.size.x + 12)
+            if (b is SystemPowerButton) top = minOf(top, b.pos.y - 9 * b.system.energyLevels - 12)
+        }
+        top = (top - toBase).coerceIn(150, 650)
+        HudLayout.extent(HudLayout.Group.SYSTEMS, 0, top, right.coerceAtMost(1280), 720 - top)
+        val optionsRight = settingsButtonRef?.let { it.pos.x + it.size.x + 7 - gdx(HudLayout.Group.STATUS) } ?: 860
+        HudLayout.extent(HudLayout.Group.STATUS, 0, 0, maxOf(510, optionsRight), 140)
+        val c = crewListExtent
+        HudLayout.extent(HudLayout.Group.CREW, c[0], c[1], c[2], c[3])
+        val u = subSystemsExtent
+        HudLayout.extent(HudLayout.Group.SUBSYSTEMS, u[0], u[1], u[2], u[3])
+        // What Hyperspace adds, by the group it moves with (the arranger tags them; the scripts' drawing: HudLuaMap)
+        if (HS.active) {
+            val sx = gdx(HudLayout.Group.STATUS); val sy = gdy(HudLayout.Group.STATUS)
+            for (b in buttons) if (xyz.znix.xftl.hs.render.HsEventButtons.defOf(b) != null)
+                HudLayout.member("event", HudLayout.Group.STATUS, b.pos.x - sx, b.pos.y - sy, b.pos.x - sx + b.size.x, b.pos.y - sy + b.size.y)
+            val m = xyz.znix.xftl.hs.render.HsMoreInfo.rect(game)
+            // the subsystems' base corner is the 1280 x 720 frame's
+            HudLayout.member("more-info", HudLayout.Group.SUBSYSTEMS, m[0], m[1], m[2], m[3])
+        }
+    }
+
+    /**
+     * Test-only (BrowserHudLayoutProbe): the mouse layout's controls by group, each one's hit rectangle in frame
+     * coordinates (x, y, w, h) and whether it has the mouse now.
+     */
+    internal fun diagnosticControls(): List<Triple<String, IntArray, Boolean>> {
+        val out = ArrayList<Triple<String, IntArray, Boolean>>()
+        fun add(name: String, b: Button) {
+            out += Triple(name, intArrayOf(b.pos.x, b.pos.y, (b.size.x * b.renderScale).roundToInt(), (b.size.y * b.renderScale).roundToInt()), b.rawHovered)
+        }
+        jumpButtonRef?.let { add("status:jump", it) }
+        shipButtonRef?.let { add("status:ship", it) }
+        storeButtonRef?.let { if (it in buttons) add("status:store", it) }
+        settingsButtonRef?.let { add("status:options", it) }
+        for (b in systemsBarButtons) {
+            if (b is SystemPowerButton) {
+                // SystemBox::MouseMove's icon square, pos + 3..22 (bar space)
+                val (x, y) = barToScreen(b.pos.x + 3, b.pos.y + 3)
+                out += Triple("systems:" + b.system.codename, intArrayOf(x, y, 20, 20), b.rawHovered)
+            } else if (b is WeaponDroneButton && !b.empty) {
+                val (x, y) = barToScreen(b.pos.x, b.pos.y)
+                out += Triple("systems:slot" + b.slotNumber + ":" + (b.ownerSystem?.codename ?: ""), intArrayOf(x, y, b.size.x, b.size.y), b.rawHovered)
+            }
+        }
+        for (b in subSystemButtons) if (b is SystemPowerButton)
+            out += Triple("subsystems:" + b.system.codename, intArrayOf(b.pos.x + 3, b.pos.y + 3, 20, 20), b.rawHovered)
+        for ((i, crew) in hsVisibleCrew().withIndex())
+            out += Triple("crew:$i", intArrayOf(crewX + 1, crewBaseY + i * CREW_BOX_SPACING + 1, CREW_BOX_WIDTH - 1, CREW_BOX_HEIGHT - 1), crew in hoveredCrew)
+        return out
+    }
+
+    /** The shifts the buttons were last built with. */
+    private val builtShifts = IntArray(8)
+
+    private fun layoutShiftsChanged(): Boolean {
+        var changed = false
+        for ((i, group) in LAYOUT_GROUPS.withIndex()) {
+            val x = gdx(group)
+            val y = gdy(group)
+            if (builtShifts[2 * i] != x || builtShifts[2 * i + 1] != y) changed = true
+            builtShifts[2 * i] = x
+            builtShifts[2 * i + 1] = y
+        }
+        return changed
+    }
+
+    /** Draws [body] moved by [group]'s shift, the mouse moved back to match (the top bar's own hover checks). */
+    private inline fun inGroup(g: Graphics, group: HudLayout.Group, body: () -> Unit) {
+        val sx = gdx(group)
+        val sy = gdy(group)
+        if (sx == 0 && sy == 0) {
+            body()
+            return
+        }
+        g.pushTransform()
+        g.translate(sx.f, sy.f)
+        mousePos.x -= sx
+        mousePos.y -= sy
+        try {
+            body()
+        } finally {
+            mousePos.x += sx
+            mousePos.y += sy
+            g.popTransform()
+        }
+    }
 
     private fun togglePowerPopup(system: MainSystem, anchor: IPoint) {
         powerPopup = when {
@@ -928,6 +1042,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     val diagnosticWindow: String get() = if ((pauseWindow as? PauseWindow)?.helpOpen == true) "ControlsHelp"
         else diagnosticActiveWindow?.javaClass?.simpleName ?: "game"
     val diagnosticPauseWindow: Window? get() = pauseWindow
+
+    /** Tests (HudLayout checks): the pause menu closed as its Continue would. */
+    internal fun diagnosticClosePause() { pauseWindow = null }
     val diagnosticOpenShipWindow: ShipWindow? get() = currentWindow as? ShipWindow
     val diagnosticWindowBounds: String get() = diagnosticActiveWindow?.let {
         "{\"x\":${it.position.x},\"y\":${it.position.y},\"width\":${it.size.x},\"height\":${it.size.y},\"scale\":${it.renderScale}}"
@@ -1112,7 +1229,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     // This is used to auto-open the store when the dialogue is finished.
     private var storeAlreadyOpened = false
 
-    private val crewX: Int = 10
+    private val crewX: Int get() = 10 + gdx(HudLayout.Group.CREW)
     private var crewBaseY: Int = 0 // Set while rendering
     private var lastCrewCount: Int = 0
 
@@ -1190,8 +1307,10 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         fun step(width: Int, gap: Int) = (width * buttonScale).roundToInt() + gap
 
         var nextPos = ConstPoint(startX, 29)
+        // the mouse layout's top row moves with the status group (HudLayout); the row is laid out at its own place
+        val statusShift = ConstPoint(gdx(HudLayout.Group.STATUS), gdy(HudLayout.Group.STATUS))
 
-        val jump = Buttons.JumpButton(nextPos, ship, game, { ftlButtonRed }) {
+        val jump = Buttons.JumpButton(nextPos + statusShift, ship, game, { ftlButtonRed }) {
             openJumpMap()
         }.apply { renderScale = buttonScale }
         jumpButtonRef = jump
@@ -1204,7 +1323,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         hsEventHideSig = if (hsButtons != null) xyz.znix.xftl.hs.render.HsEventButtons.hideSignature(game) else 0
         if (hsButtons != null) nextPos = ConstPoint(hsButtons.shipX, nextPos.y)
 
-        val ship = Buttons.ShipButton(nextPos, game) {
+        val ship = Buttons.ShipButton(nextPos + statusShift, game) {
             showShipWindow(ShipWindow.Tab.UPGRADES)
         }.apply { renderScale = buttonScale }
         shipButtonRef = ship
@@ -1212,7 +1331,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         if (game.currentBeacon?.hasStore == true) {
             if (hsButtons != null) nextPos = ConstPoint(hsButtons.storeX, nextPos.y)
-            val store = Buttons.StoreButton(nextPos, game) {
+            val store = Buttons.StoreButton(nextPos + statusShift, game) {
                 showStoreWindow()
             }.apply { renderScale = buttonScale }
             nextPos += ConstPoint(step(88, 17), 0)
@@ -1222,11 +1341,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (hsButtons != null) {
             nextPos = ConstPoint(hsButtons.optionsX, nextPos.y)
             for ((def, at) in hsButtons.positions)
-                buttons += xyz.znix.xftl.hs.render.HsEventButtons.button(game, def, at) { !ship.disabled }
+                buttons += xyz.znix.xftl.hs.render.HsEventButtons.button(game, def, at + statusShift) { !ship.disabled }
         }
 
         val settings = SimpleButton(
-            game, nextPos, ConstPoint(41, 41), ConstPoint(7, 7),
+            game, nextPos + statusShift, ConstPoint(41, 41), ConstPoint(7, 7),
             game.getImg("img/statusUI/top_optionswrench_on.png"),
             game.getImg("img/statusUI/top_optionswrench_select2.png"),
             FixedDelayedTooltip(game, "open_options")
@@ -1816,8 +1935,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
     private fun hsCrewPageButtons() {
         if (hsCrewMaxPage() == 0) return
-        buttons += CrewPageButton("img/statusUI/button_crew_down", ConstPoint(39, 140), true)
-        buttons += CrewPageButton("img/statusUI/button_crew_up", ConstPoint(55, 140), false)
+        val crewShift = ConstPoint(gdx(HudLayout.Group.CREW), gdy(HudLayout.Group.CREW))
+        buttons += CrewPageButton("img/statusUI/button_crew_down", ConstPoint(39, 140) + crewShift, true)
+        buttons += CrewPageButton("img/statusUI/button_crew_up", ConstPoint(55, 140) + crewShift, false)
     }
 
     fun crewScreenPos(crew: AbstractCrew, playerShipPosition: IPoint): IPoint {
@@ -2309,7 +2429,8 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             val sceneTint = Graphics.tint
             Graphics.tint = statusTint
             g.pushTransform()
-            g.translate(TouchMode.hudX.f, 0f)
+            // the resource counters move with the status bar (HudLayout)
+            g.translate((TouchMode.hudX + HudLayout.dx(HudLayout.Group.STATUS)).f, HudLayout.dy(HudLayout.Group.STATUS).f)
             for (anim in resourceDeltaAnimations) anim.draw(g)
             g.popTransform()
             Graphics.tint = sceneTint
@@ -2339,12 +2460,14 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             lastSubSysBoxY = subBoxY
             updateButtons()
         }
+        // The layout (HudLayout) moved a group: its buttons are built again at the new place.
+        if (layoutShiftsChanged()) updateButtons()
 
         // The systems strip draws in its own coordinate space, anchored to
         // the bottom-left, scaled up on touch so its buttons are easier to
         // tap. Input for its buttons is mapped back through toBarSpace.
         g.pushTransform()
-        g.translate(0f, height * (1 - systemsBarScale))
+        g.translate(gdx(HudLayout.Group.SYSTEMS).f, gdy(HudLayout.Group.SYSTEMS) + height * (1 - systemsBarScale))
         g.scale(systemsBarScale, systemsBarScale)
         drawSystems(g)
         // SystemControl::OnRender (1.6.14 0x4c7e80) draws the subsystem holder and its label before the system boxes,
@@ -2354,7 +2477,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         g.popTransform()
         drawSubSystems(gc)
         g.pushTransform()
-        g.translate(0f, height * (1 - systemsBarScale))
+        g.translate(gdx(HudLayout.Group.SYSTEMS).f, gdy(HudLayout.Group.SYSTEMS) + height * (1 - systemsBarScale))
         g.scale(systemsBarScale, systemsBarScale)
         var subSystemsDrawn = false
         // CommandGui::MouseMove (HS 1.6.9 0x5217c0) hands the same point to CombatControl and then SystemControl, so a
@@ -2366,7 +2489,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             subSystemsDrawn = true
             g.pushTransform()
             g.scale(1f / systemsBarScale, 1f / systemsBarScale)
-            g.translate(0f, -height * (1 - systemsBarScale))
+            g.translate(-gdx(HudLayout.Group.SYSTEMS).f, -gdy(HudLayout.Group.SYSTEMS) - height * (1 - systemsBarScale))
             val tooltipBefore = g.tooltip
             for (button in subSystemButtons) drawButton(g, button, button.renderScale)
             val label = subSystemsLabelOrigin
@@ -2405,6 +2528,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         subSystemTooltip?.let { g.tooltip = it }
         drawBarWarnings(g)
         g.popTransform()
+        if (HudLayout.on) reportLayoutExtents()
 
         // Draw the buttons last, so they don't disappear for a frame
         // when they're updated.
@@ -2436,7 +2560,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         // Hyperspace SPACE_STATUS render event around SpaceStatus::OnRender
         val luaSpace = if (HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.pre(xyz.znix.xftl.hs.lua.LuaApi.RE_SPACE_STATUS) else 0
-        if (luaSpace >= 0) drawSpaceStatus(g)
+        // SpaceStatus stands in the top strip of the status bar's group (between the hull and the options): it moves with
+        // it (HudLayout), a script's hazard icons too (HudLuaMap)
+        if (luaSpace >= 0) inGroup(g, HudLayout.Group.STATUS) { drawSpaceStatus(g) }
         if (HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.post(xyz.znix.xftl.hs.lua.LuaApi.RE_SPACE_STATUS, luaSpace)
         // Hyperspace SHIP_STATUS render event around ShipStatus::OnRender, which CommandGui::RenderStatic (0x535070)
         // draws after the FTL button, the systems and subsystems, the weapons and SpaceStatus: what a script draws
@@ -2448,7 +2574,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             // map-on, equip-on: the magnifier stays bright over the map and the ship screen)
             val tint = Graphics.tint
             Graphics.tint = statusTint
+            // Hyperspace places the button on the 1280 x 720 frame by the subsystems: it keeps to them (HudLayout)
+            g.pushTransform()
+            g.translate(moreInfoX.f, moreInfoY.f)
             xyz.znix.xftl.hs.render.HsMoreInfo.render(game, g)
+            g.popTransform()
             Graphics.tint = tint
         }
         // Hyperspace TriggeredEvents.cpp: ShipStatus::OnRender hook (triggered event boxes and warnings), so lit like the
@@ -2456,20 +2586,41 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (HS.active) {
             val tint = Graphics.tint
             Graphics.tint = statusTint
-            xyz.znix.xftl.hs.events.HsTriggeredGui.render(game, g, gc.input.mouseX, gc.input.mouseY)
+            val tg = xyz.znix.xftl.hs.events.HsTriggeredGui
+            if (touch == null && HudLayout.on) {
+                // the boxes below the resources and the scrap stand in the status bar's group; "topright" ones are put
+                // against the 1280 x 720 frame's top right corner (TriggeredEventGui::CreateBoxes, x 1277): the flight
+                // frame's top right corner, as the version label
+                inGroup(g, HudLayout.Group.STATUS) {
+                    val mx = gc.input.mouseX - gdx(HudLayout.Group.STATUS)
+                    val my = gc.input.mouseY - gdy(HudLayout.Group.STATUS)
+                    tg.renderPart(game, g, tg.PART_DEFAULT, mx, my)
+                    tg.renderPart(game, g, tg.PART_SCRAP, mx, my)
+                }
+                val rx = xyz.znix.xftl.hs.render.HsOverlay.flightRight() - 1280f
+                g.pushTransform()
+                g.translate(rx, 0f)
+                tg.renderPart(game, g, tg.PART_TOP_RIGHT, gc.input.mouseX - rx.toInt(), gc.input.mouseY)
+                g.popTransform()
+                inGroup(g, HudLayout.Group.STATUS) { tg.renderPart(game, g, tg.PART_WARNINGS, 0, 0) }
+            } else inGroup(g, HudLayout.Group.STATUS) {
+                tg.render(game, g, gc.input.mouseX - gdx(HudLayout.Group.STATUS), gc.input.mouseY - gdy(HudLayout.Group.STATUS))
+            }
             Graphics.tint = tint
         }
         if (HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.post(xyz.znix.xftl.hs.lua.LuaApi.RE_SHIP_STATUS, luaStatus)
         if (g.tooltip == null && currentWindow == null && crewSelectionRectangle == null)
             crewTooltip.show(g)
-        inDangerWarning.draw(g)
+        inGroup(g, HudLayout.Group.STATUS) { inDangerWarning.draw(g) }
         jumpButtonRef?.let { drawEnginesWarning(g, it) }
 
         // Draw the floating numbers that show a change in a resource
         val sceneTint = Graphics.tint
         Graphics.tint = statusTint
-        for (anim in resourceDeltaAnimations) {
-            anim.draw(g)
+        inGroup(g, HudLayout.Group.STATUS) {
+            for (anim in resourceDeltaAnimations) {
+                anim.draw(g)
+            }
         }
         Graphics.tint = sceneTint
 
@@ -2866,7 +3017,8 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
     private fun computeSubSysBox(gc: GameContainer): Pair<Int, Int> {
         if (!PlatformSpecific.INSTANCE.isTouchUi)
-            return Pair(gc.width - 252 + hsSubSystemShift(), gc.height - 47)
+            return Pair(gc.width - 252 + hsSubSystemShift() + gdx(HudLayout.Group.SUBSYSTEMS),
+                gc.height - 47 + gdy(HudLayout.Group.SUBSYSTEMS))
 
         val reactorBars = ship.purchasedReactorPower +
                 (ship.backupBattery?.contributedPower ?: 0)
@@ -2925,7 +3077,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // static (every one has a staticOffset) or the dynamic row, which redraws the holder art around them
         val hsLayout = if (xyz.znix.xftl.hs.HS.active && !PlatformSpecific.INSTANCE.isTouchUi)
             xyz.znix.xftl.hs.systems.HsSystemBox.subLayout(ship, spacing) else null
-        val frameX = gc.width - 1280
+        val frameX = gc.width - 1280 + gdx(HudLayout.Group.SUBSYSTEMS)
         // SystemControl::MouseMove (HS 1.6.9 0x4b87d0): the label's tooltip ("subsystems") over the subsystem position
         // + 8..156, + 45..83; that position is the label centre - 87 and the boxes' location row (native frame pairs
         // u1v-h h-se-y680/y690, u1v-j)
@@ -2950,6 +3102,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // rewrite keeps this: easy_printCenter(62, sub_spacing * 1.5 + 87 + subSystemPosition.x, ...)), in
         // COLOR_BUTTON_TEXT (25, 49, 51; oracle r2-ships) under Hyperspace.
         val centreX = if (hsLayout != null) hsLayout.origin + 87f + frameX + spacing * 1.5f else boxX + 74f + spacing * 1.5f
+        // the panel's extent on the 1280 x 720 frame (HudLayout)
+        val baseX = gc.width - 1280 + gdx(HudLayout.Group.SUBSYSTEMS)
+        val baseY = gc.height - 720 + gdy(HudLayout.Group.SUBSYSTEMS)
+        val panelLeft = minOf(subSystemsLabelOrigin?.x ?: (boxX - 13), boxX - 6)
+        var panelRight = boxX - 6 + box.width + 3 * spacing
+        for (b in subSystemButtons) panelRight = maxOf(panelRight, b.pos.x + b.size.x + 10)
+        subSystemsExtent[0] = panelLeft - baseX
+        subSystemsExtent[1] = boxY - 40 - baseY
+        subSystemsExtent[2] = minOf(panelRight, gc.width) - panelLeft
+        subSystemsExtent[3] = boxY - 6 + box.height - (boxY - 40)
         font.drawString(NativeFonts.centredStart(centreX - font.getWidth(label) / 2f, 0f), boxY + 23f, label,
             if (xyz.znix.xftl.hs.HS.active) TEXT_BUTTON_TEXT else UI_TEXT_COLOUR_1)
 
@@ -3179,6 +3341,14 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     private fun drawTopBar(g: Graphics) {
         val sceneTint = Graphics.tint
         Graphics.tint = statusTint
+        // The ship's status moves with its group (HudLayout); the crew list below is drawn at its moved place.
+        inGroup(g, HudLayout.Group.STATUS) { drawShipStatus(g) }
+        Graphics.tint = sceneTint
+        drawCrewList(g)
+    }
+
+    /** The hull, scrap, shields, resources, evade and oxygen of the top left (ShipStatus). */
+    private fun drawShipStatus(g: Graphics) {
         val isHullBoxRed = hullWarning.isFlashingHigh
         val hullBoxPath = if (isHullBoxRed) "img/statusUI/top_hull_red.png" else "img/statusUI/top_hull.png"
         // Hyperspace <hullNumbers>: ShipStatus::OnInit loads the boxes with a number field.
@@ -3313,7 +3483,12 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             ship.intruders.isNotEmpty() -> intrudersWarning.startFor(1f)
             else -> intrudersWarning.stop()
         }
+        // over the player's ship, wherever the layout (HudLayout) puts the status and the ship
+        g.pushTransform()
+        g.translate((HudLayout.shipShiftX(game.enemy != null) - gdx(HudLayout.Group.STATUS)).f,
+            (HudLayout.shipShiftY() - gdy(HudLayout.Group.STATUS)).f)
         intrudersWarning.draw(g)
+        g.popTransform()
 
         if (mousePos.x in 12..128 && mousePos.y in 50..77) {
             g.tooltip = shieldTooltip
@@ -3349,7 +3524,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         val shieldsEndX = 122
 
-        // Draw the environmental hazard imminent warnings (eg 'ion pulse imminent')
+        // Draw the environmental hazard imminent warnings (eg 'ion pulse imminent'): SpaceStatus's, which stays
+        g.pushTransform()
+        g.translate(-gdx(HudLayout.Group.STATUS).f, -gdy(HudLayout.Group.STATUS).f)
         for (env in game.currentBeacon.getEnvironment(game).layers) when (env) {
             is SunEnvironment -> {
                 if (env.showWarning)
@@ -3366,6 +3543,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                     asbWarning.draw(g)
             }
         }
+        g.popTransform()
 
         // Fuel shows as red when there's three or less left; missiles/drones when empty.
         drawSmallCounter("fuel", shieldsEndX, 0, ship.fuelCount, 3, fuelTooltip)
@@ -3415,12 +3593,14 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (mousePos.x in 8..98 && mousePos.y in oxyY + 22..oxyY + 42) {
             g.tooltip = oxygenTooltip
         }
+    }
 
-        Graphics.tint = sceneTint
-
+    /** The crew boxes and the station buttons under them (CrewControl), at the crew group's place (HudLayout). */
+    private fun drawCrewList(g: Graphics) {
         // Draw all the crew boxes
         hsPowerButtons.clear()
-        crewBaseY = oxyY + 59
+        val oxyY = 96
+        crewBaseY = oxyY + 59 + gdy(HudLayout.Group.CREW)
         hsCrewDragUpdate(mousePos.x, mousePos.y)
         val visibleCrew = hsVisibleCrew()
         for ((index, crew) in visibleCrew.withIndex()) {
@@ -3457,7 +3637,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
             if (xyz.znix.xftl.hs.HS.active) hsCrewPageButtons()
 
-            buttons += object : Button(game, ConstPoint(19 + 5, crewSaveLoadY + 5), saveImg.normal.imageSize) {
+            buttons += object : Button(game, ConstPoint(19 + 5 + gdx(HudLayout.Group.CREW), crewSaveLoadY + 5), saveImg.normal.imageSize) {
                 val tooltip = HotkeyDelayedTooltip(game, "save_stations_tooltip", VanillaHotkeys.SAVE_CREW_POS)
 
                 override fun draw(g: Graphics) {
@@ -3481,7 +3661,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                 }
             }
 
-            buttons += object : Button(game, ConstPoint(58 + 5, crewSaveLoadY + 5), loadImg.normal.imageSize) {
+            buttons += object : Button(game, ConstPoint(58 + 5 + gdx(HudLayout.Group.CREW), crewSaveLoadY + 5), loadImg.normal.imageSize) {
                 val tooltip = HotkeyDelayedTooltip(game, "ret_stations_tooltip", VanillaHotkeys.LOAD_CREW_POS)
 
                 override fun draw(g: Graphics) {
@@ -3510,8 +3690,10 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             saveCrewPosMessageTimer -= game.renderingDeltaTime
 
             val message = game.translator[saveCrewPosMessageText]
-            oxygenEvadeFont.drawString(11f, crewSaveLoadY + 55f, message, Colour.white)
+            oxygenEvadeFont.drawString(11f + gdx(HudLayout.Group.CREW), crewSaveLoadY + 55f, message, Colour.white)
         }
+        // the page arrows (y 140) down to the station buttons, base frame
+        crewListExtent[3] = crewSaveLoadY + 36 - gdy(HudLayout.Group.CREW) - crewListExtent[1]
     }
 
     private fun drawCrewBox(g: Graphics, crew: LivingCrew, x: Int, y: Int) {
@@ -3842,7 +4024,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         mousePos.set(x, y)
         // Hyperspace More Info button hover (CommandGui::MouseMove hook: not under the pause menu or game over)
         // The touch layout's More Info button is a TouchExtras piece, which moves its hover.
-        if (HS.active && touch == null) xyz.znix.xftl.hs.render.HsMoreInfo.mouseMove(game, null, x, y, moreInfoBlocked)
+        if (HS.active && touch == null) xyz.znix.xftl.hs.render.HsMoreInfo.mouseMove(game, null, x - moreInfoX, y - moreInfoY, moreInfoBlocked)
         // Hyperspace event buttons created, cleared or loaded: rebuild the top bar (ShipStatus::OnLoop lays it out)
         if (HS.active && !updatingButtons && (xyz.znix.xftl.hs.render.HsEventButtons.version != hsEventButtonsVersion ||
                 xyz.znix.xftl.hs.render.HsEventButtons.buttons().isNotEmpty() && xyz.znix.xftl.hs.render.HsEventButtons.hideSignature(game) != hsEventHideSig)) updateButtons()
@@ -4961,7 +5143,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val barY = weaponBoxY + 63
 
         if (!PlatformSpecific.INSTANCE.isTouchUi)
-            return ConstPoint(barX, barY)
+            return ConstPoint(barX + gdx(HudLayout.Group.SYSTEMS), barY + gdy(HudLayout.Group.SYSTEMS))
 
         val (screenX, screenY) = barToScreen(barX, barY)
         return ConstPoint(screenX, screenY)
@@ -5554,6 +5736,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         private const val MIN_BEAM_LENGTH = 10f
 
+        private val LAYOUT_GROUPS = arrayOf(HudLayout.Group.STATUS, HudLayout.Group.CREW, HudLayout.Group.SYSTEMS, HudLayout.Group.SUBSYSTEMS)
         private const val CREW_BOX_WIDTH = 86
         private const val CREW_BOX_HEIGHT = 27
         // CrewBox's power bar colour (runtime DAT_00915d00), as captured from the original.

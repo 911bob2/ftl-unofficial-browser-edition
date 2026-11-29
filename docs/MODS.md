@@ -20,7 +20,8 @@ button. The panel has three parts:
   uses Hyperspace wants Hyperspace.ftl above it ([Hyperspace mod without Hyperspace](#hyperspace-mod-without-hyperspace));
   Multiverse Data wants Multiverse Assets above it.
 
-**Mod scripts** (the panel's last part; Android: the Mods screen's Mod scripts box). Hyperspace mods may run Lua
+**Mod scripts** (the panel's last part; Android: the Mods screen's Mod scripts box; both show only once a script
+wrote a file or a mod was allowed). Hyperspace mods may run Lua
 scripts, and the original game lets them read and write files and run programs on the computer. Here they keep their
 files in a private folder in this browser (per account, at most 50 MiB, not synced) and cannot run programs or reach
 other files ([HS_LUA.md](HS_LUA.md#files-programs-and-the-sandbox)). Before a mod whose scripts use files, programs, the
@@ -29,9 +30,9 @@ debug library or `require` first runs, the launcher asks: *"Run this mod's scrip
 the only question about scripts, the same for Custom and catalogue mods: scripts that use none of these start without
 one. Run is
 remembered for that file (its SHA-256) and account; the Mod scripts box lists the allowed mods with **Ask again**, shows
-how much the folder holds and has **Clear mod files**. *Disable Lua sandboxing (dangerous)* is an Android setting
-(Settings, Mod scripts; per device, off by default, a second confirmation to turn it on): mods allowed with it on get the
-app's real files and a shell. The browser shows it disabled: a web page cannot give scripts files or programs. If a
+how much the folder holds and has **Clear**. *Disable Lua sandboxing (dangerous)* is an Android setting
+(Settings > Advanced; per device, off by default, a second confirmation to turn it on): mods allowed with it on get the
+app's real files and a shell. The browser has no such switch: a web page cannot give scripts files or programs. If a
 script calls `os.exit` (which closes the original game) the game ends and the launcher names the mod.
 
 Buttons that change their label with their state (Enable / Enabled, Download / Resume, the preset dialog's Download /
@@ -56,7 +57,8 @@ Archives are stored in this browser (IndexedDB `ftl-mods`); nothing is uploaded.
 zip and image limits, SafeXML and the Lua sandbox apply as to every file). It is **Verified** when its SHA-256 is a
 catalogue file's (it then carries the catalogue's name and version, whatever the file is called) and **Custom**
 otherwise (savecore `classify`). A save names its mods with these flags; a Custom file never uploads, so another device
-shows "missing mod: name, sha256" and plays the save only after the same file is added there. Server and MEGA
+shows "missing mod: name, sha256" (the Android launcher: "Missing mod: name version") and plays the save only after the
+same file is added there. Server and MEGA
 downloads stay pinned to the catalogue's SHA-256.
 
 ## Catalogue and sources
@@ -131,22 +133,24 @@ mod list (name, version, SHA-256, size, Verified) with its mod-set hash. Each sa
 enabled mods to that save's setup (missing catalogue files open the download dialog first; a missing Custom file stops
 with "missing mod: name, sha256", see below).
 
-**Saves tab** (`web/saves-ui.mjs`, data in `web/save-service.mjs`). One list of all saves, enabled setup first. A row: the
-name, a badge for its setup ("No mods", a preset's title, one mod's name, or "3 mods" with the names in the tooltip),
-**Current** on the save Play uses now, a status badge (**This browser**, **Not synced**, **Changed in two places**,
-**Taken over**, **Deleted elsewhere**, **Cloud**), a muted line ("Kestrel A · sector 3 · 120 scrap · hull 25/30 · 1 h 5 min
-· 2 h ago" or "Empty"), where it was last played, the lock line ("In use on Pixel 8 · last seen 14:05"), the mod files this
+**Saves tab** (`web/saves-ui.mjs`, data in `web/save-service.mjs`). One list of all saves, enabled setup first. Where the
+saves are is said once, under the heading ("Synced 14:05", "In this browser only"); a row marks only what differs. A row: the
+name, a badge for its mods (a preset's title, one mod's name, or "3 mods" with the names in the tooltip; none for a save
+without mods), **Current** on the save Play uses now, a status badge when its sync state differs (**Not synced**,
+**Changed in two places**, **Taken over**, **Deleted elsewhere**, **Cloud**; none in local-only mode), a muted line
+("Kestrel A · sector 3 · 120 scrap · hull 25/30 · 1 h 5 min
+· 2 h ago" or "Empty"), "Last played on X" when that was another device, the lock line ("In use on Pixel 8 · last seen 14:05"), the mod files this
 browser lacks ("Downloads when played: …" for catalogue files, "missing mod: name, sha256" for Custom ones), **Play**
 (**Start** for an empty save) and a **⋯** menu with **Rename**, **Download backup**, **Recovery snapshots** (saves in the
-account), **Advanced: mods** and **Delete**. While a game runs, Play and New save are disabled ("A game is running: use
+account), **Mods** and **Delete**. While a game runs, Play and New save are disabled ("A game is running: use
 Save and close first"). **New save** opens a dialog: **Name** (prefilled with the next free "Save N") and **Mods**, the
 enabled mods greyed out (other mods are chosen in the mod picker, **Change mods**). **Create** makes an empty save with
 the enabled mods and makes it current for them; nothing downloads.
 
-**Advanced: mods** is the only place a save's mods change: the list in order with Verified/Custom and SHA-256, move
-up/down, Remove, and Add for any mod file in this browser, behind the warning that a changed set can break the run (what
-a removed mod added is dropped when it loads, and the game lists it). The save keeps its unlocks; Hyperspace data of the old
-set is not read.
+A save's **Mods** (the ⋯ menu; "Mods of <save>") is the only place a save's mods change: the list in order with
+Verified/Custom, move up/down, Remove, and Add for any mod file in this browser, behind one warning ("Changing mods can
+break this run: content the new mods lack is removed when it loads. The save keeps its unlocks."; the game lists what it
+dropped). Hyperspace data of the old set is not read.
 
 **Play tab.** One line under Launch FTL: "Save: **Save 2** · Multiverse 5.5.1" ("none" when the enabled mods have no save)
 and **Change**: a dialog with the same list filtered to the enabled setup, New save and "Show all saves". **Launch FTL**
@@ -332,7 +336,7 @@ names of its own (`BrowserHsDiagnostics.loaderRules`).
   tab shown without a reload, and two accounts in one browser (B removes a shared file from its list, A keeps it; B
   deletes it with a warning and it leaves A's list). No native prompt, confirm or alert appears.
 - `tests/saves-browser.mjs` (Menus, Chrome and Firefox): Verified and Custom local files, a modded save synced with its
-  ordered mod list, "missing mod: name, sha256" on another device (Play refuses), and Saves > Advanced.
+  ordered mod list, "missing mod: name, sha256" on another device (Play refuses), and a save's Mods dialog.
 - `tests/mods-security.mjs` (Security): signed-out and role rules on the server (External users get 403 for
   Multiverse-rule files), CSP, the saves API (sign-in required; the old slot, lease and current-save endpoints answer 410),
   and Lua patch scripts (`tests/lib/mods-lua-security.mjs`: absent libraries, locked metatables, no bytecode,

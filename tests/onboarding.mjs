@@ -42,14 +42,15 @@ const credentials=new Map((await readFile(join(fixture,'bootstrap-credentials.tx
 const adminPassword='onboarding-admin-password-'+suffix;
 const admin=new Client();await admin.login('admin',credentials.get('admin'));await admin.json('/api/auth/password','POST',{currentPassword:credentials.get('admin'),newPassword:adminPassword});await admin.login('admin',adminPassword);
 
-// ---- First visit: the notice, then the choice, driven by two long-lived cookies --------------------------------------------
+// ---- First visit: the notice, then sign-in with its other ways in, driven by two long-lived cookies ------------------------
 {
  const visitor=new Client(),first=await visitor.page();
  assert.deepEqual(state(first),{panel:'consent-panel',auth:'signed-out',consent:'0',mode:''});
- assert.equal(hidden(first,'consent-panel'),false);for(const id of ['mode-panel','register-panel','login-panel','launch-panel','account-panel'])assert.equal(hidden(first,id),true,id+' is hidden on the first visit');
- const text=first.slice(first.indexOf('id="consent-panel"'),first.indexOf('id="mode-panel"')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+ assert.equal(hidden(first,'consent-panel'),false);for(const id of ['register-panel','login-panel','launch-panel','account-panel'])assert.equal(hidden(first,id),true,id+' is hidden on the first visit');
+ assert.equal(first.includes('id="mode-panel"'),false,'the cloud/local choice screen is gone: sign-in offers both');
+ const text=first.slice(first.indexOf('id="consent-panel"'),first.indexOf('id="register-panel"')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
  assert.match(text,/unofficial fan project/i);assert.match(text,/not made, endorsed or supported by Subset Games/i);assert.match(text,/FTL: Faster Than Light belongs to Subset Games/);
- assert.equal((first.match(/id="consent-agree"/g)??[]).length,1);assert.equal((first.slice(first.indexOf('id="consent-panel"'),first.indexOf('id="mode-panel"')).match(/<button/g)??[]).length,1);
+ assert.equal((first.match(/id="consent-agree"/g)??[]).length,1);assert.equal((first.slice(first.indexOf('id="consent-panel"'),first.indexOf('id="register-panel"')).match(/<button/g)??[]).length,1);
  check('The first visit renders only the fan-project notice, with one Agree button, on the server');
  assert.deepEqual(state(await new Client().page('/?view=about')),{panel:'about-panel',auth:'signed-out',consent:'0',mode:''});
  check('About and licenses stay reachable before consent');
@@ -64,14 +65,15 @@ const admin=new Client();await admin.login('admin',credentials.get('admin'));awa
  assert.ok(Math.abs(Date.parse(cookie.match(/expires=([^;]+)/i)[1])-(Date.now()+400*864e5))<864e5,'consent cookie expires in about 400 days');
  check('Consent is stored in a long-lived Lax cookie set by the server, with CSRF and origin checks');
  assert.equal((await visitor.request('/api/onboarding/mode','POST',{mode:'sideways'})).status,400);
- assert.deepEqual(state(await visitor.page()),{panel:'mode-panel',auth:'signed-out',consent:'1',mode:''});
- assert.equal(hidden(await visitor.page(),'mode-panel'),false);
+ // After the notice, with no mode chosen yet: sign-in, with Create an account and Play without an account on it.
+ assert.deepEqual(state(await visitor.page()),{panel:'login-panel',auth:'signed-out',consent:'1',mode:''});
+ {const html=await visitor.page();assert.equal(hidden(html,'login-panel'),false);assert.equal(hidden(html,'play-local'),false);assert.equal(hidden(html,'login-register'),false);}
  const cloud=await visitor.request('/api/onboarding/mode','POST',{mode:'cloud'});assert.equal(cloud.status,200);assert.match(visitor.setCookie(cookieNames.mode),/max-age=34560000.*samesite=lax|samesite=lax.*max-age=34560000/i);
  assert.deepEqual(state(await visitor.page()),{panel:'login-panel',auth:'signed-out',consent:'1',mode:'cloud'});
  assert.deepEqual(state(await visitor.page('/?view=register')),{panel:'register-panel',auth:'signed-out',consent:'1',mode:'cloud'});
  const local=await visitor.request('/api/onboarding/mode','POST',{mode:'local'});assert.equal(local.status,200);
  const localHtml=await visitor.page();assert.deepEqual(state(localHtml),{panel:'launch-panel',auth:'local',consent:'1',mode:'local'});
- assert.equal(hidden(localHtml,'account-button'),true);assert.equal(hidden(localHtml,'tests-button'),true);assert.equal(hidden(localHtml,'admin-button'),true);assert.equal(hidden(localHtml,'logout'),true);assert.equal(hidden(localHtml,'enable-cloud'),false);assert.equal(hidden(localHtml,'launch-tests'),true);
+ assert.equal(hidden(localHtml,'account-button'),true);assert.equal(hidden(localHtml,'tests-button'),true);assert.equal(hidden(localHtml,'admin-button'),true);assert.equal(hidden(localHtml,'logout'),true);assert.equal(hidden(localHtml,'enable-cloud'),false);assert.equal(localHtml.includes('id="launch-tests"'),false,'Tests is in the navigation only');
  assert.equal(state(await visitor.page('/?view=account')).panel,'launch-panel');assert.equal(state(await visitor.page('/?view=saves')).panel,'saves-panel');assert.equal(state(await visitor.page('/?view=register')).panel,'register-panel');
  check('The mode cookie selects the sign-in screen, the register screen or the local launcher without an account');
 }

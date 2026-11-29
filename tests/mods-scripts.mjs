@@ -3,9 +3,9 @@
 // one script that writes a file and asks for a shell. Covers: "Ask before running" shows before the game starts, names
 // the mod and what it uses in plain words; Don't run goes back to the launcher with nothing started; Run starts it and
 // is kept (no second question); the script's file lands in this browser's private folder and outlives the session; the
-// sandbox holds (no shell, no path out); os.exit ends the game with a message naming the mod; the Mods panel shows the
-// folder's size, Clear mod files, the allowed mod with Ask again, and "Disable Lua sandboxing" shown off and disabled with
-// its reason. Screenshots: MODSCRIPTS_OUT (default .build/mods-scripts).
+// sandbox holds (no shell, no path out); os.exit ends the game with a message naming the mod; the Mods panel shows its
+// Mod scripts section only once there is something in it: the folder's size with Clear, the allowed mod with Ask again.
+// The browser offers no switch out of the sandbox. Screenshots: MODSCRIPTS_OUT (default .build/mods-scripts).
 import assert from 'node:assert/strict';
 import {mkdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -102,14 +102,13 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await openDetails(page, '#mods-panel');
     await page.locator('#mods-root .file-drop input[type=file]').setInputFiles([{name: 'script-test.ftl', mimeType: 'application/zip', buffer: scriptMod}]);
     await page.waitForFunction(() => /with mods/.test(document.getElementById('launch-label').textContent), {}, {timeout: 120000});
-    // The Mods panel: nothing allowed yet, no files, the sandbox setting shown off and disabled with its reason.
-    await page.locator('#mods-lua-allowed').waitFor();
-    assert.match(await page.locator('#mods-lua-files').innerText(), /none/);
-    assert.equal(await page.locator('#mods-lua-unsandboxed').isDisabled(), true);
-    assert.equal(await page.locator('#mods-lua-unsandboxed').isChecked(), false);
-    assert.match(await page.locator('#mods-lua').innerText(), /Not available in the browser: a web page cannot give scripts your files or programs/);
-    await shot('mods-panel-setting', page.locator('#mods-lua'));
-    pass('Mods panel: "Disable Lua sandboxing (dangerous)" is off and disabled, with the reason');
+    // The Mods panel: nothing allowed yet and no files, so no Mod scripts section; and no switch out of the sandbox at all.
+    await page.locator('#mods-root .mod-list').first().waitFor();
+    assert.equal(await page.locator('#mods-lua').isHidden(), true);
+    assert.equal(await page.locator('#mods-lua-unsandboxed').count(), 0);
+    assert.doesNotMatch(await page.locator('#mods-root').innerText(), /Mod scripts|sandbox/i);
+    await shot('mods-panel-setting', page.locator('#mods-root'));
+    pass('Mods panel: no Mod scripts section while there is nothing in it, and no sandbox switch in the browser');
 
     // ---- Ask before running: Don't run starts nothing ---------------------------------------------------------------------
     assert.equal(await play(page), 'lua');
@@ -165,9 +164,9 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await page.locator('#mods-lua-clear').click();
     await openDialog(page, 'mods-lua-clear-dialog').waitFor();
     await page.locator('#mods-lua-clear-dialog-yes').click();
-    await page.waitForFunction(() => /none/.test(document.getElementById('mods-lua-files').textContent));
+    await page.waitForFunction(() => document.getElementById('mods-lua').hidden);
     assert.deepEqual(await luaFiles(page), []);
-    pass('Mods panel: the allowed mod with Ask again, the folder size and Clear mod files');
+    pass('Mods panel: the allowed mod with Ask again, the folder size and Clear; the section goes when both are empty');
     assert.deepEqual(errors.filter(e => !/ResizeObserver/.test(e)), []);
   } finally {
     await browser.close();

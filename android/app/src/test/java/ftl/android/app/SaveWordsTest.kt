@@ -55,6 +55,39 @@ class SaveWordsTest {
         assertEquals("3 d ago", ftl.android.app.ui.ago("2026-11-03T12:00:00Z", now))
     }
 
+    /** A list in order carries no badges: a badge is only for a sync state that differs from the list's own line. */
+    @Test
+    fun aRowIsBadgedOnlyWhenItsSyncStateDiffers() {
+        // without an account no save is anywhere else: "On this device only" is said once, above the list
+        for (status in listOf(null, ftl.saves.SyncStatus.PENDING, ftl.saves.SyncStatus.CONFLICT))
+            assertEquals(null, SaveWords.syncBadge(signedIn = false, status = status, dirty = true, cloudOnly = false))
+        assertEquals(null, SaveWords.syncBadge(true, ftl.saves.SyncStatus.SYNCED, dirty = false, cloudOnly = false))
+        assertEquals("Not synced", SaveWords.syncBadge(true, null, dirty = true, cloudOnly = false))
+        assertEquals("Not synced", SaveWords.syncBadge(true, ftl.saves.SyncStatus.PENDING, dirty = false, cloudOnly = false))
+        assertEquals("Changed in two places", SaveWords.syncBadge(true, ftl.saves.SyncStatus.CONFLICT, dirty = true, cloudOnly = false))
+        assertEquals("Taken over", SaveWords.syncBadge(true, ftl.saves.SyncStatus.OVERRIDDEN, dirty = false, cloudOnly = false))
+        assertEquals("Deleted elsewhere", SaveWords.syncBadge(true, ftl.saves.SyncStatus.DELETED, dirty = false, cloudOnly = false))
+        assertEquals("Cloud", SaveWords.syncBadge(true, ftl.saves.SyncStatus.CLOUD, dirty = false, cloudOnly = true))
+        // the website's badge rule is the same (web/saves-ui.mjs statusBadge): none in local-only mode
+        assert(web("saves-ui.mjs").contains("if (local) return null;"))
+    }
+
+    /** "Last played on" names another device only; this device's own play needs no line. */
+    @Test
+    fun lastPlayedNamesAnotherDeviceOnly() {
+        val here = ftl.saves.PlayedOn("android", "Pixel 8", "device-a", "2026-11-06T10:00:00Z")
+        assertEquals(null, SaveWords.playedElsewhere(here, "device-a"))
+        assertEquals("Last played on Pixel 8", SaveWords.playedElsewhere(here, "device-b"))
+        assertEquals(null, SaveWords.playedElsewhere(null, "device-b"))
+        assertEquals(null, SaveWords.playedElsewhere(here.copy(device = " "), "device-b"))
+    }
+
+    @Test
+    fun aModIsNamedWithItsVersion() {
+        assertEquals("Multiverse Data 5.5.1", modName(ftl.saves.ModFile("Multiverse Data", "5.5.1", "a".repeat(64), 1, true)))
+        assertEquals("tweaks.ftl", modName(ftl.saves.ModFile("tweaks.ftl", "", "b".repeat(64), 1, false)))
+    }
+
     @Test
     fun stockShipNamesAreTheWebsites() {
         val js = web("saves-ui.mjs").substringAfter("const STOCK_SHIPS = {").substringBefore("};")

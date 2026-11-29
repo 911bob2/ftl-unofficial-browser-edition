@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * Mod scripts' io, os, debug and package on this device (docs/HS_LUA.md, "Files, programs and the sandbox"):
- *  - the private folder per account (the app's storage, never synced), with its use and "Clear mod files";
+ *  - the private folder per account (the app's storage, never synced), with its use and "Clear";
  *  - "Ask before running": the mods the player let run scripts that use these libraries, per mod version (archive
  *    SHA-256) and account; an answer given with the sandbox off ("real") is the only one that lets a script out;
  *  - "Disable Lua sandboxing (dangerous)", per device, off by default.

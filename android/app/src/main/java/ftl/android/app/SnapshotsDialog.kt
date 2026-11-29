@@ -65,7 +65,7 @@ fun SnapshotsDialog(id: String, name: String, onClose: (restored: String?) -> Un
                 Toast.makeText(context, "Snapshot downloaded.", Toast.LENGTH_SHORT).show()
             } catch (e: IOException) {
                 runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                error = e.message ?: "The snapshot could not be written there. Try saving it somewhere else."
+                error = e.message ?: "The snapshot could not be written there."
             }
         }
     }

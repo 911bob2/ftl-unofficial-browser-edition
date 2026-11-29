@@ -15,7 +15,7 @@ import ftl.saves.LocalSave
 object SignOut {
     const val TITLE = "Sign out?"
     const val TEXT = "Sign in again to play this account's saves here."
-    const val UNSYNCED = "Your latest progress is saved on this device but not in your account yet. It syncs the next time you sign in here."
+    const val UNSYNCED = "Progress that has not synced stays on this device and syncs when you sign in here again."
     const val YES = "Sign out"
     const val NO = "Cancel"
 

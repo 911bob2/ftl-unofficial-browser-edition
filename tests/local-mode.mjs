@@ -37,7 +37,7 @@ async function startLocal(browser,{persist,width=1280}={}){
  page.on('request',r=>{const u=new URL(r.url());if(u.origin===origin&&u.pathname.startsWith('/api/'))apiCalls.push(r.method()+' '+u.pathname);});
  if(persist!==undefined)await page.addInitScript(granted=>{Object.defineProperty(navigator.storage,'persist',{value:async()=>granted,configurable:true});Object.defineProperty(navigator.storage,'persisted',{value:async()=>granted,configurable:true});},persist);
  await page.goto(origin);await ready(page);
- await page.locator('#consent-agree').click();await page.locator('#mode-panel').waitFor();await page.locator('#mode-local').click();
+ await page.locator('#consent-agree').click();await page.locator('#login-panel').waitFor();await page.locator('#play-local').click();
  try{await page.waitForSelector('body[data-auth-state="local"][data-session-ready="true"]');}catch(e){throw Error(e.message+' | Failed responses: '+JSON.stringify(failed)+' | Page errors: '+JSON.stringify(errors)+' | Visible panels: '+JSON.stringify(await visiblePanels(page).catch(()=>null)));}
  return {context,page,errors,apiCalls};
 }
@@ -53,14 +53,14 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
    assert.deepEqual(await visiblePanels(page),['consent-panel'],'only the notice is visible on the first visit');
    assert.match(await page.locator('#consent-panel').innerText(),/unofficial fan project/i);assert.match(await page.locator('#consent-panel').innerText(),/not made, endorsed or supported by Subset Games/i);assert.match(await page.locator('#consent-panel').innerText(),/belongs to Subset Games/);
    assert.equal(await page.locator('#consent-panel button').count(),1);assert.equal(await page.locator('.site-header #identity').isHidden(),true);
-   await page.locator('#consent-agree').click();await page.locator('#mode-panel').waitFor();assert.deepEqual(await visiblePanels(page),['mode-panel']);
+   await page.locator('#consent-agree').click();await page.locator('#login-panel').waitFor();assert.deepEqual(await visiblePanels(page),['login-panel']);
    const consent=(await context.cookies()).find(c=>c.name==='ftl-consent-local-'+port);assert.ok(consent&&consent.expires>Date.now()/1000+390*86400&&consent.httpOnly&&consent.sameSite==='Lax','consent cookie: 400 days, HttpOnly, Lax');
-   await page.reload();await ready(page);assert.deepEqual(await visiblePanels(page),['mode-panel'],'the choice screen is next, rendered by the server');
-   assert.match(await page.locator('#mode-panel').innerText(),/Cloud saves/);assert.match(await page.locator('#mode-panel').innerText(),/Local only/);
-   check(name+': first visit shows the notice, Agree stores a 400-day cookie and leads to the cloud/local choice');
-   await page.locator('#mode-cloud').click();await page.locator('#register-panel').waitFor();assert.deepEqual(await visiblePanels(page),['register-panel']);
-   assert.equal(await page.locator('#register-signin').isVisible(),true);assert.equal(await page.locator('#register-back').isVisible(),true);
-   await page.locator('#register-back').click();await page.locator('#mode-panel').waitFor();await page.locator('#mode-cloud').click();await page.locator('#register-panel').waitFor();
+   await page.reload();await ready(page);assert.deepEqual(await visiblePanels(page),['login-panel'],'sign-in is next, rendered by the server');
+   assert.equal(await page.locator('#mode-panel').count(),0,'no separate cloud/local choice screen');
+   assert.equal(await page.locator('#login-register').innerText(),'Create an account');assert.equal(await page.locator('#play-local').innerText(),'Play without an account');
+   check(name+': first visit shows the notice, Agree stores a 400-day cookie and leads to sign-in, which offers a new account and play without one');
+   await page.locator('#login-register').click();await page.locator('#register-panel').waitFor();assert.deepEqual(await visiblePanels(page),['register-panel']);
+   assert.equal(await page.locator('#register-signin').isVisible(),true);assert.equal(await page.locator('#register-back').isHidden(),true,'Back is for a local-only visitor');
    await page.locator('#register-signin').click();await page.locator('#login-panel').waitFor();assert.equal(await page.locator('#play-local').isVisible(),true);assert.equal(await page.locator('#login-register').isVisible(),true);
    await page.reload();await ready(page);assert.deepEqual(await visiblePanels(page),['login-panel'],'consent and cloud choice are remembered');
    check(name+': cloud leads to register, with a way back and to sign in; later visits go straight to sign in');
@@ -95,7 +95,7 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
    await restarted.setOffline(true);
    await back.evaluate(async account=>{const {deviceStore}=await import('/web/device-store.mjs');await deviceStore(account).put({id:'sign-out-unsynced',name:'Unsynced',setup:{mods:[]},createdUtc:new Date().toISOString(),meta:{},base:0,dirty:true,hasRun:true,run:'<xftlSaveGame/>',profile:null,hasProfile:false,nameDirty:false,overridden:null});},account);
    await back.locator('#logout').click();await back.locator('dialog#logout-dialog[open]').waitFor();
-   assert.match(await back.locator('#logout-dialog-warning').textContent(),/^Your latest progress is saved on this device but not in your account yet\. It syncs the next time you sign in here\.$/);
+   assert.match(await back.locator('#logout-dialog-warning').textContent(),/^Progress that has not synced stays on this device and syncs when you sign in here again\.$/);
    await back.screenshot({path:'.build/sign-out/'+name.toLowerCase()+'-unsynced.png'});
    await back.locator('#logout-dialog-no').click();await back.locator('#logout-dialog').waitFor({state:'detached'});
    await back.evaluate(async account=>{const {deviceStore}=await import('/web/device-store.mjs');await deviceStore(account).remove('sign-out-unsynced');},account);
@@ -174,12 +174,13 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
    await writeRun(page,id,RUN,PROFILE);
    await page.reload();await ready(page);await page.locator('#saves-button').click();await row(page,id).waitFor();
    assert.equal((await localSave(page,id)).run,RUN,'the save survives a reload');
-   assert.equal(await row(page,id).locator('[data-badge="local"]').textContent(),'This browser');
-   assert.equal(await page.locator('#saves-sync').textContent(),'Saves are kept in this browser only.');
+   // where the saves are is said once, above the list: a row has no badge for it
+   assert.equal(await row(page,id).locator('[data-badge="local"]').count(),0);
+   assert.equal(await page.locator('#saves-sync').textContent(),'In this browser only');
    assert.equal(await page.locator('#saves-sync-now').isHidden(),true);assert.equal(await page.locator('#saves-local-card').isHidden(),true);
    await row(page,id).locator('details.row-menu > summary').click();
    assert.equal(await row(page,id).locator('[data-action="snapshots"]').count(),0,'recovery snapshots are kept by the account only');
-   check(name+': a local save is kept in this browser across reloads, marked "This browser", with no sync and no snapshots');
+   check(name+': a local save is kept in this browser across reloads, under "In this browser only", with no sync and no snapshots');
    // Backups: download one save, import it as a new one; anything else is refused.
    const [download]=await Promise.all([page.waitForEvent('download'),row(page,id).locator('[data-action="download"]').click()]);
    assert.equal(download.suggestedFilename(),'ftl-save-Save-1.json');
@@ -202,7 +203,8 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
    await page.locator('#save-rename-dialog-input').fill('Imported run');await page.locator('#save-rename-dialog-ok').click();
    await row(page,copy).locator('strong',{hasText:'Imported run'}).waitFor();
    await row(page,copy).locator('details.row-menu > summary').click();await row(page,copy).locator('[data-action="delete"]').click();
-   assert.match(await page.locator('#save-delete-dialog').innerText(),/deleted from this device/);
+   // local-only: the question names no account, and says it cannot be undone
+   {const asked=await page.locator('#save-delete-dialog').innerText();assert.match(asked,/This cannot be undone\./);assert.doesNotMatch(asked,/in your account/);}
    await page.locator('#save-delete-dialog-yes').click();await row(page,copy).waitFor({state:'detached'});
    assert.equal(await localSave(page,copy),null);
    check(name+': rename and delete ask in the page\'s own dialogs');

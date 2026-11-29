@@ -63,6 +63,7 @@ import ftl.android.app.ui.FtlIconButton
 import ftl.android.app.ui.gear
 import ftl.android.app.ui.shipLabel
 import ftl.android.app.ui.Header
+import ftl.android.app.ui.OptionRow
 import ftl.android.app.ui.Panel
 import ftl.android.app.ui.Txt
 import ftl.android.app.ui.ago
@@ -166,11 +167,18 @@ class MainActivity : ComponentActivity() {
         val data = remember(tick) { app.gameData.info }
         val offer = remember(tick) { app.updates.banner() }
         val setMode = { m: String? -> prefs.edit().putString("mode", m).apply(); mode = m }
-        val firstSteps = !agreed || mode == null || mode == "cloud" && user == null
+        // The account step: sign in, create an account or play offline. "offline" is the only answer kept without an account.
+        val needsAccount = user == null && mode != "offline"
+        val firstSteps = !agreed || needsAccount
         var showSettings by rememberSaveable { mutableStateOf(false) }
         // Sign out's question while it is open: whether a save has unsynced progress.
         var signOutAsk by rememberSaveable { mutableStateOf<Boolean?>(null) }
         val focus = LocalFocusManager.current
+        // Settings > Account's Sign out. It asks first (SignOut), saying so when a save has progress the account does not have yet.
+        val askSignOut: () -> Unit = {
+            showSettings = false
+            launcherScope.launch { signOutAsk = withContext(Dispatchers.IO) { SignOut.unsynced(app.store.list()) } }
+        }
         signOutAsk?.let { unsynced ->
             SignOutDialog(unsynced, onSignOut = {
                 signOutAsk = null
@@ -193,17 +201,9 @@ class MainActivity : ComponentActivity() {
                 val header = @Composable {
                 Header("Unofficial\nbrowser edition") {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (user != null) {
-                        // With little room (a large font) these give way, not the cog.
-                        Badge(user!!.username, modifier = Modifier.weight(1f, fill = false))
-                        FtlButton(SignOut.YES, {
-                            showSettings = false
-                            // It asks first (SignOut), saying so when a save has progress the account does not have yet.
-                            launcherScope.launch {
-                                signOutAsk = withContext(Dispatchers.IO) { SignOut.unsynced(app.store.list()) }
-                            }
-                        }, Modifier.weight(1f, fill = false), kind = ButtonKind.GHOST)
-                    } else if (mode == "offline") FtlButton("Enable cloud saves", { showSettings = false; setMode("cloud") }, Modifier.weight(1f, fill = false), kind = ButtonKind.GHOST)
+                    // With little room (a large font) these give way, not the cog.
+                    if (user != null) Badge(user!!.username, modifier = Modifier.weight(1f, fill = false))
+                    else if (mode == "offline") FtlButton("Sign in", { showSettings = false; setMode("cloud") }, Modifier.weight(1f, fill = false), kind = ButtonKind.GHOST)
                     if (agreed) FtlIconButton(if (showSettings) "Close settings" else "Settings", {
                         focus.clearFocus()
                         showSettings = !showSettings
@@ -224,30 +224,26 @@ class MainActivity : ComponentActivity() {
                                 if (agreed) offer?.let { r -> UpdateBanner(r, { Updates.open(this@MainActivity, r) }) { app.updates.dismiss(r); refresh.value++ } }
                                 when {
                                     !agreed -> Notice { prefs.edit().putBoolean("agreed", true).apply(); agreed = true; checkForUpdate() }
-                                    mode == null -> ModeChoice { setMode(it) }
-                                    mode == "cloud" && user == null -> SignIn({ user = it; refresh.value++; app.sync.requestSync() }, { setMode("offline") })
+                                    needsAccount -> SignIn({ user = it; setMode("cloud"); refresh.value++; app.sync.requestSync() }, { setMode("offline") })
                                     data == null -> DataImport { refresh.value++ }
                                     else -> Saves(tick) { setMode("cloud") }
                                 }
                             }
                         }
                     }
-                    if (showSettings) SettingsPage(!firstSteps && data != null, { refresh.value++ }) { showSettings = false; refresh.value++ }
+                    if (showSettings) SettingsPage(user, askSignOut) { showSettings = false; refresh.value++ }
                 }
                 }
             }
         }
     }
 
-    /** A newer release is out: one quiet row above the screen's content, until Download installs it or Not now puts it off. */
+    /** A newer release is out: one quiet row above the screen's content, until Download opens its page or Not now puts it off. */
     @Composable
     private fun UpdateBanner(r: Release, onDownload: () -> Unit, onNotNow: () -> Unit) {
         FlowRow(Modifier.fillMaxWidth().background(Ftl.surface).border(1.dp, Ftl.line).padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt("Version ${r.version} is available", Ftl.label.copy(color = Ftl.accent))
-                Txt("You have ${app.updates.current}. Download opens its page on GitHub.", Ftl.small)
-            }
+            Txt("Version ${r.version} is available", Ftl.label.copy(color = Ftl.accent), Modifier.padding(end = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FtlButton("Not now", onNotNow, kind = ButtonKind.GHOST)
                 FtlButton("Download", onDownload, kind = ButtonKind.PRIMARY)
@@ -260,16 +256,6 @@ class MainActivity : ComponentActivity() {
         Txt("Unofficial fan project", Ftl.h1)
         Txt("FTL: Faster Than Light belongs to Subset Games. This app is not made, endorsed or supported by Subset Games. You need your own copy of FTL to play.")
         FtlButton("Agree", onAgree, kind = ButtonKind.PRIMARY)
-    }
-
-    @Composable
-    private fun ModeChoice(onChoose: (String) -> Unit) = Panel(tab = "Saves") {
-        Txt("How do you want to play?", Ftl.h1)
-        Txt("Cloud saves keep your saves on your account, so you can continue them in the browser. Offline keeps everything on this device; you can turn on cloud saves later.", Ftl.small)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FtlButton("Cloud saves", { onChoose("cloud") }, kind = ButtonKind.PRIMARY)
-            FtlButton("Play offline", { onChoose("offline") })
-        }
     }
 
     @Composable
@@ -297,8 +283,8 @@ class MainActivity : ComponentActivity() {
                     app.accountChanged()
                     // Saves made while playing without an account join it and upload, as "Enable cloud saves" does on the website.
                     val moved = withContext(Dispatchers.IO) { runCatching { app.sync.adoptLocal() }.getOrDefault(0) }
-                    if (moved > 0) Toast.makeText(this@MainActivity, if (moved == 1) "Your save from playing offline is now in your account."
-                        else "Your $moved saves from playing offline are now in your account.", Toast.LENGTH_LONG).show()
+                    if (moved > 0) Toast.makeText(this@MainActivity, if (moved == 1) "Your offline save is now in your account."
+                        else "Your $moved offline saves are now in your account.", Toast.LENGTH_LONG).show()
                     onSignedIn(u)
                 } catch (e: Exception) {
                     val api = e as? ftl.android.app.net.ApiError
@@ -314,16 +300,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Panel(tab = if (registering) "New account" else "Account") {
+        Panel(tab = "Account") {
             Txt(if (registering) "Create account" else "Sign in", Ftl.h1)
-            if (!registering) Txt("Use the account you play with in the browser. Your saves sync both ways; play continues offline and syncs later.", Ftl.small)
+            if (!registering) Txt("Optional: syncs your saves with the website.", Ftl.small)
             if (registering && closed) Txt("Registration is closed on this server. Ask the administrator for an account, or play offline.", Ftl.small.copy(color = Ftl.accent))
             Field("Username", name, { name = it })
-            Field("Password", password, { password = it }, password = true)
-            if (registering) {
-                Field("Confirm password", confirm, { confirm = it }, password = true)
-                Txt("Use 15 to 128 characters.", Ftl.small)
-            }
+            Field(if (registering) "Password (15 to 128 characters)" else "Password", password, { password = it }, password = true)
+            if (registering) Field("Confirm password", confirm, { confirm = it }, password = true)
             if (showServer) Field("Server", server, { server = it })
             else Txt("Server: $server (change)", Ftl.small.copy(color = Ftl.secondary), Modifier.clickable { showServer = true })
             error?.let { Txt(it, Ftl.small.copy(color = Ftl.error)) }
@@ -367,11 +350,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         val server = app.account.user?.serverAssets == true
-        Panel(tab = "Game files") {
-            Txt("Your game files", Ftl.h1)
+        Panel {
+            Txt("Game files", Ftl.h1)
             if (server) {
-                Txt("Your account can use this server's game files. Download them once (about 280 MB); play then works offline.")
-                FtlButton(if (busy) "Working…" else "Download game files", {
+                FtlButton(if (busy) "Working…" else "Download (about 280 MB)", {
                     busy = true
                     scope.launch {
                         try {
@@ -389,11 +371,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }, kind = ButtonKind.PRIMARY, enabled = !busy)
-                Txt("Or use your own copy:", Ftl.small)
             }
-            Txt("The game's graphics, sound and text come from the ftl.dat of your own FTL 1.6 installation (Steam, GOG or Humble). Copy it to this device and choose it here. It stays on this device and is never uploaded.")
-            Txt("On Windows and Linux it is in the game's install folder; on macOS inside the app bundle under Contents/Resources.", Ftl.small)
-            FtlButton(if (busy) "Working…" else "Choose ftl.dat", { pick.launch(arrayOf("*/*")) }, kind = ButtonKind.PRIMARY, enabled = !busy)
+            Txt(if (server) "Or copy ftl.dat from your own FTL 1.6.14 to this device and choose it." else "Copy ftl.dat from your FTL 1.6.14 to this device, then choose it. It is not uploaded.")
+            Txt("It is in the game's install folder (macOS: FTL.app/Contents/Resources).", Ftl.small)
+            FtlButton(if (busy) "Working…" else "Choose ftl.dat", { pick.launch(arrayOf("*/*")) }, kind = if (server) ButtonKind.NORMAL else ButtonKind.PRIMARY, enabled = !busy)
             status?.let { Txt(it, Ftl.small.copy(color = if (busy) Ftl.muted else Ftl.error)) }
         }
     }
@@ -417,6 +398,8 @@ class MainActivity : ComponentActivity() {
         /** A short note (a toast), then the list again. */
         class Note(val text: String) : Ask()
         class NewSave(val prefill: List<String> = emptyList()) : Ask()
+        /** Saves > Import: a save file of this app or the website, or the files of FTL on a computer. */
+        object Import : Ask()
         class Advanced(val id: String, val first: String? = null) : Ask()
         /** "Hyperspace mod without Hyperspace" before a save starts, then the way to Hyperspace.ftl and to the save's mods. */
         class HsMissing(val id: String, val name: String, val mod: ftl.android.app.mods.ModLibrary.Mod, val keepMine: Boolean?) : Ask()
@@ -479,10 +462,10 @@ class MainActivity : ComponentActivity() {
                         }
                         // Refused here, before the lock: a save this device cannot play stays free for the others.
                         val save = app.store.get(id)
-                            ?: return@withContext Ask.Message("Not on this device", "This save is in the cloud and has not been downloaded here yet. Connect to the internet to download it.")
+                            ?: return@withContext Ask.Message("Not on this device", "Connect to the internet to download this save.")
                         val missing = missingMods(save.setup, app.mods.list().map { m -> m.sha256 }.toSet())
-                        if (missing.isNotEmpty()) return@withContext Ask.Message("Mods missing", "This save needs mod files this device does not have:\n" +
-                            missing.joinToString("\n") { "${it.name}, ${it.sha256}" } + "\n\nAdd them under Mods, or change the save's mods under ⋯ > Advanced.")
+                        if (missing.isNotEmpty()) return@withContext Ask.Message("Mods missing", missing.joinToString("\n") { modName(it) } +
+                            "\n\nAdd them under Mods, or change this save's mods (⋯ > Mods).")
                         if (!hsAsked) app.mods.withoutHyperspace(save.setup.mods.map { it.sha256 })?.let { return@withContext Ask.HsMissing(id, save.name, it, keepMine) }
                         if (!memoryAnswered && !MemoryNotice.warnedAlready(this@MainActivity, id) &&
                             MemoryNotice.tooSmallFor(this@MainActivity, save.setup.mods.sumOf { it.size })) return@withContext Ask.LowMemory(id, keepMine, hsAsked)
@@ -527,10 +510,11 @@ class MainActivity : ComponentActivity() {
             itemVerticalAlignment = Alignment.CenterVertically) {
             Column {
                 Txt("Saves", Ftl.h1)
+                // Where the saves are, once: the rows only mark what differs from it.
                 Txt(when {
-                    !signedIn -> "Offline: saves are on this device only."
+                    !signedIn -> "On this device only"
                     sync.syncing -> "Syncing…"
-                    !sync.online -> "Offline: saves stay on this device and sync later."
+                    !sync.online -> SyncEngine.OFFLINE
                     sync.error != null -> sync.error!!
                     sync.lastSync != null -> "Synced ${clock(sync.lastSync)}"
                     else -> ""
@@ -539,16 +523,11 @@ class MainActivity : ComponentActivity() {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FtlButton("Mods", { showMods = true })
+                FtlButton("Import", { ask = Ask.Import })
                 FtlButton("New save", { ask = Ask.NewSave() }, kind = ButtonKind.PRIMARY, enabled = rows.size < ftl.saves.Limits.SAVES)
             }
         }
-        if (rows.isEmpty()) Panel {
-            Txt("No saves yet. Create one with New save, or bring one in from a file.", Ftl.small)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FtlButton("Import a save", saveFiles.import)
-                FtlButton("Import from FTL", gameImport.start)
-            }
-        }
+        if (rows.isEmpty()) Txt("No saves yet.", Ftl.small)
         for (r in rows) SaveRow(r, sync, busy == r.id, have, onPlay = { play(r.id) }, onRename = { ask = Ask.Rename(r.id, r.name) },
             onExport = { saveFiles.export(r.id, r.name) }, onAdvanced = { ask = Ask.Advanced(r.id) }, onDelete = { ask = Ask.Delete(r.id, r.name) },
             onSnapshots = if (signedIn && r.cloud != null) ({ ask = Ask.Snapshots(r.id, r.name) }) else null)
@@ -619,7 +598,7 @@ class MainActivity : ComponentActivity() {
                 var hsWarn by remember { mutableStateOf<ftl.android.app.mods.ModLibrary.Mod?>(null) }
                 var hsGet by remember { mutableStateOf(false) }
                 var hsAsked by remember { mutableStateOf(false) }
-                var hsNote by remember { mutableStateOf(if (a.prefill.isNotEmpty()) "Hyperspace.ftl is added first. Create to go on." else null) }
+                var hsNote by remember { mutableStateOf(if (a.prefill.isNotEmpty()) HS_ADDED_FIRST else null) }
                 fun create() {
                     val clean = SaveNames.clean(name) ?: return
                     val setup = Setup.of(chosen.map { sha -> library.first { it.sha256 == sha }.file })
@@ -633,7 +612,7 @@ class MainActivity : ComponentActivity() {
                 fun hyperspaceFirst(hs: String) {
                     library = app.mods.list()
                     chosen = listOf(hs) + chosen.filter { it != hs }
-                    hsNote = "Hyperspace.ftl is added first. Create to go on."
+                    hsNote = HS_ADDED_FIRST
                 }
                 hsWarn?.let { m ->
                     HyperspaceWarning(m, null, onEnable = {
@@ -652,16 +631,18 @@ class MainActivity : ComponentActivity() {
                     }, kind = ButtonKind.PRIMARY, enabled = SaveNames.clean(name) != null)
                 }) {
                     Field("Name", name, { name = it })
-                    Txt("A new save starts like a fresh install: only the default ships are unlocked.", Ftl.small)
-                    Txt("Mods", Ftl.label)
-                    Txt(if (chosen.isEmpty()) "No mods: the game as it ships." else "A save keeps its mod files; change them later only under ⋯ > Advanced.", Ftl.small)
-                    ModPicker(library, chosen) { chosen = it }
+                    Txt("Each save has its own unlocks.", Ftl.small)
+                    // Without mod files the dialog is the name alone; Mods (on the saves list) is where they are added.
+                    if (library.isNotEmpty()) {
+                        Txt("Mods", Ftl.label)
+                        ModPicker(library, chosen) { chosen = it }
+                    }
                     hsNote?.let { Txt(it, Ftl.small.copy(color = Ftl.accent)) }
-                    Txt("Or import a save from a file, exported from this app or the website.", Ftl.small)
-                    FtlButton("Import a save", { ask = null; saveFiles.import() })
-                    Txt("Or bring your profile and run from FTL on a computer, with or without Hyperspace and Multiverse.", Ftl.small)
-                    FtlButton("Import from FTL", { ask = null; gameImport.start() })
                 }
+            }
+            is Ask.Import -> FtlDialog("Import", { ask = null }, { FtlButton("Cancel", { ask = null }) }) {
+                OptionRow("Save file", "Exported from this app or the website", { ask = null; saveFiles.import() })
+                OptionRow("FTL on a computer", "Its profile and run", { ask = null; gameImport.start() })
             }
             is Ask.Rename -> {
                 var name by remember { mutableStateOf(a.name) }
@@ -694,6 +675,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * One save: its name, its mods when it has any, a badge only for a sync state that differs from the list's line, the
+     * run's line, the other device that played it last, and what stands in the way of playing it.
+     */
     @Composable
     private fun SaveRow(r: Row, sync: SyncEngine.State, busy: Boolean, have: Set<String>, onPlay: () -> Unit, onRename: () -> Unit, onExport: () -> Unit, onAdvanced: () -> Unit, onDelete: () -> Unit, onSnapshots: (() -> Unit)? = null) {
         val decision = sync.decisions[r.id]
@@ -704,22 +689,18 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         Txt(r.name, Ftl.h2)
-                        Badge(if (r.setup.vanilla) "No mods" else if (r.setup.mods.size == 1) r.setup.mods[0].name else "${r.setup.mods.size} mods")
-                        when {
-                            app.account.user == null || r.cloud == null && r.local?.base == 0L -> Badge("This device", Ftl.info)
-                            decision?.status == SyncStatus.CONFLICT -> Badge("Changed in two places", Ftl.error)
-                            decision?.status == SyncStatus.OVERRIDDEN -> Badge("Taken over", Ftl.error)
-                            decision?.status == SyncStatus.DELETED -> Badge("Deleted elsewhere", Ftl.error)
-                            decision?.status == SyncStatus.PENDING || r.local?.dirty == true -> Badge("Not synced", Ftl.accent)
-                            r.local == null || r.local.hasRun != true && r.cloud?.hasRun == true -> Badge("Cloud", Ftl.secondary)
+                        if (!r.setup.vanilla) Badge(if (r.setup.mods.size == 1) r.setup.mods[0].name else "${r.setup.mods.size} mods")
+                        when (val badge = SaveWords.syncBadge(app.account.user != null, decision?.status, r.local?.dirty == true,
+                            cloudOnly = r.local == null || r.local.hasRun != true && r.cloud?.hasRun == true)) {
+                            null -> {}
+                            else -> Badge(badge, if (badge == "Not synced") Ftl.accent else if (badge == "Cloud") Ftl.secondary else Ftl.error)
                         }
                     }
-                    val sum = r.meta.summary
-                    Txt(SaveWords.summaryLine(r.hasRun, sum, r.playedAt), Ftl.small)
-                    r.meta.playedOn?.let { p -> Txt("Last played on ${p.device}" + (if (p.platform.isNotEmpty()) " (${p.platform})" else ""), Ftl.small) }
+                    Txt(SaveWords.summaryLine(r.hasRun, r.meta.summary, r.playedAt), Ftl.small)
+                    SaveWords.playedElsewhere(r.meta.playedOn, app.identity.deviceId)?.let { Txt(it, Ftl.small) }
                     lock?.let { Txt(SaveWords.lockLine(it.device, it.lastSeen), Ftl.small.copy(color = Ftl.accent)) }
                     sync.refused[r.id]?.let { Txt(SaveWords.words("notSynced", "reason" to it), Ftl.small.copy(color = Ftl.accent)) }
-                    for (m in missingMods(r.setup, have)) Txt("Missing mod: ${m.name}, ${m.sha256.take(12)}…", Ftl.small.copy(color = Ftl.error))
+                    for (m in missingMods(r.setup, have)) Txt("Missing mod: ${modName(m)}", Ftl.small.copy(color = Ftl.error))
                 }
                 FtlButton(if (busy) "…" else if (r.hasRun) "Play" else "Start", onPlay, kind = ButtonKind.PRIMARY, enabled = !busy)
                 FtlButton("⋯", { menu = !menu }, kind = ButtonKind.NORMAL, description = "More for ${r.name}")
@@ -727,7 +708,7 @@ class MainActivity : ComponentActivity() {
             if (menu) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FtlButton("Rename", { menu = false; onRename() })
                 FtlButton("Export", { menu = false; onExport() })
-                FtlButton("Advanced", { menu = false; onAdvanced() })
+                FtlButton("Mods", { menu = false; onAdvanced() }, description = "Mods of ${r.name}")
                 onSnapshots?.let { FtlButton("Recovery snapshots", { menu = false; it() }) }
                 FtlButton("Delete", { menu = false; onDelete() }, kind = ButtonKind.DANGER)
             }

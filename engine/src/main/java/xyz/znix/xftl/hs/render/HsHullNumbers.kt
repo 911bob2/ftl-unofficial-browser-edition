@@ -13,7 +13,8 @@ import xyz.znix.xftl.rendering.NativeFonts
  * - hull numbers (enabled="true"): ShipStatus::RenderShields prints the player's hull integrity after the shields
  *   (white, the colour the shields left set) at `playerText` in the status frame; CombatControl::RenderTarget
  *   prints the target's at `enemyText` (`bossText` for the boss frame; a `language` attribute selects a per-language
- *   position), red (1, 0.2, 0.2) for a hostile target and white otherwise, in screen coordinates. The hull boxes
+ *   position), red (1, 0.2, 0.2) for a hostile target and white otherwise, in screen coordinates of the 1280 x 720
+ *   frame (drawn relative to the box, and on the touch layout's box after its HULL label). The hull boxes
  *   become `statusUI/top_hull_numbers(_red).png` and `combatUI/box_hostiles2_numbers.png` /
  *   `box_hostiles_boss_numbers.png` (ShipStatus::OnInit and the GetImageId hook). `type` is the freetype font id
  *   (unregistered ids such as MV's 3 fall back like FTL's own, see NativeFonts.spec).
@@ -130,17 +131,42 @@ object HsHullNumbers {
         print(content, c.player, c.player.x.toFloat(), c.player.y.toFloat(), hull.toString(), Colour.white)
     }
 
+    /** Test-only: the target box draws no hull number (the checks diff a frame with and without it). */
+    @JvmField
+    var diagnosticHide = false
+
+    private fun enemyIndicator(c: Config, boss: Boolean, language: String) =
+        if (boss) c.bossLoc[language] ?: c.boss else c.enemyLoc[language] ?: c.enemy
+
     /**
-     * CombatControl::RenderTarget hook. ([originX], [originY]) is where screen (0, 0) is in the caller's frame, so
-     * the number keeps its screen position relative to the target box.
+     * CombatControl::RenderTarget hook, mouse layout. The indicator's x and y are screen coordinates of the 1280 x 720
+     * frame, in which the box image's top-left corner has a fixed place; ([originX], [originY]) is that frame's (0, 0)
+     * in the caller's box-local frame, so the number stays in the box's number field wherever the box is drawn.
+     * [language] is TextLibrary::currentLanguage: the `language` entries place the number in the field of that
+     * language's own box image (img/loc-<language>/).
      */
     @JvmStatic
     fun drawEnemy(content: xyz.znix.xftl.game.InGameState.GameContent, hull: Int, hostile: Boolean, boss: Boolean,
                   language: String, originX: Float, originY: Float) {
         val c = config()
-        if (!c.enabled) return
-        val i = if (boss) c.bossLoc[language] ?: c.boss else c.enemyLoc[language] ?: c.enemy
+        if (!c.enabled || diagnosticHide) return
+        val i = enemyIndicator(c, boss, language)
         print(content, i, originX + i.x, originY + i.y, hull.toString(), if (hostile) HOSTILE else Colour.white)
+    }
+
+    /**
+     * The touch layout's target box has no title strip and so no number field: the number stands after the HULL label,
+     * left-aligned at [x] and centred on the label's art ([labelTop], [labelHeight]) by its digits' extents, in the
+     * indicator's font and RenderTarget's colours.
+     */
+    @JvmStatic
+    fun drawEnemyBesideLabel(content: xyz.znix.xftl.game.InGameState.GameContent, hull: Int, hostile: Boolean,
+                             boss: Boolean, language: String, x: Float, labelTop: Float, labelHeight: Float) {
+        val c = config()
+        if (!c.enabled || diagnosticHide) return
+        val f = font(content, enemyIndicator(c, boss, language).type).font
+        val text = hull.toString()
+        f.drawString(x, Math.round(f.centredBaseline(labelTop, labelHeight, text)).toFloat(), text, if (hostile) HOSTILE else Colour.white)
     }
 
     /**

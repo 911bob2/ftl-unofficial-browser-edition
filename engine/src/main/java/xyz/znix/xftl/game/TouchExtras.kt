@@ -300,6 +300,33 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
         }
     }
 
+    /**
+     * Settings > Screen's layout (HudLayout): every placed piece moves with the HUD group its zone belongs to, so the
+     * pieces stay beside what they were placed by; the desktop layout fitted to the canvas keeps its place.
+     */
+    fun shiftByGroups() {
+        for (p in pieces.values) {
+            if (!p.placed) continue
+            val g = groupOf(p.zone) ?: continue
+            p.ox += HudLayout.dx(g)
+            p.oy += HudLayout.dy(g)
+            // the group's element (HudLayout.members), where the group's base place has it
+            if (p.desk != null) {
+                val sx = HudLayout.dx(g); val sy = HudLayout.dy(g)
+                HudLayout.member(memberKind(p), g, (p.x0() - sx).toInt(), (p.y0() - sy).toInt(),
+                    Math.ceil((p.x1() - sx).toDouble()).toInt(), Math.ceil((p.y1() - sy).toDouble()).toInt())
+            }
+        }
+    }
+
+    private fun memberKind(p: Piece): String = when (p) {
+        is LuaPiece -> "mod"
+        is MoreInfoPiece -> "more-info"
+        is TriggeredPiece -> "timer"
+        is ButtonPiece -> if (p.def != null) "event" else "button"
+        else -> "button"
+    }
+
     /** The desktop layout fitted to the canvas: scale, x and y offsets in HUD block coordinates. */
     private fun overlayPlace(canvasW: Int = TouchMode.canvasW, hudX: Int = TouchMode.hudX): FloatArray {
         val fs = minOf(canvasW / 1280f, TouchMode.HUD_H / 720f)
@@ -542,6 +569,14 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
 
         /** An event button's zone by its `<location>` (ShipStatus::OnLoop's order); null for a customLocation one. */
         @JvmStatic
+        /** The HUD group (HudLayout) a zone's pieces move with; null for the overlay, which is fitted to the canvas. */
+        fun groupOf(zone: Zone): HudLayout.Group? = when (zone) {
+            Zone.BEFORE_SHIP, Zone.AFTER_SHIP, Zone.AFTER_STORE, Zone.TOP_END, Zone.SECOND_ROW, Zone.SHELF, Zone.SHELF_RIGHT -> HudLayout.Group.STATUS
+            Zone.CREW, Zone.CREW_PAGE -> HudLayout.Group.CREW
+            Zone.DOCK -> HudLayout.Group.PAUSE
+            Zone.OVERLAY -> null
+        }
+
         fun zoneForLocation(location: Int?): Zone? = when (location) {
             null, -1 -> null
             0 -> Zone.SECOND_ROW

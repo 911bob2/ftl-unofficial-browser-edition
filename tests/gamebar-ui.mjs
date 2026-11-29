@@ -31,7 +31,10 @@ export async function gameBarUiChecks(page,{pass,name}){
  await page.locator('#logs-button').click();await page.locator('#console-enabled').check();await page.locator('#logs-panel .close-panel').click();
  await page.locator('#game-panel').waitFor({state:'visible'});
  pass('The Console button appears with the Debug console setting of the Logs page');
- for(const id of ['console','save','fullscreen','save-close','debug-mark'])assert.ok(await page.locator('#'+id).isVisible(),'#'+id+' missing from the bar');
+ for(const id of ['console','save','fullscreen','save-close','zoom-menu','layout-options','debug-menu'])assert.ok(await page.locator('#'+id).isVisible(),'#'+id+' missing from the bar');
+ // Debug logging and Mark issue are one level down, in the bar's Debug menu
+ assert.equal(await page.locator('#debug-mark').isVisible(),false);await page.locator('#debug-menu > summary').click();
+ for(const id of ['game-debug','debug-mark'])assert.ok(await page.locator('#'+id).isVisible(),'#'+id+' missing from the Debug menu');await page.locator('#debug-menu > summary').click();
  assert.equal(await page.locator('#save-close').textContent(),'Save and close');
  assert.ok(await page.locator('#hide-header').isHidden(),'Hide header is only for fullscreen');
  // Exporting a save moved out of the bar: the Saves panel imports backups and each save's menu downloads one.

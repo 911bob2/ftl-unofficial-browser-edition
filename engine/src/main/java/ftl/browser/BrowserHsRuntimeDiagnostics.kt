@@ -23,6 +23,7 @@ object BrowserHsRuntimeDiagnostics {
         val parts = what.trim().split(' ')
         return when (parts[0]) {
             "mn" -> BrowserMissingNamesDiagnostics.probe(main, container, parts.drop(1))
+            "hull-shots" -> GameplayParityHullNumberChecks.shots(main, container, BrowserEngine.diagnosticGraphics())
             "mn-show" -> BrowserMissingNamesDiagnostics.show(main, parts[1])
             "ma" -> BrowserMissingAnimDiagnostics.trace(main, container, parts[1])
             "arty" -> BrowserDiagnostics.artilleryTrace(main, container, parts[1], parts.getOrNull(2)?.toInt() ?: 120, parts.getOrNull(3) == "stay")

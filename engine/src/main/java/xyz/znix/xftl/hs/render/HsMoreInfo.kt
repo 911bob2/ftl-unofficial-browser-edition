@@ -79,6 +79,13 @@ object HsMoreInfo {
         return imgs
     }
 
+    /** The button's rectangle on the 1280 x 720 frame (x0, y0, x1, y1). */
+    @JvmStatic
+    fun rect(game: InGameState): IntArray {
+        val img = images(game)[0]
+        return intArrayOf(X, Y, X + img.width, Y + img.height)
+    }
+
     /** ShipStatus::OnRender hook, after the status: Button::OnRender. */
     @JvmStatic
     fun render(game: InGameState, g: Graphics) {

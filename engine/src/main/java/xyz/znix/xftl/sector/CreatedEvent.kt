@@ -200,7 +200,7 @@ class CreatedEvent(val template: Event, val level: Int) {
         private fun loadText(elem: Element, name: String, game: InGameState): EventText? {
             elem.getAttributeValue(name + "Id")?.let {
                 val images = game.eventManager.textImages[it]
-                return EventText(game.translator[it], it, images?.first, images?.second)
+                return EventText(game.translator[it], it, images?.first, images?.second, game.translator)
             }
             elem.getAttributeValue(name + "Literal")?.let { return EventText(it) }
             return null

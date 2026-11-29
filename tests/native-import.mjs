@@ -106,7 +106,8 @@ try {
     await page.locator('#native-import-files').setInputFiles(await Promise.all(files.map(async n => ({name: n.match(/(?:hs_mv_|hs_)?(?:continue|ae_prof|prof)\.sav$/)?.[0] ?? n.split('/').pop(), mimeType: 'application/octet-stream', buffer: await file(n)}))));
     await page.locator('#native-import-details:not([hidden])').waitFor();
     const found = await page.locator('#native-import-found').innerText();
-    assert.match(found, /Run \(/); if (want.profile) assert.match(found, /Profile \(/);
+    assert.equal(await page.locator('#native-import-found [data-kind=run]').getAttribute('data-has'), 'true');
+    assert.equal(await page.locator('#native-import-found [data-kind=profile]').getAttribute('data-has'), String(!!want.profile), 'the profile row says whether a profile came with it');
     assert.ok(found.includes(want.name) && found.includes('sector ' + want.sector) && found.includes(want.scrap + ' scrap'), found);
     const mods = await page.locator('#native-import-mods option').first().textContent();
     assert.equal(mods, {'': 'No mods', hs: 'Hyperspace only', hs_mv: 'Multiverse 5.5.1'}[prefix], 'the setup the files ask for');
