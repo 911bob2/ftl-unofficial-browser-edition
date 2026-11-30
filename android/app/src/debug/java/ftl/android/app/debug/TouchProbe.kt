@@ -92,6 +92,49 @@ object TouchProbe {
         )
     }
 
+    /** A button's place on the canvas and what it holds: its class, blueprint or repair, and whether it is active. */
+    private fun button(b: Any?): Map<String, Any?>? {
+        if (b !is xyz.znix.xftl.game.Button) return null
+        val blueprint = (b as? xyz.znix.xftl.game.Buttons.BlueprintButton)?.let { runCatching { it.blueprint?.name }.getOrNull() }
+        val key = runCatching { b.javaClass.getMethod("getNameKey").invoke(b) as? String }.getOrNull()
+        val system = runCatching { (b.javaClass.getMethod("getSystem").invoke(b) as? xyz.znix.xftl.AbstractSystem)?.blueprint?.name }.getOrNull()
+        return mapOf("cls" to b.javaClass.name.substringAfterLast('.'), "bp" to blueprint, "key" to key, "system" to system,
+            "r" to listOf(b.pos.x, b.pos.y, b.size.x, b.size.y), "disabled" to b.disabled)
+    }
+
+    /**
+     * "storeprobe <tag>": the open window (the store or the ship window) on the canvas: its place, its buttons (the
+     * store's sell tab: the cargo's too), the touch layout's purchase box (x, y, width, height, or null) and the info
+     * boxes the last frame drew (tools/android-touch).
+     */
+    fun store(tag: String) {
+        val out = LinkedHashMap<String, Any?>()
+        out["tag"] = tag
+        out["canvasW"] = BrowserEngine.canvasWidth()
+        out["canvasH"] = BrowserEngine.canvasHeight()
+        val game = BrowserEngine.getGame()?.currentState as? InGameState
+        val window = game?.let { field(it.shipUI as PlayerShipUI, "currentWindow") as? xyz.znix.xftl.game.Window }
+        out["window"] = window?.javaClass?.simpleName
+        if (window != null) {
+            out["pos"] = listOf(window.position.x, window.position.y)
+            out["size"] = listOf(window.size.x, window.size.y)
+            out["buttons"] = (field(window, "buttons") as List<*>).mapNotNull(::button)
+            for (name in listOf("buyTabButton", "sellTabButton")) out[name] = runCatching { button(field(window, name)) }.getOrNull()
+            val sell = runCatching { field(window, "sellPanel") }.getOrNull()
+            if (sell != null) out["cargo"] = (field(sell, "buttons") as List<*>).mapNotNull(::button)
+            val box = listOf("touchBuy", "touchGet").firstNotNullOfOrNull { runCatching { field(window, it) }.getOrNull() } as? xyz.znix.xftl.game.TouchGetBox
+            out["purchase"] = box?.diagnosticRect()?.toList()
+            out["sellBox"] = (sell as? xyz.znix.xftl.game.ShipEquipmentPanel)?.diagnosticTouchSell?.toList()
+            out["info"] = runCatching { (field(window, "infoPanel") as xyz.znix.xftl.game.InfoPanel).drawnBoxes.toList() }.getOrNull()
+        }
+        val json = str(out)
+        if (json.length <= PART) Log.i(TAG, json)
+        else {
+            val n = (json.length + PART - 1) / PART
+            for (i in 0 until n) Log.i(TAG, "part $tag ${i + 1}/$n " + json.substring(i * PART, minOf(json.length, (i + 1) * PART)))
+        }
+    }
+
     fun state(tag: String) {
         val out = LinkedHashMap<String, Any?>()
         out["tag"] = tag

@@ -2,6 +2,7 @@ package xyz.znix.xftl.game
 
 import xyz.znix.xftl.Blueprint
 import xyz.znix.xftl.Constants
+import xyz.znix.xftl.GameText
 import xyz.znix.xftl.Ship
 import xyz.znix.xftl.f
 import xyz.znix.xftl.math.ConstPoint
@@ -14,8 +15,14 @@ import xyz.znix.xftl.sys.Input
 import xyz.znix.xftl.sys.PlatformSpecific
 import kotlin.math.roundToInt
 
-class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, private val close: () -> Unit) :
-    Window() {
+/**
+ * [arrived]: the first opening of [store] since the ship came to its beacon (the touch layout then shows the first page,
+ * and an item kept from an earlier visit with its info box but without BUY until the next touch).
+ */
+class StoreWindow(
+    val game: InGameState, val ship: Ship, val store: StoreData, private val arrived: Boolean = false,
+    private val close: () -> Unit
+) : Window() {
 
 
     override val size = ConstPoint(587, 423)
@@ -95,13 +102,110 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
     // Touch layout: a finger on an item selects it, shown like a hovered item with its info box and BUY; only BUY spends
     // the scrap. The finger can slide to another item. While BUY is active, touches over the info column change nothing;
-    // anywhere else, a touch away from every item clears the selection.
+    // anywhere else, a touch away from every item clears the selection. BUY shows only while the ship can take the item.
     private var touchSelected: BuyButton? = null
     private var touchFingerDown = false
     private var touchPressedBuy = false
+    /** The item BUY just sold out (or the repair it finished): its info box stays, without BUY, until the next touch. */
+    private var touchSoldInfo: BuyButton? = null
+    /** The buy tab's selection (its place among the buy tab's items) while the sell tab is shown: it comes back with the buy tab. */
+    private var touchKept = -1
+    /** The item BUY bought from while the buy tab's items are made again (its place among them, and the item). */
+    private var touchBought: Pair<Int, BuyButton>? = null
+
+    /**
+     * Touch layout: the buy tab as a window left it, kept with its store ([StoreData.touchMemory]) while the window is
+     * closed: the page ([secondPage]), the item picked or whose info box is shown (its place [index] among the buy tab's
+     * items, [kind] as [BuyButton.diagnosticKind], [what] its info box shows) and whether only its info box was shown
+     * ([infoOnly]: sold out, finished, or kept from an earlier visit).
+     */
+    class TouchMemory(val secondPage: Boolean, val index: Int, val kind: String?, val what: Any?, val infoOnly: Boolean)
+
+    /** The memory this window starts from, until the buy tab's items are there. */
+    private var touchRestore: TouchMemory? = if (TouchMode.enabled) store.touchMemory else null
     private val touchBuy: TouchGetBox? = if (TouchMode.enabled) TouchGetBox(
         game, game.translator["button_buy"], { touchSelected?.price }, { touchSelected?.disabled == false }
-    ) { touchSelected?.touchBuy() } else null
+    ) {
+        touchSelected?.let { item ->
+            val index = buttons.filterIsInstance<BuyButton>().indexOf(item)
+            item.touchBuy()
+            when {
+                updatingBuyButtons -> touchBought = index to item
+                item !in buttons || !item.touchSelectable -> {
+                    touchSelected = null
+                    touchSoldInfo = item
+                }
+            }
+        }
+    } else null
+
+    /**
+     * Touch layout, once the buy tab's items are there (they are made again in a frame after a purchase or a tab): the
+     * selection kept over the sell tab comes back; the item just bought stays selected while it can still be bought,
+     * else its info stays without BUY; a selection no longer shown or sold out is dropped. Then the store keeps the
+     * outcome for the next window.
+     */
+    private fun touchSettle() {
+        if (touchBuy == null || sellTab || updatingBuyButtons) return
+        val items = buttons.filterIsInstance<BuyButton>()
+        touchRestore?.let { m ->
+            touchRestore = null
+            touchRestoreFrom(m, items)
+        }
+        if (touchKept >= 0) {
+            touchSelected = items.getOrNull(touchKept)?.takeIf { it.touchSelectable }
+            touchKept = -1
+        }
+        touchBought?.let { (index, item) ->
+            touchBought = null
+            val now = items.getOrNull(index)?.takeIf { it.touchSelectable }
+            touchSelected = now
+            if (now == null) touchSoldInfo = item
+        }
+        touchSelected?.let { if (it !in buttons || !it.touchSelectable) touchSelected = null }
+        touchRemember(items)
+    }
+
+    /**
+     * A window opened again keeps what the last one showed: the page, and the item picked with BUY, or the info box shown
+     * without it. The item is looked for at its place: gone or changed (bought, sold out, the store's contents changed),
+     * nothing is picked; one the ship can no longer act on shows its info box without BUY. The first opening since the
+     * ship came to the beacon shows the first page, and the item with its info box but without BUY until the next touch.
+     */
+    private fun touchRestoreFrom(m: TouchMemory, items: List<BuyButton>) {
+        val item = items.getOrNull(m.index)?.takeIf { it.diagnosticKind == m.kind && m.kind != "empty" }
+        when {
+            m.infoOnly || (arrived && m.secondPage != secondBuyTab) -> touchSoldInfo = touchStandIn(m)
+            item == null -> {}
+            arrived || !item.touchSelectable -> touchSoldInfo = item
+            else -> touchSelected = item
+        }
+    }
+
+    /** The store keeps this window's buy tab for the next window: see [TouchMemory]. */
+    private fun touchRemember(items: List<BuyButton>) {
+        val picked = touchSelected ?: touchSoldInfo
+        store.touchMemory = TouchMemory(
+            secondBuyTab, if (picked == null) -1 else items.indexOf(picked), picked?.diagnosticKind, picked?.touchWhat,
+            touchSelected == null && picked != null
+        )
+    }
+
+    /** An info box kept from an earlier window, shown without BUY: an item that stands for [m]'s. */
+    private fun touchStandIn(m: TouchMemory): BuyButton? {
+        val what = m.what ?: return null
+        return object : BuyButton(ConstPoint.ZERO, ButtonImageSet.select2(game, "img/storeUI/store_buy_weapons"), ConstPoint.ZERO) {
+            override val blueprint: Blueprint? get() = what as? Blueprint
+            override val empty: Boolean get() = false
+            override val price: Int get() = 0
+            override val touchSelectable: Boolean get() = false
+            override val narrowInfo: Boolean get() = what !is xyz.znix.xftl.systems.SystemBlueprint
+            override val diagnosticKind: String get() = m.kind ?: "empty"
+            override val touchWhat: Any get() = what
+            override fun buy() {}
+            override fun drawInfoPanel(g: Graphics) = drawInfoFor(g, what)
+        }
+    }
 
     private val buyTabButton = SimpleButton(
         game, ConstPoint(0, 0), ConstPoint(170, 46), ConstPoint(0, 0),
@@ -171,6 +275,18 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
     var sellTab: Boolean = false
         set(value) {
+            if (touchBuy != null && value != field) {
+                touchSoldInfo = null
+                if (value) {
+                    val items = buttons.filterIsInstance<BuyButton>()
+                    if (touchRestore == null && !updatingBuyButtons) touchRemember(items)
+                    touchKept = items.indexOf(touchSelected)
+                    touchSelected = null
+                } else {
+                    // the finger that opened the buy tab picks nothing
+                    touchPressedBuy = true
+                }
+            }
             field = value
             updateButtons()
         }
@@ -190,6 +306,9 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
         sellTabButton.skipTapToArm = true
         buySubTab1Button.skipTapToArm = true
         buySubTab2Button.skipTapToArm = true
+
+        // Touch layout: opened again, the page the last window showed (see touchRestoreFrom)
+        touchRestore?.let { if (!arrived && it.secondPage && hsStore == null && store.sections.size > 2) secondBuyTab = true }
 
         updateButtons()
     }
@@ -265,8 +384,15 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
         // Draw the info for whatever the player is hovering
         if (touchBuy != null) {
+            touchSettle()
             val selected = touchSelected
-            if (selected != null && !sellTab) drawBuyInfo(g, false) { selected.drawInfoPanel(g) } else touchBuy.hide()
+            val sold = touchSoldInfo
+            when {
+                sellTab -> touchBuy.hide()
+                selected != null -> drawBuyInfo(g, selected.narrowInfo) { selected.drawInfoPanel(g) }
+                sold != null -> { drawBuyInfo(g, sold.narrowInfo) { sold.drawSoldInfo(g) }; touchBuy.hide() }
+                else -> touchBuy.hide()
+            }
         } else {
             val hoveredBuyButton = buttons.filterIsInstance<BuyButton>().firstOrNull { it.hovered }
             if (hoveredBuyButton != null) drawBuyInfo(g, hoveredBuyButton !is RepairButton &&
@@ -278,27 +404,27 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
         hsConfirm?.draw(g)
     }
 
-    /** InfoStack: the info boxes end above the touch layout's BUY / SELL box and inside the screen. */
+    /** InfoStack: the info boxes and the touch layout's BUY / SELL box under the description stay inside the screen. */
     private fun beginInfo() {
         infoPanel.frame()
-        infoPanel.controlHeight = if (touchBuy != null) TouchGetBox.HEIGHT else 0
+        infoPanel.purchase = if (touchBuy == null) null else if (sellTab) InfoPanel.Purchase.SELL else InfoPanel.Purchase.BUY
         infoPanel.screenBottom = { scaleWindowPoint(0, InfoStack.screenHeight(game)).y }
     }
 
     /**
-     * The buy tab's info boxes ([info] draws them) for the picked item (touch, with the BUY box under them) or the
-     * hovered one. [narrow]: the item boxes (weapons, drones, augments, resources) are 323 wide, a system's 333 (1.6.14
-     * ps-w3-van s-h-weap1, s-h-fuel against s-h-sys1; oracle ps-w3-mv i-h-weap1 932..1254 under Multiverse).
+     * The buy tab's info boxes ([info] draws them) for the picked item (touch, with the BUY box under the description)
+     * or the hovered one. [narrow]: the item boxes (weapons, drones, augments, resources, crew; on the touch layout also
+     * the repairs) are 323 wide, a system's 333 (1.6.14 ps-w3-van s-h-weap1, s-h-fuel against s-h-sys1; oracle ps-w3-mv
+     * i-h-weap1 932..1254 under Multiverse).
      */
     private fun drawBuyInfo(g: Graphics, narrow: Boolean, info: () -> Unit) {
-        if (touchBuy != null) {
-            info()
-            touchBuy.drawBelow(g, infoPanel)
-            return
-        }
         val width = infoPanel.customWidth
-        if (narrow && !TouchMode.enabled) infoPanel.customWidth = 323
+        if (narrow) infoPanel.customWidth = 323
         try { info() } finally { infoPanel.customWidth = width }
+        if (touchBuy != null) {
+            val selected = touchSelected
+            touchBuy.drawUnder(g, infoPanel, TouchGetBox.Place.STORE, selected?.touchPurchaseY() ?: infoPanel.purchaseY)
+        }
     }
 
     /**
@@ -315,18 +441,10 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
             control = sellPanel.diagnosticTouchSell
         } else {
             beginInfo()
-            drawBuyInfo(g, what !is xyz.znix.xftl.systems.SystemBlueprint) {
-                when (what) {
-                    is xyz.znix.xftl.weapons.AbstractWeaponBlueprint -> infoPanel.drawWeapon(what)
-                    is xyz.znix.xftl.weapons.DroneBlueprint -> infoPanel.drawDrone(what)
-                    is xyz.znix.xftl.augments.AugmentBlueprint -> infoPanel.drawAugment(what)
-                    is xyz.znix.xftl.systems.SystemBlueprint -> { infoPanel.drawDescriptionBoxSystem(what); infoPanel.drawSystemPowerBox(g, what, what.startPower, 0) }
-                    is xyz.znix.xftl.crew.LivingCrewInfo -> infoPanel.drawCrew(g, what, nativeLift = hsStore == null)
-                    is Pair<*, *> -> infoPanel.drawAutoBox(what.first as String, what.second as String)
-                    else -> error("no info box for $what")
-                }
-            }
+            diagnosticSelect(what)
+            drawBuyInfo(g, what !is xyz.znix.xftl.systems.SystemBlueprint) { drawInfoFor(g, what) }
             control = touchBuy?.diagnosticRect()
+            touchSelected = null
         }
         val lines = ArrayList<String>()
         control?.let { lines += "control ${it.joinToString(" ")}" }
@@ -334,8 +452,82 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
         return lines.joinToString("\n")
     }
 
+    /** A repair's info box (the touch layout's), by its key (repair_one, repair_all). */
+    class RepairInfo(val kind: String)
+
+    /**
+     * The buy tab's info boxes for [what]: a blueprint (weapon, drone, augment, system, resource), a crew member, a
+     * repair ([RepairInfo]) or a title and a text.
+     */
+    private fun drawInfoFor(g: Graphics, what: Any) {
+        when (what) {
+            is xyz.znix.xftl.weapons.AbstractWeaponBlueprint -> infoPanel.drawWeapon(what)
+            is xyz.znix.xftl.weapons.DroneBlueprint -> infoPanel.drawDrone(what)
+            is xyz.znix.xftl.augments.AugmentBlueprint -> infoPanel.drawAugment(what)
+            is xyz.znix.xftl.systems.SystemBlueprint -> { infoPanel.drawDescriptionBoxSystem(what); infoPanel.drawSystemPowerBox(g, what, what.startPower, 0) }
+            is xyz.znix.xftl.crew.LivingCrewInfo -> try {
+                infoPanel.drawCrew(g, what, nativeLift = hsStore == null)
+            } catch (e: Exception) {
+                if (hsStore == null) throw e
+                xyz.znix.xftl.hs.HS.unsupported("crew", "animations", "store info of ${what.race.name}: ${e.message}")
+            }
+            is RepairInfo -> infoPanel.drawDescriptionBox(
+                GameText.localised(what.kind + "_title"), GameText.localised(what.kind + "_desc"), null, emptyList(), InfoPanel.INFO_HEIGHT_ITEM
+            )
+            is xyz.znix.xftl.ItemBlueprint -> infoPanel.drawItem(what)
+            is Pair<*, *> -> infoPanel.drawAutoBox(what.first as String, what.second as String)
+            else -> error("no info box for $what")
+        }
+    }
+
     /** For the checks: the info panel (its scrolling, the text put in place of every description). */
     val diagnosticInfoPanel: InfoPanel get() = infoPanel
+
+    /** For the checks: the touch layout's BUY box gets an item to stand for [what] (active, with a price). */
+    private fun diagnosticSelect(what: Any) {
+        if (touchBuy == null) return
+        touchRestore = null
+        touchSelected = object : BuyButton(ConstPoint.ZERO, ButtonImageSet.select2(game, "img/storeUI/store_buy_weapons"), ConstPoint.ZERO) {
+            override val blueprint: Blueprint? get() = what as? Blueprint
+            override val empty: Boolean get() = false
+            override val price: Int get() = 1
+            override fun buy() {}
+            override fun drawInfoPanel(g: Graphics) {}
+        }
+    }
+
+    /**
+     * For the checks: the touch layout's info column as it is drawn now: "selected <class>" (or "sold <class>", or
+     * "none"), "control x y w h" (the BUY box, when drawn) and "button x y w h" (its button), then the boxes
+     * (InfoPanel.drawnBoxes), one per line.
+     */
+    fun diagnosticTouchColumn(g: Graphics): String {
+        draw(g)
+        val lines = ArrayList<String>()
+        lines += touchSelected?.let { "selected " + it.diagnosticKind } ?: touchSoldInfo?.let { "sold " + it.diagnosticKind } ?: "none"
+        touchBuy?.diagnosticRect()?.let { lines += "control ${it.joinToString(" ")}" }
+        touchBuy?.diagnosticButton()?.let { lines += "button ${it.joinToString(" ")}" }
+        lines += infoPanel.drawnBoxes
+        return lines.joinToString("\n")
+    }
+
+    /** For the checks: the buy tab's items in the order a finger finds them, as the touch layout would select them. */
+    val diagnosticBuyItems: List<BuyButton> get() = buttons.filterIsInstance<BuyButton>()
+
+    /** For the checks: a finger selects [item] (touch layout). */
+    fun diagnosticTouchSelect(item: BuyButton) {
+        touchRestore = null
+        touchSoldInfo = null
+        touchSelected = item.takeIf { it.touchSelectable }
+    }
+
+    /** For the checks: a finger presses BUY (touch layout); false when no BUY box is drawn. */
+    fun diagnosticTouchPressBuy(): Boolean {
+        val r = touchBuy?.diagnosticButton() ?: return false
+        mouseClick(Input.MOUSE_LEFT_BUTTON, r[0] + 2, r[1] + 2)
+        mouseReleased(Input.MOUSE_LEFT_BUTTON, r[0] + 2, r[1] + 2)
+        return true
+    }
 
     /** Hyperspace: the store's confirm dialog for a system purchase. */
     private var hsConfirm: ConfirmationWindow? = null
@@ -347,6 +539,66 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
         }, cancel = { hsConfirm = null }, literalMessage = literal)
         window.centre(1280, 720)
         hsConfirm = window
+    }
+
+    /**
+     * WeaponStoreBox::CanHold (1.6.14 0x518ef0 -> 0x53d2d0): an empty box that takes a weapon, the over-capacity box
+     * left out: a weapon box (they exist with a weapons system) or a cargo box, Hyperspace's extra cargo boxes included.
+     * Hyperspace's multipleOverCapacity does not change it: it hooks only Equipment::IsCompletelyFull (0x53d360), which
+     * only the event rewards ask (CustomEquipment.cpp). Multiverse's store refuses a weapon with a full hold (oracle
+     * session r29oc-full: the click buys nothing, the tooltip says the cargo is full), so a purchase never meets a
+     * full ship. StoreBox::OnLoop (0x51d7c0) makes the box inactive with it.
+     */
+    private fun canHoldWeapon(): Boolean {
+        if (ship.weapons != null && (0 until ship.weaponSlots!!).any { ship.hardpoints[it].weapon == null }) return true
+        return !ship.cargoFull()
+    }
+
+    /** DroneStoreBox::CanHold (1.6.14 0x518e10 -> 0x53d470): the same for a drone: an empty drone box or cargo box. */
+    private fun canHoldDrone(): Boolean {
+        val droneSystem = ship.drones
+        if (droneSystem != null && droneSystem.drones.any { it == null }) return true
+        return !ship.cargoFull()
+    }
+
+    private val maxWeaponsTooltip by lazy { xyz.znix.xftl.rendering.FixedDelayedTooltip(game, "max_weapons") }
+    private val maxDronesTooltip by lazy { xyz.znix.xftl.rendering.FixedDelayedTooltip(game, "max_drones") }
+
+    /**
+     * WeaponStoreBox::MouseMove / DroneStoreBox::MouseMove (1.6.14 0x521ed0, 0x521cd0): hovering a weapon or drone box while
+     * the ship has no box for it sets the "max_weapons" / "max_drones" tooltip (MouseControl::SetTooltip, the usual
+     * delay), whether or not the box still holds an item. Mouse layout only: the touch layout has no hover, an item the
+     * ship cannot take shows its info boxes without BUY there.
+     */
+    private fun holdFullTooltip(g: Graphics, box: BuyButton, tooltip: xyz.znix.xftl.rendering.ITooltipProvider) {
+        if (!mouseOn(box)) return
+        if (!(if (tooltip === maxWeaponsTooltip) canHoldWeapon() else canHoldDrone())) g.tooltip = tooltip
+    }
+
+    /** The button's bHover as the store boxes read it: the mouse on it, active or not (mouse layout only). */
+    private fun mouseOn(box: BuyButton) = box.rawHovered && !box.mouseObstructed && !TouchMode.enabled
+
+    private val augmentFullTooltip = object : xyz.znix.xftl.rendering.StandardTooltip(game) {
+        var shown = ""
+        override fun getText(): String = shown
+    }
+
+    /**
+     * AugmentStoreBox::MouseMove (1.6.14 0x5219c0; Hyperspace rewrites it in CustomEquipment.cpp for every augment box,
+     * the vanilla store's too): hovering a box that still holds its augment shows at once "have_augment" for a
+     * non-stackable augment the ship has, else "max_augments" once every augment slot is taken (Hyperspace: the text's
+     * backslash-1 and the literal 3 become the ship's augment slots). The callers leave out sold boxes.
+     */
+    private fun holdFullAugmentTooltip(g: Graphics, box: BuyButton, augment: xyz.znix.xftl.augments.AugmentBlueprint?) {
+        if (augment == null || !mouseOn(box)) return
+        augmentFullTooltip.shown = when {
+            !augment.stackable && ship.augments.contains(augment) -> game.translator["have_augment"]
+            ship.augments.size < ship.augmentSlotCount -> return
+            xyz.znix.xftl.hs.HS.active -> xyz.znix.xftl.hs.ship.HsEquipment.maxAugmentsText(game.translator["max_augments"], ship.type.name)
+                .replace("\\1", ship.augmentSlotCount.toString())
+            else -> game.translator["max_augments"]
+        }
+        g.tooltip = augmentFullTooltip
     }
 
     /**
@@ -596,9 +848,10 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
                     // shields are powered and charged at once.
                     systemSlot.room.system?.let { ship.browserPowerNewSystem(it) }
 
-                    // SystemStoreBox::Confirm (0x51e910): drone control adds its drone (Equipment::AddDrone).
+                    // SystemStoreBox::Confirm (0x51e910): drone control adds its drone (Equipment::AddDrone, 1.6.14
+                    // 0x53d500, which never refuses: with no box free the drone waits in the over-capacity box).
                     if (freeDrone != null)
-                        ship.addBlueprint(freeDrone, false)
+                        ship.addBlueprint(freeDrone, true)
                 }
 
                 override fun drawInfoPanel(g: Graphics) {
@@ -626,6 +879,7 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
             buttons += object : BuyButton(buttonPos, images, ConstPoint(33, 89)) {
                 override val blueprint: Blueprint? get() = crew?.race
                 override val price: Int get() = crew!!.race.cost
+                override val touchWhat: Any? get() = crew
 
                 // Hyperspace: CrewStoreBox::CanHold checks ShipManager::CanFitCrew for this race.
                 override val customDisabled: Boolean = if (xyz.znix.xftl.hs.HS.active && crew != null)
@@ -702,19 +956,7 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
                 override val blueprint: Blueprint? get() = weapon
                 override val price: Int get() = weapon?.cost ?: 0
 
-                // WeaponStoreBox::CanHold (0x518ef0 -> 0x53d2d0): an empty weapon box (only with a
-                // weapons system) or an empty cargo box; the overflow box (slot 4) never counts.
-                override val customDisabled: Boolean
-                    get() {
-                        if (ship.weapons != null) {
-                            for (slot in 0 until ship.weaponSlots!!) {
-                                if (ship.hardpoints[slot].weapon == null)
-                                    return false
-                            }
-                        }
-
-                        return ship.cargoFull() && !xyz.znix.xftl.hs.ship.HsEquipment.multipleOver(ship)
-                    }
+                override val customDisabled: Boolean get() = !canHoldWeapon()
 
                 override fun buy() {
                     store.weapons[i] = null
@@ -722,6 +964,11 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
                     if (!ship.addBlueprint(weapon!!, false))
                         error("Couldn't find space to place purchased weapon!")
+                }
+
+                override fun draw(g: Graphics) {
+                    super.draw(g)
+                    holdFullTooltip(g, this, maxWeaponsTooltip)
                 }
 
                 override fun drawInfoPanel(g: Graphics) {
@@ -750,15 +997,7 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
                 override val blueprint: Blueprint? get() = drone
                 override val price: Int get() = drone?.cost ?: 0
 
-                // DroneStoreBox::CanHold (0x518e10 -> 0x53d470): an empty drone box or an empty cargo box (not the overflow box).
-                override val customDisabled: Boolean
-                    get() {
-                        val droneSystem = ship.drones
-                        if (droneSystem != null && droneSystem.drones.any { it == null })
-                            return false
-
-                        return ship.cargoFull() && !xyz.znix.xftl.hs.ship.HsEquipment.multipleOver(ship)
-                    }
+                override val customDisabled: Boolean get() = !canHoldDrone()
 
                 override fun buy() {
                     store.drones[i] = null
@@ -766,6 +1005,11 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
                     if (!ship.addBlueprint(drone!!, false))
                         error("Couldn't find space to place purchased drone!")
+                }
+
+                override fun draw(g: Graphics) {
+                    super.draw(g)
+                    holdFullTooltip(g, this, maxDronesTooltip)
                 }
 
                 override fun drawInfoPanel(g: Graphics) {
@@ -827,6 +1071,7 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
                     if (empty)
                         return
+                    holdFullAugmentTooltip(g, this, augment)
 
                     val name = augment!!.translateTitle(game)
                     augmentNameFont.drawString(
@@ -1000,6 +1245,8 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
         override fun drawInfoPanel(g: Graphics) {
             if (box.count > 0) infoPanel.drawItem(blueprint)
         }
+
+        override fun drawSoldInfo(g: Graphics) = infoPanel.drawItem(blueprint)
     }
 
     /** CustomStoreBox: an item of a custom store section (prices and mystery items are per box). */
@@ -1027,15 +1274,8 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
                 // StoreComplete::OnLoop: every section box is inactive once the purchase limit is reached.
                 if (hs.limitReached) return true
                 when (box.category) {
-                    0 -> {
-                        if (ship.weapons != null) for (slot in 0 until ship.weaponSlots!!) if (ship.hardpoints[slot].weapon == null) return false
-                        return ship.cargoFull() && !xyz.znix.xftl.hs.ship.HsEquipment.multipleOver(ship)
-                    }
-                    1 -> {
-                        val droneSystem = ship.drones
-                        if (droneSystem != null && droneSystem.drones.any { it == null }) return false
-                        return ship.cargoFull() && !xyz.znix.xftl.hs.ship.HsEquipment.multipleOver(ship)
-                    }
+                    0 -> return !canHoldWeapon()
+                    1 -> return !canHoldDrone()
                     2 -> {
                         val augment = box.blueprint as xyz.znix.xftl.augments.AugmentBlueprint
                         if (!augment.stackable && ship.augments.contains(augment)) return true
@@ -1095,7 +1335,7 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
                     xyz.znix.xftl.hs.systems.HsSystemInstall.install(ship, slot)
                     slot.room.system?.let { ship.browserPowerNewSystem(it) }
                     box.freeDrone?.let { name ->
-                        (game.blueprintManager.getOrNull(name) as? xyz.znix.xftl.weapons.DroneBlueprint)?.let { ship.addBlueprint(it, false) }
+                        (game.blueprintManager.getOrNull(name) as? xyz.znix.xftl.weapons.DroneBlueprint)?.let { ship.addBlueprint(it, true) }
                     }
                 }
             }
@@ -1108,6 +1348,7 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
             // CustomStoreBox::OnRender (CustomStoreBox.cpp): a box that sold its item (count 0) is its button alone,
             // whatever it held: no name, art or price. The base drawing knows no crew or augment and would still
             // show a sold weapon, drone or system.
+            when (box.category) { 0 -> holdFullTooltip(g, this, maxWeaponsTooltip); 1 -> holdFullTooltip(g, this, maxDronesTooltip) }
             if (empty) {
                 if (box.category == 3) image.off.draw(pos.x - 9, pos.y - 9) else image.off.draw(pos)
                 return
@@ -1127,22 +1368,11 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
             numberFont.drawString(pos.x + priceOffset.x.f, pos.y + priceOffset.y.f, price.toString(), textColour)
         }
 
-        private val augmentTooltip = object : xyz.znix.xftl.rendering.StandardTooltip(game) {
-            override fun getText(): String {
-                // AugmentStoreBox::MouseMove (CustomEquipment.cpp): "have_augment" for a non-stackable duplicate, else
-                // "max_augments" (the text's backslash-1 and the literal 3 become the ship's augment slots).
-                val aug = box.blueprint as? xyz.znix.xftl.augments.AugmentBlueprint
-                if (aug != null && !aug.stackable && ship.augments.contains(aug)) return game.translator["have_augment"]
-                val slots = ship.augmentSlotCount
-                return xyz.znix.xftl.hs.ship.HsEquipment.maxAugmentsText(game.translator["max_augments"], ship.type.name).replace("\\1", slots.toString())
-            }
-        }
-
         private fun drawAugmentBox(g: Graphics) {
             val img = when { disabled -> image.off; hovered -> image.hover; else -> image.normal }
             img.draw(pos)
             // Hovering a button the ship cannot take (full augments or a duplicate) explains why.
-            if (hovered && box.count >= 1 && !box.mysteryItem && customDisabled) g.tooltip = augmentTooltip
+            if (box.count >= 1 && !box.mysteryItem) holdFullAugmentTooltip(g, this, box.blueprint as? xyz.znix.xftl.augments.AugmentBlueprint)
             val name = if (box.mysteryItem) "?" else (box.blueprint as xyz.znix.xftl.augments.AugmentBlueprint).translateTitle(game)
             augmentNameFont.drawString(pos.x + 48f, pos.y + 26f, name, textColour)
             // StoreBox::OnRender (1.6.14 0x51f4b0): the price whether or not the ship can take the augment.
@@ -1166,9 +1396,36 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
             numberFont.drawString(pos.x + priceOffset.x.f, pos.y + priceOffset.y.f, price.toString(), textColour)
         }
 
+        // A mystery item has no info box; the touch layout's BUY stands where it would under its kind's description box.
+        override fun touchPurchaseY(): Int {
+            if (!box.mysteryItem) return super.touchPurchaseY()
+            val height = when (box.category) {
+                0 -> InfoPanel.INFO_HEIGHT_WEAPON
+                1 -> InfoPanel.INFO_HEIGHT_DRONE
+                2 -> InfoPanel.INFO_HEIGHT_AUGMENT
+                3 -> InfoPanel.INFO_HEIGHT_CREW
+                else -> InfoPanel.INFO_HEIGHT_SYSTEM
+            }
+            return infoPanel.position.y + height + if (box.category == 2) 1 else 2
+        }
+
         override fun drawInfoPanel(g: Graphics) {
             // StoreComplete::MouseMove: no info box for a mystery item.
             if (empty || box.mysteryItem) return
+            drawBoxInfo(g)
+        }
+
+        override fun drawSoldInfo(g: Graphics) {
+            if (!box.mysteryItem) drawBoxInfo(g)
+        }
+
+        override val touchWhat: Any? get() = if (box.mysteryItem) null else when (val bp = box.blueprint) {
+            is xyz.znix.xftl.weapons.AbstractWeaponBlueprint, is xyz.znix.xftl.weapons.DroneBlueprint,
+            is xyz.znix.xftl.augments.AugmentBlueprint, is xyz.znix.xftl.systems.SystemBlueprint -> bp
+            else -> box.crew
+        }
+
+        private fun drawBoxInfo(g: Graphics) {
             when (val bp = box.blueprint) {
                 is xyz.znix.xftl.weapons.AbstractWeaponBlueprint -> infoPanel.drawWeapon(bp)
                 is xyz.znix.xftl.weapons.DroneBlueprint -> infoPanel.drawDrone(bp)
@@ -1194,9 +1451,16 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
         sellPanel.draw(g)
 
-        // Draw the information for the currently-hovered blueprint.
-        ShipWindow.drawEquipmentInfo(infoPanel, sellPanel)
-        if (TouchMode.enabled) sellPanel.drawTouchSell(g, infoPanel)
+        // Draw the information for the currently-hovered blueprint. On the touch layout a cargo item's boxes (a weapon,
+        // a drone, an augment) are 323 wide, as in the buy tab.
+        val width = infoPanel.customWidth
+        if (TouchMode.enabled) infoPanel.customWidth = 323
+        try {
+            ShipWindow.drawEquipmentInfo(infoPanel, sellPanel)
+            if (TouchMode.enabled) sellPanel.drawTouchSell(g, infoPanel)
+        } finally {
+            infoPanel.customWidth = width
+        }
     }
 
     override fun escapePressed() {
@@ -1260,6 +1524,7 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
             if (button != Input.MOUSE_LEFT_BUTTON) return
             touchFingerDown = true
             touchPressedBuy = false
+            touchSoldInfo = null
             if (touchBuy.press(x, y)) {
                 touchPressedBuy = true
                 return
@@ -1325,14 +1590,15 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
         if (hsStore != null) hsMouse = ConstPoint(x, y)
         if (touchFingerDown && !sellTab) touchPick(x, y)
 
-        // A sold-out item, or one on a page or tab no longer shown
-        touchSelected?.let { if (it !in buttons || !it.touchSelectable) touchSelected = null }
+        touchSettle()
 
         val selected = touchSelected
+        val shown = touchSoldInfo
         for (btn in buttons) {
             when {
                 btn !is BuyButton -> btn.update(x, y)
-                btn === selected -> btn.update(btn.pos.x + 1, btn.pos.y + 1)
+                // the item picked, or the one whose info box shows without BUY (kept from an earlier visit), looks picked
+                btn === selected || btn === shown -> btn.update(btn.pos.x + 1, btn.pos.y + 1)
                 else -> btn.update(-1, -1)
             }
         }
@@ -1348,8 +1614,9 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
     override fun positionUpdated() {
         super.positionUpdated()
-        // The shared InfoBox sits at (942,159), as it does for the ship windows.
-        infoPanel.position = position + if (TouchMode.enabled) ConstPoint(603, 50) else ConstPoint(size.x + 20, 74)
+        // The shared InfoBox sits at (942,159), as it does for the ship windows. The touch layout's info boxes are anchored
+        // 25 higher (600, -25): their description box's frame starts 7 right of and 74 below the anchor.
+        infoPanel.position = position + if (TouchMode.enabled) ConstPoint(600 + InfoPanel.FRAME_LEFT, -25 + 74) else ConstPoint(size.x + 20, 74)
     }
 
     abstract inner class BuyButton(pos: IPoint, images: ButtonImageSet, val priceOffset: IPoint) :
@@ -1364,6 +1631,32 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
         /** Touch layout: the BUY button's press, with the checks and confirmations of a click. */
         fun touchBuy() = click(Input.MOUSE_LEFT_BUTTON)
+
+        /** Touch layout: the BUY button's top, under the description box this item drew this frame. */
+        open fun touchPurchaseY(): Int = infoPanel.purchaseY
+
+        /** Whether the info boxes are an item's (323 wide) rather than a system's (the store's own width). */
+        open val narrowInfo: Boolean get() = blueprint !is xyz.znix.xftl.systems.SystemBlueprint
+
+        /** Touch layout: the info box of this item once BUY sold it out (the item's own, as when it was selected). */
+        open fun drawSoldInfo(g: Graphics) = drawInfoPanel(g)
+
+        /** Touch layout: what this item's info box shows (see [drawInfoFor]), kept with the store; null for none. */
+        open val touchWhat: Any? get() = try { blueprint } catch (e: IllegalStateException) { null }
+
+        /** What kind of item this is (for the checks, and to find the item a store kept for its next window). */
+        open val diagnosticKind: String get() = when (this) {
+            is RepairButton -> "repair-" + nameKey
+            is ResourceButton -> "resource-" + resource.name.lowercase()
+            else -> when (val bp = try { blueprint } catch (e: IllegalStateException) { null }) {
+                null -> "empty"
+                is xyz.znix.xftl.weapons.AbstractWeaponBlueprint -> "weapon-" + bp.name
+                is xyz.znix.xftl.weapons.DroneBlueprint -> "drone-" + bp.name
+                is xyz.znix.xftl.augments.AugmentBlueprint -> "augment-" + bp.name
+                is xyz.znix.xftl.systems.SystemBlueprint -> "system-" + bp.name
+                else -> "crew-" + bp.name
+            }
+        }
 
         override fun draw(g: Graphics) {
             super.draw(g)
@@ -1457,6 +1750,8 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
 
             infoPanel.drawItem(blueprint)
         }
+
+        override fun drawSoldInfo(g: Graphics) = infoPanel.drawItem(blueprint)
     }
 
     private abstract inner class RepairButton(pos: IPoint, val repairImg: ButtonImageSet, priceOffset: IPoint) :
@@ -1465,6 +1760,11 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
         override val customDisabled: Boolean get() = ship.health >= ship.maxHealth
         override val blueprint: Blueprint get() = error("Repairs don't use blueprints")
         override val empty: Boolean get() = false
+
+        /** Touch layout: a finger selects a repair only while the hull is damaged. */
+        override val touchSelectable: Boolean get() = !customDisabled
+        override val narrowInfo: Boolean get() = true
+        override val touchWhat: Any get() = RepairInfo(nameKey.removeSuffix("_button"))
 
         abstract val nameKey: String
 
@@ -1501,7 +1801,10 @@ class StoreWindow(val game: InGameState, val ship: Ship, val store: StoreData, p
         }
 
         override fun drawInfoPanel(g: Graphics) {
-            // No message
+            // No message on the desktop layout; the touch layout's store shows the repair's title and text, a box as an
+            // item's, with BUY under it.
+            if (!TouchMode.enabled) return
+            drawInfoFor(g, touchWhat)
         }
 
         private fun labelHeight(text: String) = (text.count { it == '\n' } + 1) * repairLabelFont.lineHeight

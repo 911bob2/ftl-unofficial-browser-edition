@@ -818,6 +818,17 @@ turn 18 degrees a second (`mapMarkers`). Native sides: `tools/hs-oracle/sessions
 tracer: Zoltans killed out of combat, healed while dying, a clone bay; `ps-b4b-flash` F2: frames after the battery
 starts; `ps-b4b-flagleave` F2: the flagship's beacon, away, the flagship moved on, back).
 
+The touch layout's purchase box (player report r29; `gameplay-parity`'s `GameplayParityTouchPurchaseChecks`, every
+mode): on 16:9, 20:9 and 4:3 touch canvases the BUY box of a weapon, a drone's tip, an augment, a crew member, a system,
+fuel and both repairs, the sell tab's SELL box and the upgrades' UPGRADE box stand where the rule puts them (under the
+description, centred, the boxes under it moved down), with the description in its place and width; an item the ship
+cannot take, a repair at full hull and an upgrade at its last level show no box; the selection comes back from the sell
+tab; BUY that sells an item out (a weapon, fuel, FIX ALL) leaves the info box without the box until the next touch; the
+sell tab's boxes are 323 wide. A store window opened again shows the same page and item with BUY (weapon, augment, fuel,
+FIX 1, a drone on the second page); the first opening after arriving shows the first page and the info box without BUY
+until the next touch; an item bought, changed in the store or a repair at full hull comes back without BUY or not at
+all; a page tab and another store keep nothing. The desktop layout draws none and keeps nothing.
+
 Info boxes and the control under them (player report 202; `gameplay-parity`'s `GameplayParityInfoBoxChecks`, every
 mode): on a phone's touch canvas (1707 x 768), a tablet's (1024 x 768) and the desktop's (1280 x 720; a phone held
 upright on the website shows the same canvas, the Android app is landscape only) the store's buy tab lays out the info
@@ -960,6 +971,13 @@ tracer's append files; `ps-w3-repair`: BOSS_REPAIR_STATION's map label) are thei
 box, and the store's buy and sell tabs draw with the mouse and touch layouts. `tests/hs-store-overflow.mjs` (F3) plays the
 reported case: three augments, Multiverse's `SYLVAN_DESTRUCTION_2_SHIELD` (Merchant's Shield), a store, its sell tab. The
 original shows the same over-capacity box there with the sell box below it (oracle session `bt-store-over`).
+Its `overflowStorePurchase` step (also under mods) fills every weapon, cargo and augment box, then checks that the store's
+weapon, drone and augment boxes are inactive, in the vanilla store and a Hyperspace custom store, with the mouse click and
+the touch layout's BUY: nothing is bought, nothing goes to the over-capacity box, the purchase does not throw; the mouse
+layout's hover shows `max_weapons`, `max_drones`, `max_augments`. Multiverse's
+multipleOverCapacity changes only the event rewards (`Equipment::IsCompletelyFull`), not the store boxes' own room test
+(oracle session `r29oc-full`). With a cargo box free the weapon is bought into it, and a drone control bought with the hold
+full gets its drone in its own drone box.
 `tests/hs-mv-tutorial.mjs` (F3) compares Multiverse's tutorial with the original's, see [TUTORIAL.md](TUTORIAL.md#multiverse-tutorial).
 `tests/diagnostics-full.mjs` runs the Tests page's All tests as a player would (no `navigator.webdriver`), optionally with
 Hyperspace and Multiverse added through the Mods panel (`DIAG_MOD_FILES`, `DIAG_ONLY=<ids>` for a part); it is not in a

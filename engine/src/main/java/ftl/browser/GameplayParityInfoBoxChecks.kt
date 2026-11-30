@@ -181,7 +181,10 @@ internal object GameplayParityInfoBoxChecks {
         rects.firstOrNull { it.name == "control" }?.let { c ->
             if (c.y < 0 || c.y + c.h > size.h || c.x < 0 || c.x + c.w > size.w)
                 failures += "$what: the control (${c.x},${c.y} ${c.w}x${c.h}) leaves the screen ${size.w}x${size.h}"
-            for (b in boxes) if (c.y < b.y + b.h && b.y < c.y + c.h && c.x < b.x + b.w && b.x < c.x + c.w)
+            // the touch layout's purchase box under an augment's description: its button 1 under the box, the price's art
+            // 2 above the button (GameplayParityTouchPurchaseChecks)
+            fun underAugment(b: Rect) = b.name == "description" && c.y == b.y + b.h - 1
+            for (b in boxes) if (c.y < b.y + b.h && b.y < c.y + c.h && c.x < b.x + b.w && b.x < c.x + c.w && !underAugment(b))
                 failures += "$what: the ${b.name} box (${b.y}..${b.y + b.h}) covers the control (${c.y}..${c.y + c.h})"
         }
     }

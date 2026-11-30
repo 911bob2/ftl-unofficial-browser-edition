@@ -31,17 +31,27 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
     private val tipFont = getFont("JustinFont8")
 
     /**
-     * The touch layout's purchase box goes below whatever this panel drew: the lowest edge since the owner last set this
-     * to 0 (the owner does so each frame).
+     * The touch layout's purchase box under the description box, or null: the owner sets it each frame. The boxes under
+     * the description move down to make room for it (see [Purchase]).
      */
-    @JvmField
-    var touchBottom = 0
+    var purchase: Purchase? = null
+
+    /** Where the purchase box's button goes (its top): just under the description box drawn this frame, else -1. */
+    var purchaseY = -1
+        private set
 
     /**
-     * The height kept free under the boxes for a control the owner draws there (the touch layout's purchase box): the
-     * boxes end that far above the edge of the screen (InfoStack).
+     * The touch layout's purchase boxes. [shift]: how much further down the boxes under the description go (the tip, a
+     * system's levels); [crewShift]: the same for a crew member's skills; [tips]: whether the tip box is shown.
      */
-    var controlHeight = 0
+    enum class Purchase(val shift: Int, val crewShift: Int, val tips: Boolean) {
+        /** The store's BUY. */
+        BUY(45, 35, true),
+        /** The upgrades' UPGRADE. */
+        UPGRADE(45, 45, true),
+        /** The sell tab's SELL: the boxes keep their places and an item shows no tip. */
+        SELL(0, 0, false)
+    }
 
     /** The lowest y of the screen in the coordinates this panel is drawn in; null: the screen's height. */
     var screenBottom: (() -> Int)? = null
@@ -71,7 +81,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
 
     /** The owner calls this once per frame before it draws: nothing is drawn yet, a box not drawn again stops scrolling. */
     fun frame() {
-        touchBottom = 0
+        purchaseY = -1
         if (!descDrawn) descScroll.clear()
         if (!tipDrawn) tipScroll.clear()
         descDrawn = false
@@ -80,7 +90,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
         drawnBoxes.clear()
     }
 
-    private val columnBottom: Int get() = (screenBottom?.invoke() ?: InfoStack.screenHeight(game)) - InfoStack.EDGE - controlHeight
+    private val columnBottom: Int get() = (screenBottom?.invoke() ?: InfoStack.screenHeight(game)) - InfoStack.EDGE
 
     /** A press at ([x], [y]) in the panel's coordinates: true if it took hold of a box's text (a drag then moves it). */
     fun scrollPress(x: Int, y: Int): Boolean = descScroll.press(x, y) || tipScroll.press(x, y)
@@ -117,6 +127,8 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
     /** InfoBox::SetDescription's width argument; null keeps the default. */
     var customWidth: Int? = null
     private val panelWidth get() = customWidth ?: if(hangar!=null) 323 else 333
+    /** The description box's width as the boxes are drawn now. */
+    val width: Int get() = panelWidth
     /** InfoBox::SetDescription wraps at the frame width less 18. */
     private val textWidth get() = panelWidth - 18
 
@@ -130,10 +142,10 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
             val blueprints = game?.blueprintManager ?: hangar!!.blueprints
             val warning = xyz.znix.xftl.hs.render.HsTooltips.augmentWarning(blueprint, translator, blueprints)
             val h = hsLines(descriptionFont, 305, warning + "\n" + text) * 17 + 58
-            drawDescriptionBox(blueprint.title, GameText.literal(text), null, emptyList(), h, warning)
+            drawDescriptionBox(blueprint.title, GameText.literal(text), null, emptyList(), h, warning, purchaseGap = 1)
             return
         }
-        drawDescriptionBox(blueprint.title, blueprint.desc, null, emptyList(), INFO_HEIGHT_AUGMENT)
+        drawDescriptionBox(blueprint.title, blueprint.desc, null, emptyList(), INFO_HEIGHT_AUGMENT, purchaseGap = 1)
     }
 
     /** freetype::easy_measurePrintLines' line count (the height is that times the line height). */
@@ -243,7 +255,8 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
         // InfoBox::OnRender (1.6.9 0x54c710): a crew member's box with the skills (CrewStoreBox::SetInfoBox 0x518d20, the
         // crew screen) is drawn 40 above the InfoBox's place, 323 wide like the item boxes (1.6.14 ps-w3-van s-h-crew1,
         // u-h-crew1: 942..1265 from y 119). Desktop layout only; the hangar has its own box.
-        if (skills && hangar == null && !TouchMode.enabled && !xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.isTouchUi) {
+        // The touch layout's store does the same (its info boxes are the original's, with the BUY box under them).
+        if (skills && hangar == null && ((!TouchMode.enabled && !xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.isTouchUi) || purchase == Purchase.BUY)) {
             val (place, width) = position to customWidth
             position = ConstPoint(place.x, place.y - if (nativeLift) 40 else 0)
             customWidth = 323
@@ -263,13 +276,13 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
             val desc = (info.race.desc?.get(translator) ?: "") + if (powers.isEmpty()) "" else "\n\n" + powers.joinToString("\n")
             height = max(hsLines(titleFont, textWidth, title.get(translator)) * 20 + hsLines(descriptionFont, textWidth, desc) * 17 + 28, 183)
         }
-        drawDescriptionBox(title, info.race.desc, null, powers, height, below = if (skills) 24 + 242 else 0)
+        val skillsShift = purchase?.crewShift ?: 0
+        drawDescriptionBox(title, info.race.desc, null, powers, height, below = if (skills) 24 + skillsShift + 242 else 0)
 
         if (!skills) return
 
         // Draw the skills box
-        val skillsY = position.y + lastDescHeight + 24
-        touchBottom = max(touchBottom, skillsY + 242)
+        val skillsY = position.y + lastDescHeight + 24 + skillsShift
         drawnBoxes += "skills ${position.x} $skillsY 323 242 0 0"
         if (diagnosticDry) return
         windowRenderer.render(position.x, skillsY, 323, 242)
@@ -321,7 +334,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
      * Note: this does not render the system power bars!
      */
     fun drawDescriptionBoxSystem(blueprint: SystemBlueprint) {
-        drawDescriptionBox(blueprint.title, blueprint.desc, null, emptyList(), INFO_HEIGHT_SYSTEM, below = POWER_BOX_BELOW)
+        drawDescriptionBox(blueprint.title, blueprint.desc, null, emptyList(), INFO_HEIGHT_SYSTEM, below = POWER_BOX_BELOW + (purchase?.shift ?: 0))
         lastDescSystem = true
     }
 
@@ -330,7 +343,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
      */
     fun drawDescriptionBoxSystem(system: AbstractSystem) {
         // The artillery system uses it's weapon's title/description.
-        drawDescriptionBox(system.title, system.description, null, emptyList(), INFO_HEIGHT_SYSTEM, below = POWER_BOX_BELOW)
+        drawDescriptionBox(system.title, system.description, null, emptyList(), INFO_HEIGHT_SYSTEM, below = POWER_BOX_BELOW + (purchase?.shift ?: 0))
         lastDescSystem = true
     }
 
@@ -350,7 +363,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
         val desktop = !TouchMode.enabled
         val g = Graphics.current
         // the last line's baseline stays TEXT_BOTTOM above the frame's lower edge (Hyperspace's own boxes leave 12)
-        val fits = last + TEXT_BOTTOM <= height || (desktop && height >= natural && y + last + TEXT_INSET <= columnBottom + controlHeight)
+        val fits = last + TEXT_BOTTOM <= height || (desktop && height >= natural && y + last + TEXT_INSET <= columnBottom)
         if (fits || !InfoStack.enabled || (g == null && !diagnosticDry)) {
             scroller.clear()
             if (!diagnosticDry) for (l in lines) l.font.drawString(x + l.x.f, y + l.y.f, l.text, l.colour)
@@ -378,17 +391,21 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
     /**
      * The description box and, under it, the tip's. [height] is the description box's height in the original; [below]
      * is the height of what the caller draws under the boxes (a gap and a box of fixed size). The boxes, [below] and
-     * the owner's control ([controlHeight]) share the screen by InfoStack's rule.
+     * the touch layout's purchase box ([purchase], its button [purchaseGap] under the description box) share the screen
+     * by InfoStack's rule.
      */
     fun drawDescriptionBox(
         title: GameText?,
         description: GameText?,
-        tip: GameText?,
+        shownTip: GameText?,
         extraLines: List<String>,
         height: Int,
         warning: String = "",
-        below: Int = 0
+        below: Int = 0,
+        purchaseGap: Int = 2
     ) {
+        val purchase = purchase
+        val tip = shownTip?.takeIf { purchase?.tips != false }
         // the description's lines, as InfoBox::OnRender places them ([narrow]: beside the scroll bar)
         fun descriptionLines(narrow: Boolean): List<TextLine> {
             val wrap = textWidth - if (narrow) SCROLL_LANE else 0
@@ -437,8 +454,8 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
 
         // InfoBox::CreateTipBox (1.6.14 0x55d980): the tip wraps in font 9 at the description's width + 2 and its frame
         // is 323 wide (1.6.14 ps-w3-van s-h-weap1: "...a system or a subsystem." on two lines).
-        // Desktop layout only; the touch layout keeps its own.
-        val desktop = !TouchMode.enabled && !xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.isTouchUi
+        // The desktop layout and the touch layout's info boxes with a purchase box; other touch screens keep their own.
+        val desktop = (!TouchMode.enabled && !xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.isTouchUi) || purchase != null
         fun tipLines(narrow: Boolean): List<TextLine> {
             val lines = ArrayList<TextLine>()
             if (tip == null) return lines
@@ -453,27 +470,29 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
         val tipLines = tipLines(false)
         val tipNatural = 31 + tipLines.size * 15
 
-        // InfoStack: the boxes share the screen above the owner's control
+        // InfoStack: the boxes share the screen; the purchase box lies in the gap under the description box, or under it
+        // when nothing else follows
         val parts = ArrayList<InfoStack.Part>()
         parts += InfoStack.Part(height, text = true)
-        if (tip != null) parts += InfoStack.Part(tipNatural, text = true, gapAbove = 17)
+        val tipGap = 17 + (purchase?.shift ?: 0)
+        if (tip != null) parts += InfoStack.Part(tipNatural, text = true, gapAbove = tipGap)
         if (below > 0) parts += InfoStack.Part(below, text = false)
+        if (purchase != null && tip == null && below <= 0) parts += InfoStack.Part(purchaseGap - 2 + TouchGetBox.ART_H, text = false)
         val heights = InfoStack.fit(position.y, columnBottom, parts)
         val boxHeight = heights[0]
 
         if (!diagnosticDry) windowRenderer.render(position.x, position.y, panelWidth, boxHeight)
-        touchBottom = max(touchBottom, position.y + boxHeight)
+        if (purchase != null) purchaseY = position.y + boxHeight + purchaseGap
         lastDescHeight = boxHeight
         lastDescSystem = false
         descDrawn = true
         drawBoxText("description", ::descriptionLines, position.x, position.y, panelWidth, boxHeight, height, descScroll)
 
         if (tip != null) {
-            val tipY = position.y + boxHeight + 17
+            val tipY = position.y + boxHeight + tipGap
             val tipHeight = heights[1]
             val tipWidth = if (desktop) 323 else panelWidth
             if (!diagnosticDry) windowRenderer.render(position.x, tipY, tipWidth, tipHeight)
-            touchBottom = max(touchBottom, tipY + tipHeight)
             tipDrawn = true
             drawBoxText("tip", ::tipLines, position.x, tipY, tipWidth, tipHeight, tipNatural, tipScroll)
         }
@@ -488,10 +507,10 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
      */
     fun drawSystemPowerBox(g: Graphics, system: SystemBlueprint, energyLevels: Int, undoablePower: Int, maxPower: Int = system.maxPower) {
         val x = position.x
-        // 12 under the description box (121 high unless the screen is too low for both, InfoStack)
-        val y = position.y + (if (lastDescSystem) lastDescHeight else INFO_HEIGHT_SYSTEM) + 12
+        // 12 under the description box (121 high unless the screen is too low for both, InfoStack), and the purchase
+        // box's room on the touch layout
+        val y = position.y + (if (lastDescSystem) lastDescHeight else INFO_HEIGHT_SYSTEM) + 12 + (purchase?.shift ?: 0)
         val totalWidth = panelWidth
-        touchBottom = max(touchBottom, y + 226)
         drawnBoxes += "levels $x $y $totalWidth 226 0 0"
         if (diagnosticDry) return
 
@@ -615,6 +634,8 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
         const val TEXT_BOTTOM = 10
         /** One wheel step: three lines of the description. */
         const val WHEEL_STEP = 51
+        /** The description box's frame lies this far right of the info boxes' anchor (InfoBox's place). */
+        const val FRAME_LEFT = 7
         /** Under a system's description: 12 and the levels box, 226 high. */
         const val POWER_BOX_BELOW = 12 + 226
         const val INFO_HEIGHT_SYSTEM = 121

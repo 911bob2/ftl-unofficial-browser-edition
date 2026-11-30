@@ -178,6 +178,10 @@ class ConsoleReceiver : BroadcastReceiver() {
                 TouchProbe.state(cmd.substring(11))
                 return@Runnable
             }
+            if (cmd.startsWith("storeprobe ")) {
+                TouchProbe.store(cmd.substring(11))
+                return@Runnable
+            }
             if (cmd == "newrun" || cmd.startsWith("newrun ")) {
                 // newrun [ship blueprint]: a new run on that ship (default the Kestrel), normal difficulty.
                 BrowserEngine.newRun(cmd.substringAfter(' ', "PLAYER_SHIP_HARD").trim().ifEmpty { "PLAYER_SHIP_HARD" }, 1)

@@ -383,6 +383,158 @@ internal object GameplayParityStoresChecks {
         return "an over-capacity augment shows on the store's sell tab (desktop, touch)"
     }
 
+    /**
+     * Buying with every weapon, drone, cargo and augment box full. WeaponStoreBox::CanHold / DroneStoreBox::CanHold
+     * (0x518ef0 -> 0x53d2d0, 0x518e10 -> 0x53d470) look for an empty box that takes the item, the over-capacity box left
+     * out. Hyperspace's multipleOverCapacity (Multiverse) hooks only Equipment::IsCompletelyFull (0x53d360), which only
+     * the event rewards ask (CustomEquipment.cpp), so a full hold leaves the store's weapon and drone boxes inactive under
+     * Multiverse too, in the vanilla store and in a custom store (both use the vanilla boxes; oracle session r29oc-full).
+     * The boxes used to stay active there: the desktop click and the touch layout's BUY reached a purchase that found no
+     * box and stopped the game ("Couldn't find space to place purchased weapon!"). A drone control bought with the hold
+     * full gets its drone in its own drone box (SystemStoreBox::Purchase: Equipment::AddDrone after the system).
+     * Hovering a box the ship cannot take shows why (WeaponStoreBox / DroneStoreBox / AugmentStoreBox::MouseMove: max_weapons,
+     * max_drones, max_augments), with the mouse layout. A step of its own in BrowserGameplayParityDiagnostics, so it runs under a mod's data too.
+     */
+    fun overflowStorePurchase(main: MainGame, container: GameContainer): String {
+        val touch = xyz.znix.xftl.game.TouchMode.enabled
+        val canvasW = xyz.znix.xftl.game.TouchMode.canvasW
+        val failures = ArrayList<String>()
+        val cases = ArrayList<String>()
+        try {
+            for (layout in listOf(false, true)) {
+                for (custom in if (xyz.znix.xftl.hs.HS.active) listOf(false, true) else listOf(false))
+                    cases += overflowStoreCase(main, container, layout, custom, failures)
+            }
+        } finally {
+            xyz.znix.xftl.game.TouchMode.enabled = touch
+            xyz.znix.xftl.game.TouchMode.canvasW = canvasW
+            BrowserEngine.resetInput()
+        }
+        check(failures.isEmpty()) { "${failures.size} broken: " + failures.take(8).joinToString(" | ") }
+        return "a full hold: the weapon, drone and augment boxes inactive with their tooltips, nothing bought (${cases.joinToString(", ")})"
+    }
+
+    private fun overflowStoreCase(main: MainGame, container: GameContainer, touch: Boolean, custom: Boolean, failures: MutableList<String>): String {
+        val state = prepare(main, container, "PLAYER_SHIP_HARD")
+        val ship = state.player
+        val tag = (if (touch) "touch" else "desktop") + (if (custom) " custom store" else " store") +
+                (if (xyz.znix.xftl.hs.ship.HsEquipment.multipleOver(ship)) " multipleOverCapacity" else "")
+        val bm = state.blueprintManager
+        val weapon = bm["LASER_BURST_1"] as xyz.znix.xftl.weapons.AbstractWeaponBlueprint
+        val forSale = (bm.getOrNull("LASER_BURST_2") ?: weapon) as xyz.znix.xftl.weapons.AbstractWeaponBlueprint
+        val drone = bm["COMBAT_1"] as DroneBlueprint
+        val droneSystem = bm["drones"] as SystemBlueprint
+        val scrap = 10_000
+        ship.scrap = scrap
+        while (ship.addBlueprint(weapon, false)) Unit
+        while (ship.addBlueprint(drone, false)) Unit
+        if (!ship.cargoFull() || ship.hasOverflow()) { failures += "$tag: the hold is not just full"; return tag }
+        val hold = ship.allCargo().map { it.name }
+
+        // every augment slot taken, and an augment for sale that is not one of them
+        val augNames = listOf("SCRAP_COLLECTOR", "AUTO_COOLDOWN", "SHIELD_RECHARGE", "DRONE_SPEED", "FLEET_DISTRACTION",
+            "EXPLOSIVE_REPLICATOR", "ION_ARMOR", "STASIS_POD", "CREW_STIMS", "REPAIR_ARM", "WEAPON_PREIGNITE", "BACKUP_DNA")
+        val augs = augNames.mapNotNull { bm.getOrNull(it) as? xyz.znix.xftl.augments.AugmentBlueprint }
+        ship.augments.clear()
+        ship.cargoUpdated()
+        for (aug in augs.take(ship.augmentSlotCount)) ship.addBlueprint(aug, true)
+        val augForSale = augs.getOrNull(ship.augmentSlotCount)
+        if (augForSale == null || ship.augments.size != ship.augmentSlotCount || ship.hasOverflow()) {
+            failures += "$tag: the augment slots are not just full (${ship.augments.size} of ${ship.augmentSlotCount})"; return tag
+        }
+        val augsBefore = ship.augments.map { it.name }
+
+        xyz.znix.xftl.game.TouchMode.enabled = touch
+        if (touch) xyz.znix.xftl.game.TouchMode.canvasW = 1365
+        val graphics = BrowserEngine.diagnosticGraphics()
+        // the store boxes' MouseMove tooltips (mouse layout): max_weapons / max_drones (delayed), max_augments (at once)
+        val maxAugments = if (xyz.znix.xftl.hs.HS.active)
+            xyz.znix.xftl.hs.ship.HsEquipment.maxAugmentsText(state.translator["max_augments"], ship.type.name).replace("\\1", ship.augmentSlotCount.toString())
+        else state.translator["max_augments"]
+        // one store per kind, so each box is on the first page
+        val kinds = listOf(Triple(0, forSale as xyz.znix.xftl.Blueprint, state.translator["max_weapons"]),
+            Triple(1, drone, state.translator["max_drones"]), Triple(2, augForSale, maxAugments))
+        var window: xyz.znix.xftl.game.StoreWindow? = null
+        for ((category, bp, expected) in kinds) {
+            val data = StoreData()
+            if (custom) {
+                val hs = xyz.znix.xftl.hs.ship.HsStoreState("R29_OVERCAP")
+                val page = xyz.znix.xftl.hs.ship.HsStores.Page()
+                val section = xyz.znix.xftl.hs.ship.HsStores.Section(category, "")
+                section.storeBoxes += arrayListOf(xyz.znix.xftl.hs.ship.HsStores.Box(category, bp, null, null, bp.cost ?: 0))
+                page.sections += section
+                hs.pages += page
+                data.hs = hs
+            } else when (category) {
+                0 -> { data.sections += StoreData.Section.WEAPONS; data.weapons += forSale; data.weapons += null; data.weapons += null }
+                1 -> { data.sections += StoreData.Section.DRONES; data.drones += drone; data.drones += null; data.drones += null }
+                else -> { data.sections += StoreData.Section.AUGMENTS; data.augments += augForSale; data.augments += null; data.augments += null }
+            }
+            val w = xyz.znix.xftl.game.StoreWindow(state, ship, data) {}
+            if (touch) w.placeIn(1365, xyz.znix.xftl.game.TouchMode.HUD_H)
+            w.draw(graphics)
+            if (category == 0) window = w
+            val prefix = listOf("weapon-", "drone-", "augment-")[category]
+            val item = w.diagnosticBuyItems.firstOrNull { it.diagnosticKind.startsWith(prefix) }
+            if (item == null) { failures += "$tag: no $prefix box (${w.diagnosticBuyItems.map { it.diagnosticKind }})"; continue }
+            val what = "$tag ${item.diagnosticKind}"
+            if (!item.disabled) failures += "$what: active with every box full"
+            try {
+                if (touch) {
+                    w.diagnosticTouchSelect(item)
+                    w.draw(graphics)
+                    if (w.diagnosticTouchPressBuy()) failures += "$what: a BUY box with every box full"
+                    w.draw(graphics)
+                } else {
+                    w.updateUI(item.pos.x + 4, item.pos.y + 4)
+                    graphics.tooltip = null
+                    w.draw(graphics)
+                    val shown = (graphics.tooltip as? xyz.znix.xftl.rendering.StandardTooltip)?.getText()
+                    if (shown != expected) failures += "$what: the tooltip \"$shown\", not \"$expected\""
+                    item.mouseDown(xyz.znix.xftl.sys.Input.MOUSE_LEFT_BUTTON, item.pos.x + 4, item.pos.y + 4)
+                    w.updateUI(-1, -1)
+                }
+            } catch (e: IllegalStateException) {
+                failures += "$what: the purchase threw \"${e.message}\""
+            }
+            if (ship.scrap != scrap || ship.allCargo().map { it.name } != hold || ship.hasOverflow() || ship.augments.map { it.name } != augsBefore)
+                failures += "$what: bought with every box full (scrap ${ship.scrap}, hold ${ship.allCargo().map { it.name }}, augments ${ship.augments.map { it.name }})"
+        }
+        if (touch || custom) return tag
+
+        // A free cargo box: the weapon can be bought and goes there.
+        ship.removeBlueprint(weapon)
+        val window0 = window ?: return tag
+        window0.draw(graphics)
+        val box = window0.diagnosticBuyItems.firstOrNull { it.diagnosticKind.startsWith("weapon-") }
+        if (box == null || box.disabled) failures += "$tag: the weapon box inactive with a cargo box free"
+        else {
+            box.mouseDown(xyz.znix.xftl.sys.Input.MOUSE_LEFT_BUTTON, box.pos.x + 4, box.pos.y + 4)
+            if (ship.scrap != scrap - forSale.cost || !ship.cargoFull() || ship.hasOverflow() || forSale !in ship.allCargo())
+                failures += "$tag: the weapon bought into the free box: scrap ${ship.scrap}, hold ${ship.allCargo().map { it.name }}"
+        }
+
+        // Drone control with the hold full: its drone goes into the new drone system's box.
+        if (ship.drones == null && ship.systemSlots.any { it.system == droneSystem }) {
+            ship.scrap = scrap
+            val sys = StoreData()
+            sys.sections += StoreData.Section.SYSTEMS
+            sys.systems += droneSystem; sys.systems += null; sys.systems += null
+            sys.systemVariants += 2; sys.systemVariants += -1; sys.systemVariants += -1
+            val free = sys.freeDrone(state, 0)
+            val systems = xyz.znix.xftl.game.StoreWindow(state, ship, sys) {}
+            systems.draw(graphics)
+            val buy = systems.diagnosticBuyItems.firstOrNull { it.diagnosticKind == "system-drones" }
+            if (buy == null || buy.disabled || free == null) failures += "$tag: no drone control to buy (${systems.diagnosticBuyItems.map { it.diagnosticKind }}, drone $free)"
+            else {
+                buy.mouseDown(xyz.znix.xftl.sys.Input.MOUSE_LEFT_BUTTON, buy.pos.x + 4, buy.pos.y + 4)
+                val drones = ship.drones?.drones?.mapNotNull { it?.type?.name }
+                if (drones != listOf(free.name) || ship.hasOverflow()) failures += "$tag drone control: drones $drones, not ${free.name}; over capacity ${ship.hasOverflow()}"
+            }
+        }
+        return tag
+    }
+
     // ---- Helpers
 
     /** Run [block] and count the draws it makes from the stream (seeding is not a draw). */

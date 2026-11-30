@@ -514,8 +514,18 @@ on yet.
   ([ORIGINAL_BEHAVIOR.md](ORIGINAL_BEHAVIOR.md#one-click-one-receiver-2026-11-05)). Two-step store buying, map and
   hangar as on the iPad. A mouse's left button acts on its press on these screens, as on the desktop.
 - Info boxes (`InfoStack`, `InfoPanel`): an item's description, its tip, the crew skills or a system's levels and the
-  BUY / UPGRADE / SELL box under them (`TouchGetBox`) are one column that ends at the screen's edge (on the equipment
-  screen: at the over-capacity box). Boxes of fixed size and the control keep their size; the text boxes keep the
+  BUY / UPGRADE / SELL box (`TouchGetBox`) are one column that ends at the screen's edge (on the equipment screen: at
+  the over-capacity box). The purchase box stands right under the description box (the button 2 below it, an augment's
+  1; the price's box 79 to its left), centred on the item box (store, sell tab) or on the info boxes' width (upgrades);
+  the tip and a system's levels move 45 lower, a crew member's skills 35 (none on the sell tab, which shows no tip). The
+  store's item, crew and repair boxes are 323 wide (the sell tab's cargo boxes too), a crew member's 40 higher
+  (Hyperspace's custom store keeps it in place); FIX 1 / FIX ALL show the repair's title and text. The box shows only
+  while it can act (the ship can take the item, a level is left); a selection stays over the sell tab and back; BUY that
+  sells an item out leaves its info box until the next touch. The store keeps its buy tab while closed
+  (`StoreData.touchMemory`, not saved): opened again it shows the same page and the item picked with BUY (or the info
+  box shown without it); the first opening after the ship came to the beacon shows the first page and the item's info
+  box without BUY until the next touch. An item bought, changed in the store or no longer able to act gets no BUY; a
+  page tab drops the item; another store (beacon, new store, loaded game) keeps nothing. Boxes of fixed size and the control keep their size; the text boxes keep the
   original's heights while everything fits, else they share what is left (a box needing less than an even share keeps
   its height) and a box lower than its text scrolls: a finger's drag on the box, the wheel on the desktop layout (it
   goes to the text first, as to Hyperspace's scrolling tooltip, and at the text's end does what it did before), with a

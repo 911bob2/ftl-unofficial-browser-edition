@@ -88,6 +88,7 @@ object BrowserGameplayParityDiagnostics {
             vanillaStep("GameplayParityEvents2Checks.run") { GameplayParityEvents2Checks.run(main, container) }
             vanillaStep("GameplayParityStoresChecks.run") { GameplayParityStoresChecks.run(main, container) }
             step("overflowAugmentStore") { GameplayParityStoresChecks.overflowAugmentStore(main, container) }
+            step("overflowStorePurchase") { GameplayParityStoresChecks.overflowStorePurchase(main, container) }
             step("GameplayParityCombatRulesChecks.run") { GameplayParityCombatRulesChecks.run(main, container) }
             step("GameplayParityShipRulesChecks.run") { GameplayParityShipRulesChecks.run(main, container) }
             step("GameplayParityDronesCrewChecks.run") { GameplayParityDronesCrewChecks.run(main, container) }
@@ -140,6 +141,7 @@ object BrowserGameplayParityDiagnostics {
             step("GameplayParityPsB4Checks.run") { GameplayParityPsB4Checks.run(main, container) }
             step("GameplayParityFixContentChecks.run") { GameplayParityFixContentChecks.run(main, container) }
             step("GameplayParityInfoBoxChecks.run") { GameplayParityInfoBoxChecks.run(main, container) }
+            step("GameplayParityTouchPurchaseChecks.run") { GameplayParityTouchPurchaseChecks.run(main, container) }
             step("GameplayParityFixCrewChecks.run") { GameplayParityFixCrewChecks.run(main, container) }
             step("GameplayParitySaveMigrationChecks.run") { GameplayParitySaveMigrationChecks.run(main, container) }
             step("GameplayParityCrewlessChecks.run") { GameplayParityCrewlessChecks.run(main, container) }

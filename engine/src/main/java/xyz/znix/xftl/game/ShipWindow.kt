@@ -202,7 +202,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
     }
 
-    // Touch layout without Hyperspace: the crew screen's DISMISSAL DropBox, as the iPad game's crew screen has it next to the crew grid. A
+    // Touch layout without Hyperspace: the crew screen's DISMISSAL DropBox next to the crew grid. A
     // crew box picked up (past the 9 px above) follows the finger whole; lifted while the box's point (50, 46) is over
     // the DropBox, it opens the same confirm_dismiss as the box's Dismiss button. The Dismiss buttons stay.
     private var touchDismissBox: ShipEquipmentPanel.SellDropBox? = null
@@ -210,7 +210,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
     private val touchCrewButtons = HashMap<LivingCrew, List<Button>>()
     private var touchDrawingDrag = false
 
-    /** Without Hyperspace the whole crew box follows the finger (the iPad's); Hyperspace's manifest drags the portrait. */
+    /** Without Hyperspace the whole crew box follows the finger; Hyperspace's manifest drags the portrait. */
     private val touchDragsBox: Boolean get() = TouchMode.enabled && hsDef == null
 
     /** Where the dragged crew is tested against the DropBox: its box's (50, 46) moved with the finger, else the finger. */
@@ -251,10 +251,10 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         g.popTransform()
     }
 
-    /** The DISMISSAL box's place in this window's frame: the iPad's (600, 500), shifted as [crewDropBoxPos] is. */
+    /** The DISMISSAL box's place in this window's frame: (600, 500), shifted as [crewDropBoxPos] is. */
     private val touchDismissBoxPos = ConstPoint(600, 500 + GLOW_WIDTH)
 
-    /** Without Hyperspace only (user, FU1-C1): the iPad game has no Hyperspace crew screen to copy it from. */
+    /** Without Hyperspace only (user, FU1-C1): there is no touch Hyperspace crew screen to copy it from. */
     private fun addTouchDismissBox() {
         if (!TouchMode.enabled || !updatingButtons || xyz.znix.xftl.hs.HS.active) return
         val box = ShipEquipmentPanel.SellDropBox.create(
@@ -427,7 +427,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         val baseTint = Graphics.tint
         val dismissing = dismissConfirm != null
         infoPanel.frame()
-        infoPanel.controlHeight = if (touchGet != null && touchUpgradesShown) TouchGetBox.HEIGHT else 0
+        infoPanel.purchase = if (touchGet != null && touchUpgradesShown) InfoPanel.Purchase.UPGRADE else null
         infoPanel.screenBottom = {
             val screen = scaleWindowPoint(0, InfoStack.screenHeight(game)).y
             // the touch layout's over-capacity box, with the waiting item in it, lies under the info boxes
@@ -485,7 +485,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
 
         if (touchGet != null) {
-            if (touchUpgradesShown && touchSelectedBox() != null) touchGet.drawBelow(g, infoPanel) else touchGet.hide()
+            if (touchUpgradesShown && touchSelectedBox() != null) touchGet.drawUnder(g, infoPanel, TouchGetBox.Place.UPGRADES) else touchGet.hide()
             if (touchDragsBox) touchDrawDraggedBox(g)
             else hsDragging?.let { it.drawPortrait(mouseX - 34, mouseY - 34, false, 2f) }
         }
@@ -1126,6 +1126,21 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         draw(g)
     }
 
+    /** For the checks: the upgrades tab's boxes a finger selects (touch layout). */
+    val diagnosticUpgradeBoxes: List<TouchUpgradeBox> get() = buttons.filterIsInstance<TouchUpgradeBox>()
+
+    /**
+     * For the checks: the touch layout's info column as the last frame drew it: "control x y w h" (the UPGRADE box, when
+     * drawn) and "button x y w h" (its button), then the boxes (InfoPanel.drawnBoxes), one per line.
+     */
+    val diagnosticTouchColumn: String get() {
+        val lines = ArrayList<String>()
+        touchGet?.diagnosticRect()?.let { lines += "control ${it.joinToString(" ")}" }
+        touchGet?.diagnosticButton()?.let { lines += "button ${it.joinToString(" ")}" }
+        lines += infoPanel.drawnBoxes
+        return lines.joinToString("\n")
+    }
+
     // ---- Hyperspace crew manifest (CustomCrewManifest.cpp) ----
 
     private var hsCrewPage = 0
@@ -1165,8 +1180,8 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
     /**
      * The crew screen's over-capacity DropBox (the sell box widget sits 7 px inside the art, the art at the native
      * place 7 px left in this window's frame). CrewManifest's constructor (0x4e9f30) puts it at (-275, 100), left of
-     * the window. On touch the window group is pulled left, so that spot is off the screen; the iPad game puts it
-     * at (30, 484) instead, under the window's left half (the window art ends at 471).
+     * the window. On touch the window group is pulled left, so that spot is off the screen; the touch layout
+     * puts it at (30, 484) instead, under the window's left half (the window art ends at 471).
      */
     private val crewDropBoxPos: ConstPoint
         get() = when {
@@ -1280,7 +1295,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
         val crew = ship.sys.playerCrew
         if (TouchMode.enabled) hsCrewBoxes.clear()
-        // The iPad's crew screen draws its DISMISSAL DropBox before the crew boxes.
+        // The touch crew screen draws its DISMISSAL DropBox before the crew boxes.
         addTouchDismissBox()
 
         // CrewManifest::OnRender (0x004eaf80): font 10 at (25,55) from the native origin.
@@ -1634,7 +1649,9 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
     override fun positionUpdated() {
         super.positionUpdated()
 
-        infoPanel.position = position + if (TouchMode.enabled) ConstPoint(596, 50) else ConstPoint(size.x + 13, 74)
+        // The touch layout's info boxes are anchored at (593, -25): their description box's frame starts 7 right of and
+        // 74 below the anchor.
+        infoPanel.position = position + if (TouchMode.enabled) ConstPoint(593 + InfoPanel.FRAME_LEFT, -25 + 74) else ConstPoint(size.x + 13, 74)
         equipmentPanel.position = position
     }
 

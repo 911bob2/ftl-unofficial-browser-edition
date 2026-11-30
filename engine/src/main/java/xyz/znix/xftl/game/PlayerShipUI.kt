@@ -4321,9 +4321,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         val store = game.currentBeacon.getStore(game) ?: return
 
+        // the first opening since the ship came to this beacon
+        val arrived = !storeAlreadyOpened
         storeAlreadyOpened = true
 
-        currentWindow = StoreWindow(game, ship, store) {
+        currentWindow = StoreWindow(game, ship, store, arrived) {
             currentWindow = null
         }
     }
@@ -4332,7 +4334,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     fun hsOpenNewStore() {
         val store = game.currentBeacon.getStore(game) ?: return
         storeAlreadyOpened = true
-        currentWindow = StoreWindow(game, ship, store) {
+        currentWindow = StoreWindow(game, ship, store, arrived = true) {
             currentWindow = null
         }
     }

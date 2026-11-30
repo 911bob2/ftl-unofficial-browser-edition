@@ -191,7 +191,10 @@ internal object GameplayParityCrew7Checks {
             val gaps = times.zipWithNext { a, b -> b - a }
             check(gaps.all { abs(it - 1f) < 0.06f }) { "$name throw gaps $gaps" }
             check(log.frames.toSet().containsAll(listOf(0, 1, 2, 3))) { "$name strip frames ${log.frames.toSet()}" }
-            check(log.hits.isNotEmpty() && log.hits.all { it.second > 2.99f * 0.99f }) { "$name hits ${log.hits}" }
+            // Each hit is the (rand%4001 + 3000) / 1000 roll times the race's ranged and melee multipliers
+            // (Multiverse's Crystal deals 0.8), so the floor is 3 times both.
+            val floor = 3f * shooter.rangedDamageMult * shooter.attackDamageMult
+            check(log.hits.isNotEmpty() && log.hits.all { it.second > floor * 0.99f }) { "$name hits ${log.hits} (floor $floor)" }
             out += name
         }
         check("rock" in out) { "No Rock throw checked" }

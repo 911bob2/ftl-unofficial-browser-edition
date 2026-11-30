@@ -97,8 +97,8 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
     private val touchSell by lazy {
         TouchGetBox(
             game, game.translator["button_sell"],
-            { touchSelectedButton()?.blueprint?.let { (it.cost ?: 0) / 2 } },
-            { touchSelectedButton()?.let { !hsLocked(it.blueprint) } == true },
+            { getHoveredBlueprint()?.let { (it.cost ?: 0) / 2 } },
+            { getHoveredBlueprint()?.let { !hsLocked(it) } == true },
             ::touchSellSelected
         )
     }
@@ -203,14 +203,13 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
 
     /**
      * Where the over-capacity box goes: the touch layout has no room left of the window, so it uses the info column below
-     * the info box, as the iPad game does (both boxes at (600, 320), under its info box at (600, -25); ours sits at our
-     * info box's place).
+     * the info box (both boxes at (600, 320), under the info box at (600, -25); ours sits at our info box's place).
      */
     private val overBoxPos: ConstPoint get() = if (TouchMode.enabled) ConstPoint(621, 330) else ConstPoint(-275 - 7, 100)
 
     /**
-     * Touch layout: the over-capacity box shown while both are in use. The original and the iPad draw the item box and
-     * the augment box at one place, the augment box over the item box (Equipment::OnRender 0x53a9f0), so neither can be
+     * Touch layout: the over-capacity box shown while both are in use. The original draws the item box and the augment box
+     * at one place, the augment box over the item box (Equipment::OnRender 0x53a9f0), so neither can be
      * read; the touch layout shows one at a time with Hyperspace's over-capacity page arrows (the multipleOverCapacity
      * pager), turning to the box that took an item last. 4 the item box, 5 the augment box.
      */
@@ -752,13 +751,12 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
         }
 
         touchInfoX = infoPanel.position.x
-        infoPanel.touchBottom = 0
         drawHoveredInfo(infoPanel)
     }
 
-    /** The sell tab's SELL box, below the info [drawInfoPanel] just drew. */
+    /** The sell tab's SELL box, under the description [drawInfoPanel] just drew. */
     fun drawTouchSell(g: Graphics, infoPanel: InfoPanel) {
-        if (getHoveredBlueprint() != null) touchSell.drawBelow(g, infoPanel) else touchSell.hide()
+        if (getHoveredBlueprint() != null) touchSell.drawUnder(g, infoPanel, TouchGetBox.Place.STORE) else touchSell.hide()
     }
 
     private fun drawHoveredInfo(infoPanel: InfoPanel) {
@@ -1288,7 +1286,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
             SELL_EQUIPMENT,
             TOO_MUCH_EQUIPMENT,
             TOO_MANY_CREW,
-            /** The touch crew screen's DISMISSAL box (the iPad game's crew screen; `dismiss_box_title`). */
+            /** The touch crew screen's DISMISSAL box (`dismiss_box_title`). */
             DISMISS_CREW,
         }
     }

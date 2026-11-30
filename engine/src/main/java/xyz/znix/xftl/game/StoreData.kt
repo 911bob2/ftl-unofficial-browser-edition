@@ -66,6 +66,12 @@ class StoreData {
     var hs: xyz.znix.xftl.hs.ship.HsStoreState? = null
 
     /**
+     * Touch layout: the buy tab as its window left it (the page, the item picked or the info box shown), kept with this
+     * store while the window is closed; not saved, so a loaded game starts without it. See StoreWindow.TouchMemory.
+     */
+    var touchMemory: StoreWindow.TouchMemory? = null
+
+    /**
      * The original's Store creation (WorldManager::CreateStore 0x613010 ->
      * Store::OnInit 0x4c3b20 -> 0x4bed80 per section -> 0x4c2710 for the
      * resources), drawing in the original's order from [rand], which is the
