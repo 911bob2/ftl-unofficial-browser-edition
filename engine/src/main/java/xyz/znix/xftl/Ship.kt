@@ -3171,6 +3171,31 @@ class Ship(
         return true
     }
 
+    /**
+     * A save from 2.3.1 or before can hold weapons on the hardpoints of a player ship without a weapon system (the old
+     * [addBlueprint] put them there); the original never has that, so a load moves each to where Equipment::AddWeapon
+     * would have put it: a free cargo box, else the over-capacity box, else EQUIP_FULL's 25 scrap. The weapons already
+     * existed, so no ProjectileFactory draw.
+     */
+    private fun moveSystemlessWeaponsToCargo() {
+        if (!isPlayerShip || weapons != null) return
+        for (hp in hardpoints) {
+            val weapon = hp.weapon?.type ?: continue
+            hp.weapon = null
+            val free = (0 until cargoSlotCount).firstOrNull { cargoAt(it) == null }
+            when {
+                free != null -> setCargoAt(free, weapon)
+                xyz.znix.xftl.hs.ship.HsEquipment.multipleOver(this) -> xyz.znix.xftl.hs.ship.HsEquipment.addOver(this, weapon)
+                cargoBlueprints[4] == null -> {
+                    cargoBlueprints[4] = weapon
+                    overCapacityBoxShown[0] = true
+                    overCapacityLastSlot = 4
+                }
+                else -> scrap += 25
+            }
+        }
+    }
+
     /** [forceCargo] (Hyperspace Equipment::AddToCargo): weapons and drones skip their own slots and go to the cargo. */
     @JvmOverloads
     fun addBlueprint(item: Blueprint, forced: Boolean, forceCargo: Boolean = false): Boolean {
@@ -3203,7 +3228,11 @@ class Ship(
             return storeOverflow(item, forced, 5)
         }
 
-        if (item is AbstractWeaponBlueprint && !forceCargo) {
+        // Equipment::AddWeapon (1.6.14 0x53f180) gives a weapon its own slot only with a weapon system (HasSystem(3));
+        // without one its box loop finds no weapon box that takes it (WeaponEquipBox::CanHoldWeapon 0x762610 is
+        // "has a WeaponSystem"), so it goes to the cargo, else to the over-capacity box. AddDrone (0x53d500) is the
+        // same for a drone and HasSystem(4).
+        if (item is AbstractWeaponBlueprint && !forceCargo && weapons != null) {
             val weaponSlotCount = weaponSlots ?: hardpoints.size
 
             for (slot in 0 until weaponSlotCount) {
@@ -4000,6 +4029,7 @@ class Ship(
         }
 
         if (hs != null) xyz.znix.xftl.hs.ship.HsEquipment.load(this, rootElem.getChild(xyz.znix.xftl.hs.ship.HsShipState.ELEMENT)) { sys.blueprintManager.getOrNull(it) as? Blueprint }
+        moveSystemlessWeaponsToCargo()
 
         // Deserialise explosion (and similar) animations
         for (animElem in rootElem.getChild("animations").getChildren("animation")) {

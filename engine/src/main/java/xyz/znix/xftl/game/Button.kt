@@ -639,7 +639,8 @@ object Buttons {
 
         override val disabled: Boolean get() = empty || customDisabled
 
-        protected val textColour: Colour
+        /** The colour of the box's name and price: StoreBox::OnRender (1.6.14 0x51f4b0), bActive && bHover || bSelected. */
+        protected open val textColour: Colour
             get() = when {
                 disabled -> Constants.SECTOR_CUTOUT_TEXT
                 hovered -> Constants.STORE_BUY_HOVER

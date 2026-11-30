@@ -44,6 +44,10 @@ import xyz.znix.xftl.weapons.DroneBlueprint
  * The first opening after the ship came to the beacon shows the first page and the item's info box without BUY until the
  * next touch. An item bought, changed in the store or no longer able to act never gets BUY back; another store keeps
  * nothing. The desktop layout draws no purchase box and keeps nothing.
+ *
+ * Decision R29-D2: with the hold full, a tapped weapon showed its description without BUY and nothing else. The touch layout's rule for an item the ship cannot take (see [cannotTake]): its box still takes the
+ * finger and is picked; it keeps its off frame, its name and price turn the picked colour while it is picked, and its
+ * info box shows without BUY; no text, sound or tooltip says why.
  */
 internal object GameplayParityTouchPurchaseChecks {
     private class Size(val name: String, val w: Int)
@@ -73,6 +77,7 @@ internal object GameplayParityTouchPurchaseChecks {
             val state = BrowserGameplayParityDiagnostics.fresh(main, container)
             for (size in sizes) results += sweep(state, size, failures)
             results += desktop(state, failures)
+            results += cannotTake(state, failures)
         } finally {
             InfoStack.screenOverride = null
             TouchMode.enabled = touch
@@ -475,5 +480,199 @@ internal object GameplayParityTouchPurchaseChecks {
         val k = Column(again.diagnosticTouchColumn(g))
         if (again.secondBuyTab || k.first != "none") failures += "desktop: the kept buy tab applied (page 2 ${again.secondBuyTab}, ${k.first})"
         return "desktop: no purchase box"
+    }
+
+    /**
+     * An item the ship cannot take, tapped on the touch layout: a weapon and a drone with every weapon, drone and cargo
+     * box full, an augment the ship has (not stackable), an augment with every augment slot taken, a crew member with
+     * the crew full, a system the ship has; under Hyperspace also a custom store's weapon. The box takes the finger: the
+     * item is picked, its info box shows and BUY does not; the box keeps its off frame and its name and price are drawn
+     * in the picked colour (StoreBox::OnRender: bActive && bHover || bSelected) while the finger is on it and after the
+     * lift, and in the plain colour again once another item is picked. Nothing is bought, no scrap moves.
+     *
+     * A Hyperspace custom store at its purchase limit makes its boxes inactive instead (StoreComplete::OnLoop): such a
+     * box shows its info box only while the finger is on it, is not picked, keeps the plain colour. The desktop layout
+     * keeps the plain colour on an inactive box under the mouse.
+     */
+    private fun cannotTake(state: InGameState, failures: MutableList<String>): String {
+        // the sweep's game (a second one would raise the run's memory peak): its ship's hold, augments and crew are
+        // filled here, after every other case
+        val ship = state.player
+        val g = graphics
+        // colours as (r,g,b) 0..255
+        fun rgb(c: xyz.znix.xftl.rendering.Colour) = listOf(c.r, c.g, c.b).joinToString(",", "(", ")") { Math.round(it * 255).toString() }
+        val picked = rgb(xyz.znix.xftl.Constants.STORE_BUY_HOVER)
+        val plain = rgb(xyz.znix.xftl.Constants.SECTOR_CUTOUT_TEXT)
+        fun colour(b: StoreWindow.BuyButton) = rgb(b.diagnosticTextColour)
+        val left = xyz.znix.xftl.sys.Input.MOUSE_LEFT_BUTTON
+        val weapon = pick<AbstractWeaponBlueprint>(state, "LASER_BURST_1")
+        val drone = pick<DroneBlueprint>(state, "COMBAT_1")
+        val race = pick<CrewBlueprint>(state, "human", "engi")
+        val augNames = listOf("SCRAP_COLLECTOR", "AUTO_COOLDOWN", "SHIELD_RECHARGE", "DRONE_SPEED", "FLEET_DISTRACTION",
+            "EXPLOSIVE_REPLICATOR", "ION_ARMOR", "STASIS_POD", "CREW_STIMS", "REPAIR_ARM", "WEAPON_PREIGNITE", "BACKUP_DNA")
+        val augs = augNames.mapNotNull { state.blueprintManager.getOrNull(it) as? AugmentBlueprint }
+        val single = augs.firstOrNull { !it.stackable } ?: error("no augment that does not stack")
+        ship.scrap = 100_000
+        ship.augments.clear()
+        ship.cargoUpdated()
+        var cases = 0
+
+        fun store(fill: StoreData.() -> Unit) = StoreData().apply {
+            fill()
+            availableResources[Resource.MISSILES] = 3
+        }
+        fun open(data: StoreData, w: Int): StoreWindow =
+            StoreWindow(state, ship, data) {}.also { it.placeIn(w, TouchMode.HUD_H); frame(it, g) }
+        fun itemIn(store: StoreWindow, kind: String) = store.diagnosticBuyItems.firstOrNull { it.diagnosticKind.startsWith(kind) }
+
+        TouchMode.enabled = true
+        // a custom store at its purchase limit, with room for the weapon: inactive, its info only under the finger
+        if (xyz.znix.xftl.hs.HS.active) for (size in sizes) {
+            TouchMode.canvasW = size.w
+            InfoStack.screenOverride = intArrayOf(size.w, TouchMode.HUD_H)
+            val what = "${size.name} custom store at its purchase limit"
+            val hs = xyz.znix.xftl.hs.ship.HsStoreState("R30_LIMIT")
+            val page = xyz.znix.xftl.hs.ship.HsStores.Page()
+            val section = xyz.znix.xftl.hs.ship.HsStores.Section(0, "")
+            section.storeBoxes += arrayListOf(xyz.znix.xftl.hs.ship.HsStores.Box(0, weapon, null, null, weapon.cost))
+            page.sections += section
+            hs.pages += page
+            hs.itemPurchaseLimit = 1
+            hs.itemsPurchased = 1
+            val w = open(StoreData().apply { this.hs = hs }, size.w)
+            val item = itemIn(w, "weapon-")
+            if (item == null) { failures += "$what: no weapon box (${w.diagnosticBuyItems.map { it.diagnosticKind }})"; continue }
+            val scrap = ship.scrap
+            val x = item.pos.x + 4
+            val y = item.pos.y + 4
+            w.mouseClick(left, x, y)
+            w.updateUI(x, y)
+            var c = Column(w.diagnosticTouchColumn(g)); cases++
+            if (c.first != "held ${item.diagnosticKind}" || c.rect("control") != null || c.rect("description") == null)
+                failures += "$what, the finger on the weapon: ${c.lines.joinToString(" / ")} (want its info box, nothing picked, no BUY)"
+            if (colour(item) != plain) failures += "$what, the finger on the weapon: drawn in ${colour(item)}, not the plain $plain"
+            w.mouseReleased(left, x, y)
+            c = Column(frame(w, g)); cases++
+            if (c.first != "none" || c.rect("description") != null || c.rect("control") != null)
+                failures += "$what, the finger lifted: ${c.lines.joinToString(" / ")} (want nothing shown)"
+            if (ship.scrap != scrap || weapon in ship.allCargo()) failures += "$what: the weapon bought (scrap ${ship.scrap} of $scrap)"
+        }
+
+        // every weapon, drone and cargo box full
+        while (ship.addBlueprint(weapon, false)) Unit
+        while (ship.addBlueprint(drone, false)) Unit
+        val hold = ship.allCargo().map { it.name }
+        if (!ship.cargoFull() || ship.hasOverflow()) failures += "the hold is not just full: $hold"
+
+        fun case(what: String, w: StoreWindow, kind: String, other: String?) {
+            val item = itemIn(w, kind)
+            if (item == null) { failures += "$what: no $kind box (${w.diagnosticBuyItems.map { it.diagnosticKind }})"; return }
+            if (!item.disabled) { failures += "$what: the box active"; return }
+            if (colour(item) != plain) failures += "$what, not picked: drawn in ${colour(item)}, not the plain $plain"
+            val scrap = ship.scrap
+            val augments = ship.augments.map { it.name }
+            val crew = state.playerCrew.size
+            val x = item.pos.x + 4
+            val y = item.pos.y + 4
+            fun judge(when_: String, c: Column) {
+                cases++
+                if (c.first != "selected ${item.diagnosticKind}" || c.rect("control") != null || c.rect("description") == null)
+                    failures += "$what, $when_: ${c.lines.joinToString(" / ")} (want it picked with its info box, no BUY)"
+                if (colour(item) != picked) failures += "$what, $when_: drawn in ${colour(item)}, not the picked $picked"
+                if (item.hovered || !item.disabled) failures += "$what, $when_: not its off frame (hovered ${item.hovered}, active ${!item.disabled})"
+            }
+            w.mouseClick(left, x, y)
+            w.updateUI(x, y)
+            judge("the finger on it", Column(w.diagnosticTouchColumn(g)))
+            w.mouseReleased(left, x, y)
+            judge("the finger lifted", Column(frame(w, g)))
+            if (w.diagnosticTouchPressBuy()) failures += "$what: a BUY to press"
+            frame(w, g)
+            if (other != null) {
+                val next = itemIn(w, other)
+                if (next == null) failures += "$what: no $other box"
+                else {
+                    w.mouseClick(left, next.pos.x + 4, next.pos.y + 4)
+                    w.mouseReleased(left, next.pos.x + 4, next.pos.y + 4)
+                    val c = Column(frame(w, g)); cases++
+                    if (c.first != "selected ${next.diagnosticKind}") failures += "$what, then $other touched: ${c.first}"
+                    if (colour(item) != plain) failures += "$what, then $other touched: still drawn in ${colour(item)}"
+                }
+            }
+            if (ship.scrap != scrap || ship.allCargo().map { it.name } != hold || ship.hasOverflow() || ship.augments.map { it.name } != augments ||
+                state.playerCrew.size != crew)
+                failures += "$what: bought (scrap ${ship.scrap} of $scrap, hold ${ship.allCargo().map { it.name }}, augments ${ship.augments.map { it.name }}, crew ${state.playerCrew.size} of $crew)"
+        }
+
+        val owned = ship.systems.firstOrNull { s -> ship.systemSlots.any { it.system == s.blueprint } }?.blueprint
+        if (owned == null) failures += "no system of the ship with its slot"
+        for (size in listOf(sizes.first(), sizes.last())) {
+            TouchMode.canvasW = size.w
+            InfoStack.screenOverride = intArrayOf(size.w, TouchMode.HUD_H)
+            val tag = size.name
+            ship.augments.clear()
+            ship.cargoUpdated()
+            case("$tag weapon with the hold full", open(store {
+                sections += StoreData.Section.WEAPONS; weapons += weapon; weapons += null; weapons += null
+            }, size.w), "weapon-", "resource-missiles")
+            case("$tag drone with the hold full", open(store {
+                sections += StoreData.Section.DRONES; drones += drone; drones += null; drones += null
+            }, size.w), "drone-", "resource-missiles")
+            if (owned != null) case("$tag system the ship has", open(store {
+                sections += StoreData.Section.SYSTEMS; systems += owned; systems += null; systems += null
+                systemVariants += -1; systemVariants += -1; systemVariants += -1
+            }, size.w), "system-", "resource-missiles")
+
+            ship.addBlueprint(single, true)
+            case("$tag augment the ship has", open(store {
+                sections += StoreData.Section.AUGMENTS; augments += single; augments += null; augments += null
+            }, size.w), "augment-${single.name}", "resource-missiles")
+            for (aug in augs.filter { it !== single }) if (ship.augments.size < ship.augmentSlotCount) ship.addBlueprint(aug, true)
+            val forSale = augs.firstOrNull { it !in ship.augments }
+            if (forSale == null || ship.augments.size != ship.augmentSlotCount) failures += "$tag: the augment slots are not just full (${ship.augments.size} of ${ship.augmentSlotCount})"
+            else case("$tag augment with every slot taken", open(store {
+                sections += StoreData.Section.AUGMENTS; augments += forSale; augments += null; augments += null
+            }, size.w), "augment-${forSale.name}", "resource-missiles")
+
+            var n = 0
+            fun crewFull() = if (xyz.znix.xftl.hs.HS.active) !xyz.znix.xftl.hs.ship.HsShipState.canFitCrew(ship, state.playerCrew.size, race.name)
+                else state.isPlayerCrewFull
+            while (!crewFull() && n++ < 40) ship.addCrewMember(LivingCrewInfo(state, race, "Crew$n", 0), false)
+            if (!crewFull()) failures += "$tag: the crew is not full after $n"
+            else case("$tag crew member with the crew full", open(store {
+                sections += StoreData.Section.CREW; crew += LivingCrewInfo(state, race, "Name", 0); crew += null; crew += null
+            }, size.w), "crew-", "resource-missiles")
+
+            if (xyz.znix.xftl.hs.HS.active) {
+                val hs = xyz.znix.xftl.hs.ship.HsStoreState("R30_FULL")
+                val page = xyz.znix.xftl.hs.ship.HsStores.Page()
+                val section = xyz.znix.xftl.hs.ship.HsStores.Section(0, "")
+                section.storeBoxes += arrayListOf(xyz.znix.xftl.hs.ship.HsStores.Box(0, weapon, null, null, weapon.cost))
+                page.sections += section
+                hs.pages += page
+                case("$tag custom store weapon with the hold full", open(StoreData().apply { this.hs = hs }, size.w), "weapon-", null)
+            }
+        }
+
+        // the desktop layout: an inactive box under the mouse keeps the plain colour
+        TouchMode.enabled = false
+        TouchMode.canvasW = TouchMode.HUD_W
+        InfoStack.screenOverride = intArrayOf(1280, 720)
+        val desk = StoreWindow(state, ship, store {
+            sections += StoreData.Section.WEAPONS; weapons += weapon; weapons += null; weapons += null
+        }) {}
+        desk.placeIn(1280, 720)
+        desk.draw(g)
+        val box = itemIn(desk, "weapon-")
+        if (box == null) failures += "desktop: no weapon box"
+        else {
+            desk.updateUI(box.pos.x + 4, box.pos.y + 4)
+            desk.draw(g)
+            cases++
+            if (!box.disabled || !box.rawHovered || colour(box) != plain)
+                failures += "desktop weapon with the hold full under the mouse: active ${!box.disabled}, under the mouse ${box.rawHovered}, drawn in ${colour(box)}"
+            desk.updateUI(-1, -1)
+        }
+        return "cannot take: $cases cases"
     }
 }

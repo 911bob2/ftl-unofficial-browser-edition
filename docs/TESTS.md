@@ -827,7 +827,12 @@ tab; BUY that sells an item out (a weapon, fuel, FIX ALL) leaves the info box wi
 sell tab's boxes are 323 wide. A store window opened again shows the same page and item with BUY (weapon, augment, fuel,
 FIX 1, a drone on the second page); the first opening after arriving shows the first page and the info box without BUY
 until the next touch; an item bought, changed in the store or a repair at full hull comes back without BUY or not at
-all; a page tab and another store keep nothing. The desktop layout draws none and keeps nothing.
+all; a page tab and another store keep nothing. The desktop layout draws none and keeps nothing. An item the ship
+cannot take (decision R29-D2: a weapon and a drone with the hold full, an augment owned, an augment with every slot
+taken, a crew member with the crew full, a system the ship has; a Hyperspace custom store's weapon), tapped on 16:9 and
+4:3: picked with its info box and no BUY, its off frame, its name and price in the picked colour under the finger and
+after the lift, the plain colour once another item is picked, nothing bought; a custom store at its purchase limit
+shows the info box only while the finger is on the box; the desktop layout keeps the plain colour.
 
 Info boxes and the control under them (player report 202; `gameplay-parity`'s `GameplayParityInfoBoxChecks`, every
 mode): on a phone's touch canvas (1707 x 768), a tablet's (1024 x 768) and the desktop's (1280 x 720; a phone held
@@ -978,6 +983,10 @@ layout's hover shows `max_weapons`, `max_drones`, `max_augments`. Multiverse's
 multipleOverCapacity changes only the event rewards (`Equipment::IsCompletelyFull`), not the store boxes' own room test
 (oracle session `r29oc-full`). With a cargo box free the weapon is bought into it, and a drone control bought with the hold
 full gets its drone in its own drone box.
+Its `GameplayParityNoWeaponsChecks.run` step (also under mods) takes the Kestrel's weapon and drone systems away: a
+weapon from the console path or an event's reward and a drone go to the hold, never to a hardpoint (Equipment::AddWeapon
+needs the weapon system), the next weapon with the hold full to the over-capacity box, the equipment screen has no weapon
+or drone boxes, and a save holding a hardpoint weapon without the system loads with it in the hold (oracle `r30nw-flag`).
 `tests/hs-mv-tutorial.mjs` (F3) compares Multiverse's tutorial with the original's, see [TUTORIAL.md](TUTORIAL.md#multiverse-tutorial).
 `tests/diagnostics-full.mjs` runs the Tests page's All tests as a player would (no `navigator.webdriver`), optionally with
 Hyperspace and Multiverse added through the Mods panel (`DIAG_MOD_FILES`, `DIAG_ONLY=<ids>` for a part); it is not in a

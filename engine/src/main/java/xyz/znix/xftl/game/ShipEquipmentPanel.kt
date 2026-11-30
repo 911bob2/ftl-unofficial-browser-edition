@@ -268,6 +268,16 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
             Constants.JUMP_DISABLED_TEXT
         )
 
+        // Equipment::OnRender (1.6.14 0x53a9f0, and Hyperspace's CustomEquipment::OnRender): "equipment_no_system" over
+        // the weapon boxes without a weapon system (HasSystem(3)) and over the drone boxes without a drone system.
+        if (ship.weapons == null) {
+            missingSystemFont.drawString(
+                position.x + 108f,
+                position.y + 117f,
+                game.translator["equipment_no_system"],
+                Constants.SECTOR_CUTOUT_TEXT
+            )
+        }
         if (ship.drones == null) {
             missingSystemFont.drawString(
                 position.x + 108f,
@@ -278,7 +288,6 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
         }
         if (hsUi) {
             // CustomEquipment::OnRender: the missing system's dummy boxes at the configured opacity, and the page counters.
-            if (ship.weapons == null) missingSystemFont.drawString(position.x + 108f, position.y + 117f, game.translator["equipment_no_system"], Constants.SECTOR_CUTOUT_TEXT)
             for ((x, y, img) in hsDummies) game.getImg(img).draw(position.x + x, position.y + y, Colour(1f, 1f, 1f, xyz.znix.xftl.hs.HS.cfg().dummyEquipmentSlotsOpacity))
             if (hsAugPageCount > 1) {
                 val t = "${hsAugPage + 1}/$hsAugPageCount"
@@ -440,14 +449,16 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
         // Note: I think all the playable ships have weaponSlots set?
         weaponButtons.clear()
         hsDummies.clear()
-        val hsNoWeapons = hsUi && ship.weapons == null
+        // Equipment::OnRender and Equipment::ValidBox (1.6.14 0x53a9f0, 0x53d790): without a weapon system the weapon
+        // boxes are neither drawn nor hovered nor drop targets (Hyperspace's CustomEquipment keeps that and may draw them
+        // faintly, showDummyEquipmentSlots).
+        val noWeapons = ship.weapons == null
         val weaponSlotCount = ship.weaponSlots ?: 4
-        if (hsNoWeapons) {
-            // CustomEquipment::OnRender: without a weapon system the boxes are not drawn, only (showDummyEquipmentSlots) faintly.
+        if (noWeapons && hsUi) {
             if (xyz.znix.xftl.hs.HS.cfg().showDummyEquipmentSlots)
                 for (i in 0 until weaponSlotCount) hsDummies += Triple(slotX(weaponSlotCount, i), 70, "img/upgradeUI/Equipment/box_weapons_off.png")
         }
-        for (i in 0 until (if (hsNoWeapons) 0 else weaponSlotCount)) {
+        for (i in 0 until (if (noWeapons) 0 else weaponSlotCount)) {
             val weapon = ship.hardpoints[i].weapon
 
             val images = ButtonImageSet.selected(game, "img/upgradeUI/Equipment/box_weapons", true)

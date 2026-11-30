@@ -520,8 +520,11 @@ on yet.
   the tip and a system's levels move 45 lower, a crew member's skills 35 (none on the sell tab, which shows no tip). The
   store's item, crew and repair boxes are 323 wide (the sell tab's cargo boxes too), a crew member's 40 higher
   (Hyperspace's custom store keeps it in place); FIX 1 / FIX ALL show the repair's title and text. The box shows only
-  while it can act (the ship can take the item, a level is left); a selection stays over the sell tab and back; BUY that
-  sells an item out leaves its info box until the next touch. The store keeps its buy tab while closed
+  while it can act (the ship can take the item, a level is left); an item the ship cannot take (no free box, the augment
+  owned or every augment slot taken, the crew full, the system owned) is picked all the same: its box keeps its off
+  frame, its name and price take the picked colour and its info box shows, without BUY and without any other text,
+  sound or tooltip. A Hyperspace custom store at its purchase limit shows a box's info only while the finger is on it.
+  A selection stays over the sell tab and back; BUY that sells an item out leaves its info box until the next touch. The store keeps its buy tab while closed
   (`StoreData.touchMemory`, not saved): opened again it shows the same page and the item picked with BUY (or the info
   box shown without it); the first opening after the ship came to the beacon shows the first page and the item's info
   box without BUY until the next touch. An item bought, changed in the store or no longer able to act gets no BUY; a

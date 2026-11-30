@@ -98,8 +98,11 @@ object TouchProbe {
         val blueprint = (b as? xyz.znix.xftl.game.Buttons.BlueprintButton)?.let { runCatching { it.blueprint?.name }.getOrNull() }
         val key = runCatching { b.javaClass.getMethod("getNameKey").invoke(b) as? String }.getOrNull()
         val system = runCatching { (b.javaClass.getMethod("getSystem").invoke(b) as? xyz.znix.xftl.AbstractSystem)?.blueprint?.name }.getOrNull()
+        // a store item's name and price colour (0..255), where the build tells it
+        val text = runCatching { b.javaClass.getMethod("getDiagnosticTextColour").invoke(b) as? xyz.znix.xftl.rendering.Colour }.getOrNull()
+            ?.let { c -> listOf(c.r, c.g, c.b).map { Math.round(it * 255) } }
         return mapOf("cls" to b.javaClass.name.substringAfterLast('.'), "bp" to blueprint, "key" to key, "system" to system,
-            "r" to listOf(b.pos.x, b.pos.y, b.size.x, b.size.y), "disabled" to b.disabled)
+            "r" to listOf(b.pos.x, b.pos.y, b.size.x, b.size.y), "disabled" to b.disabled, "text" to text)
     }
 
     /**

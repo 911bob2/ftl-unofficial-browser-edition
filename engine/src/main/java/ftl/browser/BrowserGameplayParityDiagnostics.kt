@@ -89,6 +89,7 @@ object BrowserGameplayParityDiagnostics {
             vanillaStep("GameplayParityStoresChecks.run") { GameplayParityStoresChecks.run(main, container) }
             step("overflowAugmentStore") { GameplayParityStoresChecks.overflowAugmentStore(main, container) }
             step("overflowStorePurchase") { GameplayParityStoresChecks.overflowStorePurchase(main, container) }
+            step("GameplayParityNoWeaponsChecks.run") { GameplayParityNoWeaponsChecks.run(main, container) }
             step("GameplayParityCombatRulesChecks.run") { GameplayParityCombatRulesChecks.run(main, container) }
             step("GameplayParityShipRulesChecks.run") { GameplayParityShipRulesChecks.run(main, container) }
             step("GameplayParityDronesCrewChecks.run") { GameplayParityDronesCrewChecks.run(main, container) }

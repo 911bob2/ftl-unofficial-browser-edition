@@ -102,12 +102,15 @@ class StoreWindow(
 
     // Touch layout: a finger on an item selects it, shown like a hovered item with its info box and BUY; only BUY spends
     // the scrap. The finger can slide to another item. While BUY is active, touches over the info column change nothing;
-    // anywhere else, a touch away from every item clears the selection. BUY shows only while the ship can take the item.
+    // anywhere else, a touch away from every item clears the selection. BUY shows only while the ship can take the item;
+    // an item it cannot take is selected all the same, with its info box and no BUY ([BuyButton.touchCannotTake]).
     private var touchSelected: BuyButton? = null
     private var touchFingerDown = false
     private var touchPressedBuy = false
     /** The item BUY just sold out (or the repair it finished): its info box stays, without BUY, until the next touch. */
     private var touchSoldInfo: BuyButton? = null
+    /** An inactive item under the finger ([BuyButton.touchHeldInfo]): its info box shows, without BUY, until the finger lifts. */
+    private var touchHeld: BuyButton? = null
     /** The buy tab's selection (its place among the buy tab's items) while the sell tab is shown: it comes back with the buy tab. */
     private var touchKept = -1
     /** The item BUY bought from while the buy tab's items are made again (its place among them, and the item). */
@@ -163,6 +166,7 @@ class StoreWindow(
             if (now == null) touchSoldInfo = item
         }
         touchSelected?.let { if (it !in buttons || !it.touchSelectable) touchSelected = null }
+        touchHeld?.let { if (it !in buttons || !it.touchHeldInfo) touchHeld = null }
         touchRemember(items)
     }
 
@@ -387,10 +391,12 @@ class StoreWindow(
             touchSettle()
             val selected = touchSelected
             val sold = touchSoldInfo
+            val held = touchHeld
             when {
                 sellTab -> touchBuy.hide()
                 selected != null -> drawBuyInfo(g, selected.narrowInfo) { selected.drawInfoPanel(g) }
                 sold != null -> { drawBuyInfo(g, sold.narrowInfo) { sold.drawSoldInfo(g) }; touchBuy.hide() }
+                held != null -> { drawBuyInfo(g, held.narrowInfo) { held.drawInfoPanel(g) }; touchBuy.hide() }
                 else -> touchBuy.hide()
             }
         } else {
@@ -497,14 +503,15 @@ class StoreWindow(
     }
 
     /**
-     * For the checks: the touch layout's info column as it is drawn now: "selected <class>" (or "sold <class>", or
-     * "none"), "control x y w h" (the BUY box, when drawn) and "button x y w h" (its button), then the boxes
+     * For the checks: the touch layout's info column as it is drawn now: "selected <class>" (or "sold <class>",
+     * "held <class>", or "none"), "control x y w h" (the BUY box, when drawn) and "button x y w h" (its button), then the boxes
      * (InfoPanel.drawnBoxes), one per line.
      */
     fun diagnosticTouchColumn(g: Graphics): String {
         draw(g)
         val lines = ArrayList<String>()
-        lines += touchSelected?.let { "selected " + it.diagnosticKind } ?: touchSoldInfo?.let { "sold " + it.diagnosticKind } ?: "none"
+        lines += touchSelected?.let { "selected " + it.diagnosticKind } ?: touchSoldInfo?.let { "sold " + it.diagnosticKind }
+            ?: touchHeld?.let { "held " + it.diagnosticKind } ?: "none"
         touchBuy?.diagnosticRect()?.let { lines += "control ${it.joinToString(" ")}" }
         touchBuy?.diagnosticButton()?.let { lines += "button ${it.joinToString(" ")}" }
         lines += infoPanel.drawnBoxes
@@ -1266,6 +1273,13 @@ class StoreWindow(
         override val empty: Boolean get() = box.count <= 0 || box.blueprint == null
         override val price: Int get() = box.cost
 
+        // StoreComplete::OnLoop makes every section box inactive at the purchase limit (button.SetActive(false)), which
+        // is not the ship being unable to take the item: on the touch layout such a box shows its info box only while
+        // the finger is on it, is not picked and keeps the plain colour.
+        override val touchSelectable: Boolean get() = !empty && !hs.limitReached
+        override val touchHeldInfo: Boolean get() = !empty && hs.limitReached
+        override val touchCannotTake: Boolean get() = !hs.limitReached && super.touchCannotTake
+
         private val systemSlot
             get() = (box.blueprint as? xyz.znix.xftl.systems.SystemBlueprint)?.let { s -> ship.systemSlots.lastOrNull { it.system == s } }
 
@@ -1506,11 +1520,13 @@ class StoreWindow(
         return null
     }
 
-    /** The item under the finger, or none: see [touchSelected]. */
+    /** The item under the finger, or none: see [touchSelected] (and [touchHeld] for an inactive one). */
     private fun touchPick(x: Int, y: Int) {
         if (touchPressedBuy) return
         if (touchBuy?.disabled == false && touchSelected != null && x - TouchMode.hudX >= TOUCH_INFO_X) return
-        touchSelected = buttons.lastOrNull { it is BuyButton && it.touchSelectable && it.contains(x, y) } as BuyButton?
+        val under = buttons.lastOrNull { it is BuyButton && (it.touchSelectable || it.touchHeldInfo) && it.contains(x, y) } as BuyButton?
+        touchSelected = under?.takeIf { it.touchSelectable }
+        touchHeld = under?.takeIf { !it.touchSelectable }
     }
 
     override fun mouseClick(button: Int, x: Int, y: Int) {
@@ -1551,6 +1567,7 @@ class StoreWindow(
         if (button == Input.MOUSE_LEFT_BUTTON) {
             touchFingerDown = false
             touchPressedBuy = false
+            touchHeld = null
             hsConfirm?.let { val p = scaleWindowPoint(x, y); it.mouseReleased(button, p.x, p.y) }
             if (infoPanel.scrollDragging) { infoPanel.scrollRelease(); return }
         }
@@ -1595,6 +1612,7 @@ class StoreWindow(
         val selected = touchSelected
         val shown = touchSoldInfo
         for (btn in buttons) {
+            if (btn is BuyButton) btn.touchMarked = btn === selected || btn === shown
             when {
                 btn !is BuyButton -> btn.update(x, y)
                 // the item picked, or the one whose info box shows without BUY (kept from an earlier visit), looks picked
@@ -1628,6 +1646,26 @@ class StoreWindow(
 
         /** Touch layout: whether a finger can select this. An item the ship can't take still shows its info. */
         open val touchSelectable: Boolean get() = !empty
+
+        /**
+         * Touch layout: an item the ship cannot take (no free weapon, drone or cargo box; the augment owned and not
+         * stackable, or every augment slot taken; the crew full; the system owned or not fitting). Its box still takes
+         * the finger: picked, it keeps its off frame and draws its name and price in the picked colour, its info box
+         * shows and BUY does not. Nothing else tells why: no text, sound or tooltip.
+         */
+        open val touchCannotTake: Boolean get() = customDisabled && !empty
+
+        /** Touch layout: an inactive box that still holds its item: its info box shows only while the finger is on it. */
+        open val touchHeldInfo: Boolean get() = false
+
+        /** Touch layout: this item is picked, or its info box shows without BUY (set by each update). */
+        var touchMarked = false
+
+        override val textColour: Colour
+            get() = if (touchMarked && touchCannotTake && TouchMode.enabled) Constants.STORE_BUY_HOVER else super.textColour
+
+        /** For the checks: the colour of this item's name and price as drawn now. */
+        val diagnosticTextColour: Colour get() = textColour
 
         /** Touch layout: the BUY button's press, with the checks and confirmations of a click. */
         fun touchBuy() = click(Input.MOUSE_LEFT_BUTTON)
@@ -1763,6 +1801,7 @@ class StoreWindow(
 
         /** Touch layout: a finger selects a repair only while the hull is damaged. */
         override val touchSelectable: Boolean get() = !customDisabled
+        override val touchCannotTake: Boolean get() = false
         override val narrowInfo: Boolean get() = true
         override val touchWhat: Any get() = RepairInfo(nameKey.removeSuffix("_button"))
 
