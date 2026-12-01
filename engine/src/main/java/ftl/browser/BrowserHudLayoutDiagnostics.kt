@@ -43,6 +43,9 @@ internal object BrowserHudLayoutDiagnostics {
      * A Custom arrangement that differs from Wide: the crew list in the left middle; touch: the status bar in the top
      * middle, mouse: the target box in the right middle and the status bar a little in from the corner.
      */
+    /** The same test arrangement for another check (GameplayParityTargetShipChecks): a touch canvas [w] wide, or the mouse layout. */
+    internal fun customPlacesFor(touch: Boolean, w: Int): Map<Group, Place> = customPlaces(Size("", touch, w, 0))
+
     private fun customPlaces(size: Size): Map<Group, Place> = if (size.touch) mapOf(
         // the status bar in the top middle; on the 4:3 tablet's canvas it stays in its corner: the bar with a mod's pieces
         // in its row (Multiverse's) reaches below the target box's top, so in the middle it would cover more of the box

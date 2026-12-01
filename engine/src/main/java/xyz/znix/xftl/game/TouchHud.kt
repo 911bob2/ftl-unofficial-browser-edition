@@ -128,13 +128,13 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         val t = focusT
         val w = (292 + (1 - t) * (if (boss) 250 else 140)).roundToInt()
         val h = (381 + (1 - t) * 153).roundToInt()
-        val x = if (boss) 491 - 30 + (542 - w) else 491 + 80 + (432 - w)
+        val x = if (boss) TouchExtras.TARGET_BOX_LEFT + (542 - w) else 491 + 80 + (432 - w)
         val y = 72 + (534 - h) / 2
         return intArrayOf(x, y, w, h)
     }
 
     /** The target box at its largest (the enemy in focus), block coordinates: the group's extent (HudLayout). */
-    private fun targetBoxLargest(boss: Boolean): IntArray = if (boss) intArrayOf(461, 72, 542, 534) else intArrayOf(571, 72, 432, 534)
+    private fun targetBoxLargest(boss: Boolean): IntArray = if (boss) intArrayOf(TouchExtras.TARGET_BOX_LEFT, 72, 542, 534) else intArrayOf(571, 72, 432, 534)
 
     /** The player's ship's origin on the canvas at the current focus: its scale goes about the hull's centre. */
     fun layOutPlayerShip(offset: Point, player: xyz.znix.xftl.Ship) {
@@ -239,7 +239,6 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         val scale = if (need > room && need > 0f) maxOf(0.5f, room / need) else 1f
         var x = extras.placeTop(TouchExtras.Zone.BEFORE_SHIP, SHIP_X.toFloat(), scale)
         shipButton.x = x.roundToInt()
-        extras.placeTop(TouchExtras.Zone.SECOND_ROW, x, scale, 80f, 59f)
         x = extras.placeTop(TouchExtras.Zone.AFTER_SHIP, shipButton.x + SHIP_STEP, scale)
         if (storeHere) {
             storeButton.x = (x + 3).roundToInt()

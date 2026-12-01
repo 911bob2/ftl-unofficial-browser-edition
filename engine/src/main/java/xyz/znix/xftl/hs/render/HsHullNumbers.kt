@@ -156,8 +156,9 @@ object HsHullNumbers {
 
     /**
      * The touch layout's target box has no title strip and so no number field: the number stands after the HULL label,
-     * left-aligned at [x] and centred on the label's art ([labelTop], [labelHeight]) by its digits' extents, in the
-     * indicator's font and RenderTarget's colours.
+     * left-aligned at [x] and centred on the label's tab ([labelTop], [labelHeight]: its drawn rows) by its digits'
+     * extents, in the indicator's font and RenderTarget's colours. Digits taller than the tab (num_font's 14 rows on the
+     * 12-row tab) stand over its top and bottom alike.
      */
     @JvmStatic
     fun drawEnemyBesideLabel(content: xyz.znix.xftl.game.InGameState.GameContent, hull: Int, hostile: Boolean,

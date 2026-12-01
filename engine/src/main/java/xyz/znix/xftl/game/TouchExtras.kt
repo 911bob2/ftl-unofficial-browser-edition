@@ -251,7 +251,7 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
         for (p in pieces.values) {
             if (p.zone != zone) continue
             val d = p.desk ?: continue
-            // The desktop draws top-bar buttons' images from y 22 (the second row's from 80); the touch layout's from 1.
+            // The desktop draws top-bar buttons' images from y 22; the touch layout's from 1.
             p.s = scale
             p.ox = at - d[0] * scale
             p.oy = touchTop - deskTop * scale
@@ -264,9 +264,9 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
     fun topWidth(zone: Zone): Float = pieces.values.filter { it.zone == zone && it.desk != null }.sumOf { (width(it) + 3).toDouble() }.toFloat()
 
     /**
-     * Places everything but the top row. The shelf runs under the touch status from [shelfLeft] to [shelfRight] (the
-     * FTL_BUTTON drawing at its right end), the crew zone under the crew list's station buttons at [crewY], the dock
-     * above the pause button.
+     * Places everything but the top row. The shelf runs under the touch status from [SHELF_LEFT] to [SHELF_RIGHT] (the
+     * FTL_BUTTON drawing at its right end; the status corner's pieces and a second row's from the left, in the desktop
+     * HUD's list order), the crew zone under the crew list's station buttons at [crewY], the dock above the pause button.
      */
     fun placeRest(crewX: Int, crewY: Int, stationsRight: Int, stationsY: Int, canvasW: Int, hudX: Int) {
         // Shelf: right end first, its solid art's right edge at the end and its middle on the shelf's.
@@ -278,7 +278,9 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
             p.oy = SHELF_Y + SHELF_H / 2 - (sd[1] + sd[3]) / 2 * p.s
             right = p.solidPlace()[0] - SHELF_GAP
         }
-        shelfRow(zoned(Zone.SHELF), SHELF_LEFT.toFloat(), right, SHELF_Y.toFloat(), SHELF_H, 1.25f)
+        // A second row's buttons (`<location>` 0) on the shelf too: under the top row as on the desktop (y 80 there, right
+        // of the FTL button), where the touch layout has the target box's top instead.
+        shelfRow(zoned(Zone.SHELF, Zone.SECOND_ROW), SHELF_LEFT.toFloat(), right, SHELF_Y.toFloat(), SHELF_H, 1.25f)
         // Crew page arrows beside the station buttons, the rest under them.
         var x = stationsRight + 8f
         for (p in zoned(Zone.CREW_PAGE)) {
@@ -333,7 +335,7 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
         return floatArrayOf(fs, (canvasW - 1280 * fs) / 2 - hudX, (TouchMode.HUD_H - 720 * fs) / 2)
     }
 
-    private fun zoned(zone: Zone) = pieces.values.filter { it.zone == zone && it.desk != null }.onEach { it.placed = true }
+    private fun zoned(vararg zones: Zone) = pieces.values.filter { it.zone in zones && it.desk != null }.onEach { it.placed = true }
 
     private fun fit(p: Piece, h: Float, most: Float) {
         val d = p.desk!!
@@ -549,7 +551,20 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
         private const val MIN_TARGET = 40f
 
         const val SHELF_LEFT = 8
-        const val SHELF_RIGHT = 506
+
+        /**
+         * The target box's left edge at its largest, HUD block coordinates: the boss frame's, 30 left of the combat origin
+         * (491) at the enemy's focus (TouchHud.targetBox). The normal box starts at 571.
+         */
+        const val TARGET_BOX_LEFT = 491 - 30
+
+        /**
+         * The shelf's right end: [SHELF_GAP] short of the target box at its largest ([TARGET_BOX_LEFT]), so nothing on
+         * it (the FTL_BUTTON drawing, Multiverse's speed control, ends here) meets the box's labels in either box, at
+         * either focus, in Original and in Wide (which only moves the box away from the status bar). It ran to 506, under
+         * the scrap counter's right end, and the speed control lay over the boss frame's HULL label and hull number.
+         */
+        const val SHELF_RIGHT = TARGET_BOX_LEFT - 12
         const val SHELF_Y = 63
         const val SHELF_H = 46f
 

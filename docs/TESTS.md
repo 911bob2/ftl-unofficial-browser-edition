@@ -913,14 +913,54 @@ nothing while it runs, a jump ends it and frees the system. Each enemy blueprint
 fights 30 s; at least one uses it. The touch cases failed before the temporal panel had its two buttons (one button,
 pressed at no point of the box).
 
-`gameplay-parity`'s `GameplayParityHullNumberChecks` (player report r28-2, vanilla, F2, F3) finds the target box's hull
-number as the pixels that change when it is hidden (`HsHullNumbers.diagnosticHide`). Vanilla: none on either layout
-(1.6.14 draws none). Hyperspace, mouse layout: placed by `enemyText` (centred at x, in its rows) and red for a hostile
-ship, also in the first language that has its own `enemyText` (F2: es at 1008). Touch layout, at both focus states on a
-4:3, an S23 Ultra (3088 x 1440) and a 2400 x 1080 canvas: just after the box's HULL label, centred on the label's drawn
-rows, inside the box, on no pixel of the hull bar.
-Before the fix the touch number kept the mouse layout's offset from the box corner (on the box's top frame) and every
-language used the English place. `hsRuntimeProbe("hull-shots")` returns the frames of those cases (evidence only).
+`gameplay-parity`'s `GameplayParityHullNumberChecks` (player reports r28-2 and r31, vanilla, F2, F3) finds the target
+box's hull number as the pixels that change when it is hidden (`HsHullNumbers.diagnosticHide`). Vanilla: none on either
+layout (1.6.14 draws none). Hyperspace, mouse layout: placed by `enemyText` (centred at x, in its rows) and red for a
+hostile ship, also in the first language that has its own `enemyText` (F2: es at 1008); in the boss frame (the
+Flagship Constructions, when drawn in it) the digits' bounds equal the HS oracle's (r31s-f2/f3: `bossText` in the title
+field) within a pixel. Touch layout, in Original, Wide and Custom (the box at the right below the top buttons) at both
+focus states on a 4:3, an S23 Ultra (3088 x 1440) and a 2000 x 900 canvas, at the phone in Wide in every language, and
+the Flagship Constructions (BOSS_SPECIAL, Multiverse's boss box) in each layout: just after the box's HULL label;
+centred on the label's tab, whose drawn rows the check measures in the frame (12) and holds against the rows the number
+is centred on; within the tab's rows, or for digits taller than the tab (num_font's 14) over its top and bottom by one
+row each; two clear rows or more above the hull bar and on none of its pixels; inside the box. Wide and Custom frames
+are drawn as wide as the canvas, so a box at the right edge is read whole. The tab must be drawn (no other HUD element
+over it; until r31 Multiverse's speed control covered it in the Original layout's boss frame on the phone, and the check
+let the label's rows stand in). One exception, named in the result: where the number's font is the size-by-ID fallback
+in the language (Multiverse's type 3 in Japanese and Chinese, 3 px) only a speck may change after the label, as the
+original prints it (HS oracle r31h-f3-ja, r31h-f3-zh-hans). Before r28 the touch number kept the mouse layout's offset from the box corner (on the box's top
+frame) and every language used the English place; round 28 centred it on 14 rows, two below the tab, so it hung 2 rows
+(num_font) or 1 row (Multiverse's type 3) under the tab. `hsRuntimeProbe("hull-shots")` returns the frames of those
+cases (evidence only).
+
+`gameplay-parity`'s `GameplayParityTargetShipChecks` (player report r31, Multiverse's "Flagship Construction" low in the
+touch target box; vanilla, F2, F3) spawns BOSS_SPECIAL, BOSS_DEMO, MANTIS_FIGHTER and, with Multiverse, the Hyperspace
+bosses FLAGSHIP_CONSTRUCTION and MU_KYLE (yOffset 160) on the touch layout (a 2000 x 900 phone's canvas, the 4:3 tablet's;
+both focus states) and the mouse layout (1280 x 720, 2000 x 900, 1024 x 768 windows) in Original, Wide and Custom:
+BOSS_SPECIAL and BOSS_DEMO get the boss frame (CombatControl::AddEnemyShip by name; oracle r31s-f2/f3), the ship stands at
+the native place from the box (mouse: the oracle's targetPosition; touch: the touch layout's boss and normal places, a Hyperspace
+boss lower by its yOffset less 120), Wide and Custom move it with the box, the touch rooms stay in the box and the
+mouse layout's player ship is at 150 beside a boss frame. Before the fix both names had the normal box, where the layout's
+VERTICAL moved the ship. `hsRuntimeProbe("ship-box <blueprint,...> [nopng] [event=NAME]")` returns the frames and rectangles
+of those cases (evidence only).
+
+`gameplay-parity`'s `GameplayParityTargetBoxClearChecks` (r31, Multiverse's speed control over the boss frame's HULL
+label on a phone; vanilla, F2, F3): no other HUD element is drawn over the target box's labels and bars, the strip from
+the box's top edge to the shield row's bottom (title, class and relationship, HULL label, hull number and bar, SHIELDS
+label and bubbles; `HostileShipUI.diagnosticLabelStrip`). A covered pixel is one that changes when what the HUD draws after
+the box is left out (`InGameState.diagnosticHideHudOverTarget`; the player's ship with the touch focus stays, it is the
+scene), the same in two renders of each state. Cases: touch on a 2000 x 900 phone's, an S23 Ultra's and a 4:3 canvas,
+mouse in 1280 x 720, 2000 x 900, 21:9 and 1024 x 768 windows; Original, Wide and Custom (the hud-layout arrangement);
+MANTIS_FIGHTER (normal box), BOSS_SPECIAL and, with Multiverse, FLAGSHIP_CONSTRUCTION (boss frames); both touch focus
+states; Multiverse's speed control in its three looks (`speedui_setting` 1, 2, 0) at Original's boss frame; with
+Hyperspace a made-up mod's event buttons at `<location>` 0 to 4 and a `<customLocation>` in the status corner. A failure
+names the pieces over the strip (touch: TouchExtras keys and zones; mouse: the scripts' render stages). The rooms are
+reported, not checked (the touch pause banner lies over the box's lower part). Before r31 it failed on the
+touch speed control over every boss frame in Original (all canvases) and on the 4:3 canvas in Wide and Custom, a
+`<location>` 0 button over every touch box (it stood in a second row from the ship button), and in the mouse layout on
+the top row (Multiverse's storage button, the options button's glow, mod buttons) drawn over the box, which
+CommandGui::RenderStatic draws after it. `hsRuntimeProbe("box-clear [nopng]")` returns the cases' frames and rectangles
+(evidence only).
 
 `gameplay-parity`'s `GameplayParityCrewlessChecks` holds report 201, ships without a starting crew (vanilla, F2, F3):
 `everyPlayerShipStarts` (player ships of the loaded data, all layouts: the run starts, two seconds on it is not over,

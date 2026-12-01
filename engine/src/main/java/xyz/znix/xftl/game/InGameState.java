@@ -1517,6 +1517,12 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         g.popTransform();
     }
 
+    /**
+     * Checks only: leave out what the HUD draws after the target box (the player's HUD, the pause banner), so a check
+     * can tell which of the box's pixels another HUD element covers.
+     */
+    public static boolean diagnosticHideHudOverTarget = false;
+
     /** CommandGui::RenderStatic: the scene and HUD (everything but the tooltip). */
     private void renderStatic(@NotNull GameContainer container, @NotNull Graphics g) throws SlickException {
         // CommandGui::RenderStatic (0x535070): the planet and the fleet (not the backdrop) shrink by 0.05 zoom.
@@ -1593,7 +1599,10 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         g.pushTransform();
         g.translate(shakeX, shakeY);
 
+        // CommandGui::RenderStatic (0x535070) draws the top row (FTLButton::OnRender 0x559650 with Hyperspace's event
+        // buttons and the FTL_BUTTON render event, then the ship, store and options buttons) before the target window.
         if (touchHud != null) touchHud.renderTopButtons(g);
+        else shipUI.renderTopRow(g);
 
         // CommandGui::RenderStatic (1.6.9 0x520a70, 1.6.14 0x535070) draws CombatControl::OnRenderCombat, which holds
         // the enemy's target window, before the crew, the systems, the weapons and ShipStatus: what a Hyperspace script
@@ -1608,16 +1617,17 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             hostileShipUI.render(container, g, hoveredRoom, enemyInteriorVisible, enemyIsHostile);
         }
 
-        if (touchHud == null) shipUI.render(container, g);
+        if (touchHud == null && !diagnosticHideHudOverTarget) shipUI.render(container, g);
         if (touchHud != null) {
+            // the player's ship with the focus lies over the target box (TouchHud): the scene, not the HUD
             if (luaPlayer >= 0 && touchHud.getPlayerOnTop()) renderPlayerShip(g);
-            shipUI.render(container, g);
+            if (!diagnosticHideHudOverTarget) shipUI.render(container, g);
         }
 
         // Draw the paused text before the UI, so the UI goes on top. CommandGui::OnLoop
         // (0x00536770) sets menu_pause while any focus window is open, which shows it too. The new location's
         // event box is already open (hidden) during the arrival animation, so PAUSED shows from the switch.
-        if (touchHud == null && (paused || focusPaused || (shipUI.isWindowOpen() && !shipUI.isGameOverOpen()) || arrivalEventsPending)) {
+        if (touchHud == null && !diagnosticHideHudOverTarget && (paused || focusPaused || (shipUI.isWindowOpen() && !shipUI.isGameOverOpen()) || arrivalEventsPending)) {
             // CommandGui's pause banner (0x00532a10): Text_pause1 opaque, Text_pause2
             // pulsing over it and the hint in white at alpha 0.6 + 0.3 * pulse. The
             // pulse is a 0-0.75 triangle advanced at 1/s only while the banner shows.

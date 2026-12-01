@@ -30,10 +30,11 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         private const val TOUCH_HULL_NUMBER_GAP = 4
 
         /**
-         * The rows of the label art (box_hostiles_smallbar_*.png) that are drawn: the top 14 of the image's 20; the rest is
-         * transparent and lies over the hull bar, so the touch box's number is centred on these rows to stay off the bar.
+         * The HULL label's tab: the rows of box_hostiles_smallbar_middle.png and _right.png that are drawn, the top 12 of
+         * their 19 (only the left piece's foot reaches lower, beside the hull bar). The touch box's number is centred on
+         * these rows; a font whose digits are taller than the tab stands over both edges alike.
          */
-        private const val HULL_LABEL_ART_ROWS = 14
+        private const val HULL_LABEL_TAB_ROWS = 12
 
         /** CombatControl's origin on the 1280x720 canvas (measured against the original). */
         private const val COMBAT_ORIGIN_X = 747
@@ -311,8 +312,9 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
 
         // Hyperspace places the hull number in screen coordinates of the 1280-wide frame, where the box image's corner
         // is fixed: that frame's (0,0) is at -(that corner) here, so the number keeps to the box wherever it is drawn.
-        drawHullAndShields(g, textX, boxY, filter, textColour, isHostile,
+        val stripBottom = drawHullAndShields(g, textX, boxY, filter, textColour, isHostile,
             floatArrayOf(-(1280 - (box.width - rightGlow) - rightMargin).f, -(vanillaBoxY - topGlow).f))
+        noteLabelStrip(g, boxX.f, boxY.f, boxRightX.f, stripBottom.f)
 
         // The original's target box shows the enemy's power bars with level 3 sensors, but never the flagship's. Hyperspace
         // (CustomBoss.cpp RenderTarget hook) draws a boss's boxes again afterwards, with the bars when the sensors show them.
@@ -365,22 +367,44 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
     }
 
     /**
-     * The HULL label's rectangle (left, top, right, bottom) as last drawn, in the frame the box was drawn in (the touch
-     * layout: the HUD block's, [TouchMode.hudX] left of the screen's). Test-only.
+     * The HULL label's tab (left, top, right, bottom: the art's right end and the row below the tab) as last drawn, in
+     * the frame the box was drawn in (the touch layout: the HUD block's moved by its layout group, [TouchMode.hudX] plus
+     * HudLayout's ENEMY shift left of the screen's). Test-only.
      */
     var diagnosticHullLabel: IntArray? = null
         private set
 
     /**
+     * The box's labels and bars as last drawn: from the box's top edge across its width down to the shield row's bottom
+     * (the title, class and relationship, the HULL label, number and bar, the SHIELDS label and bubbles), framebuffer
+     * pixels x0, y0, x1, y1. What no other HUD element may cover. Test-only.
+     */
+    var diagnosticLabelStrip: IntArray? = null
+        private set
+
+    private val stripPoint = FloatArray(2)
+
+    /** [diagnosticLabelStrip] from the box-local rectangle ([x0], [y0]) - ([x1], [y1]) under [g]'s transform. */
+    private fun noteLabelStrip(g: Graphics, x0: Float, y0: Float, x1: Float, y1: Float) {
+        g.map(x0, y0, stripPoint)
+        val ax = stripPoint[0]
+        val ay = stripPoint[1]
+        g.map(x1, y1, stripPoint)
+        diagnosticLabelStrip = intArrayOf(Math.floor(minOf(ax, stripPoint[0]).toDouble()).toInt(), Math.floor(minOf(ay, stripPoint[1]).toDouble()).toInt(),
+            Math.ceil(maxOf(ax, stripPoint[0]).toDouble()).toInt(), Math.ceil(maxOf(ay, stripPoint[1]).toDouble()).toInt())
+    }
+
+    /**
      * [numberOrigin]: the mouse layout's box, where Hyperspace's hull number takes its place from the 1280 x 720 frame
      * (that frame's (0,0) in the box-local frame); null for the touch layout's box, where it follows the HULL label.
+     * Answers the bottom of what it drew (the shield row's, or the hull bar's for a ship without shields).
      */
     private fun drawHullAndShields(g: Graphics, textX: Int, boxY: Int, filter: Colour, textColour: Colour,
-                                   isHostile: Boolean, numberOrigin: FloatArray?) {
+                                   isHostile: Boolean, numberOrigin: FloatArray?): Int {
         // Draw the hull level
         val hullY = boxY + 20 + 4
         val labelRight = renderSmallbar(textX, hullY, "status_hull", filter, textColour)
-        val labelHeight = HULL_LABEL_ART_ROWS
+        val labelHeight = HULL_LABEL_TAB_ROWS
         diagnosticHullLabel = intArrayOf(textX, hullY, labelRight, hullY + labelHeight)
         var hpWidth = 11 * enemy.health
         val hpX = textX + 5
@@ -413,15 +437,17 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
                 xyz.znix.xftl.hs.render.HsHullNumbers.drawEnemy(game.content, enemy.health, isHostile, boss, language,
                     numberOrigin[0], numberOrigin[1])
             } else {
-                // One gap after the HULL label's art, centred on its drawn rows (clear of the hull bar below).
+                // One gap after the HULL label's art, centred on its tab's drawn rows (clear of the hull bar below).
                 xyz.znix.xftl.hs.render.HsHullNumbers.drawEnemyBesideLabel(game.content, enemy.health, isHostile, boss,
                     language, (labelRight + TOUCH_HULL_NUMBER_GAP).f, hullY.f, labelHeight.f)
             }
         }
 
+        var bottom = hpY + hull.height
         enemy.shields?.let { shields ->
             // Draw the shield bubbles
             val shieldsY = hullY + 27
+            bottom = shieldsY + 15 + shieldIconStandard.height
             renderSmallbar(textX, shieldsY, "status_shields", filter, textColour)
 
             var bubbleX = textX + 8
@@ -457,6 +483,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
             } else if (shields.rechargeTimer != 0f) {
                 // Draw the charge bar
                 shieldChargeBar.draw(textX + 5, shieldsY + 39)
+                bottom = maxOf(bottom, shieldsY + 39 + shieldChargeBar.height)
 
                 val progress = shields.rechargeTimer / shields.rechargeDelay
                 val colour = when {
@@ -469,6 +496,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
                 g.fillRect(textX.f + 5 + 3, shieldsY.f + 39 + 3, width, 6f)
             }
         }
+        return bottom
     }
 
     private fun faded(colour: Colour, alpha: Float) = Colour(colour.r, colour.g, colour.b, colour.a * alpha)
@@ -502,9 +530,16 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         }
 
         val graphWidth = (enemy.rooms.maxOf { it.x + it.width } - enemy.rooms.minOf { it.x }) * Constants.ROOM_SIZE
+        // The ship's place at full size, from the combat origin (491, 0): in the boss frame 270 right of the box's left
+        // edge less half the room graph and 95 under its top (the desktop's are 264 and 120), the layout's VERTICAL not
+        // added; otherwise 295 less half the graph and the layout's VERTICAL + 85 under the box's top (as on the desktop).
+        // A Hyperspace <bossShip> keeps its yOffset less the default 120 (CombatControl::AddEnemyShip hook). Its desktop
+        // place is also 3 px left of the boss frame's own (CustomEvents.cpp: boxPosition.x + 261); that is left out here,
+        // so the widest (Multiverse's MU_KYLE, 385 px of rooms) stays inside the box at the small focus.
+        val hsBoss = enemy.hsBossShip?.takeIf { enemy.boss?.useBossShipUI != true }
         val originX = if (boss) 491 + 240 - graphWidth / 2f + (542 - w) / 2f
         else 491 + 295 - graphWidth / 2f + (432 - w) / 2f + 20 * (1 - s)
-        val originY = if (boss) 167f else enemy.type.layoutShift.y + 157f
+        val originY = if (boss) 72f + 95 + (hsBoss?.let { it.yOffset - 120 } ?: 0) else enemy.type.layoutShift.y + 157f
         val graphHeight = (enemy.rooms.maxOf { it.y + it.height } - enemy.rooms.minOf { it.y }) * Constants.ROOM_SIZE
         val shipX = originX + (1 - s) * graphWidth / 2f
         val shipY = originY + (1 - s) * graphHeight / 2f
@@ -543,7 +578,8 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         touchAnchor = TouchPointers.Anchor.shift("target", floatArrayOf(desktopLeft.f, vanillaBoxY.f,
             (desktopLeft + box.width - leftGlow - rightGlow).f, (vanillaBoxY + box.height).f),
             (x - desktopLeft + hudX - TouchMode.hudX).f, (y - vanillaBoxY + hudY).f)
-        drawHullAndShields(g, x + 4, y - 7, filter, textColour, isHostile, null)
+        val stripBottom = drawHullAndShields(g, x + 4, y - 7, filter, textColour, isHostile, null)
+        noteLabelStrip(g, x.f, y.f, (x + w).f, stripBottom.f)
 
         // The class and relationship fade out as the box shrinks.
         val labelAlpha = 1f - hud.focusAmount

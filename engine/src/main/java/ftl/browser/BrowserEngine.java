@@ -174,7 +174,9 @@ public final class BrowserEngine {
     @JSExport public static String hudLayoutChecks(){return BrowserHudLayoutDiagnostics.INSTANCE.run(game,container);}
     @JSExport public static String hudLayoutSpawnEnemy(){return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState state?BrowserHudLayoutDiagnostics.INSTANCE.spawnEnemy(state):null;}
     /** The frame the current screen draws, in game units: 1280 x 720, or in flight under Wide or Custom the view's shape (HudLayout.desktopFrame). */
-    private static int[] frame(){return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState?xyz.znix.xftl.game.HudLayout.desktopFrame(viewW,viewH):new int[]{1280,720};}
+    /** Diagnostics that draw a touch canvas whole (GameplayParityTargetShipChecks): the frame as Android's, canvas wide x 768; 0 = off. */
+    static int diagnosticFrameW=0,diagnosticFrameH=0;
+    private static int[] frame(){if(diagnosticFrameW>0)return new int[]{diagnosticFrameW,diagnosticFrameH};return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState?xyz.znix.xftl.game.HudLayout.desktopFrame(viewW,viewH):new int[]{1280,720};}
     @JSExport public static int frameWidth(){return frame()[0];}
     @JSExport public static int frameHeight(){return frame()[1];}
     /** The game bar's Layout setting (web/layout-setting.mjs): "original", "wide" or "custom", and Custom's places. */

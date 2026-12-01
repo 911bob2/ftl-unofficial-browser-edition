@@ -792,6 +792,12 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
     private val buttons = ArrayList<Button>()
 
+    /**
+     * The mouse layout's top row in [buttons]: the jump button (with the FTL_BUTTON render event), Hyperspace's event
+     * buttons, the ship, store and options buttons, which [renderTopRow] draws before the target box.
+     */
+    private val topRow = ArrayList<Button>()
+
     /** Diagnostics (round 14 UI probe): the open windows and the Hyperspace event queue. */
     val diagnosticWindows: String get() = "window=${currentWindow?.javaClass?.simpleName} pause=${pauseWindow?.javaClass?.simpleName} queue=${xyz.znix.xftl.hs.events.HsEvents.eventQueue.joinToString(",") { it.event }}"
 
@@ -1272,6 +1278,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
     fun updateButtons() {
         buttons.clear()
+        topRow.clear()
         systemsBarButtons.clear()
         subSystemButtons.clear()
         computeSystemsBarScale()
@@ -1336,12 +1343,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             }.apply { renderScale = buttonScale }
             nextPos += ConstPoint(step(88, 17), 0)
             buttons += store
+            topRow += store
             storeButtonRef = store
         }
         if (hsButtons != null) {
             nextPos = ConstPoint(hsButtons.optionsX, nextPos.y)
-            for ((def, at) in hsButtons.positions)
-                buttons += xyz.znix.xftl.hs.render.HsEventButtons.button(game, def, at + statusShift) { !ship.disabled }
+            for ((def, at) in hsButtons.positions) {
+                val b = xyz.znix.xftl.hs.render.HsEventButtons.button(game, def, at + statusShift) { !ship.disabled }
+                buttons += b
+                topRow += b
+            }
         }
 
         val settings = SimpleButton(
@@ -1358,6 +1369,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         buttons += jump
         buttons += ship
         buttons += settings
+        topRow += jump
+        topRow += ship
+        topRow += settings
 
         // The touch layout draws no desktop HUD, which is where the rest of the list is built: the crew list's page
         // arrows join here, and the list counts as built, so a change of the event buttons builds it again.
@@ -2531,17 +2545,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (HudLayout.on) reportLayoutExtents()
 
         // Draw the buttons last, so they don't disappear for a frame
-        // when they're updated.
+        // when they're updated. The top row was drawn before the target box (renderTopRow).
         for (button in buttons) {
             if (button in subSystemButtons) continue
+            if (topRow.any { it === button }) continue
             val s = button.renderScale
-            if (HS.luaActive && button is Buttons.JumpButton) {
-                // Hyperspace FTL_BUTTON render event around FTLButton::OnRender
-                val luaFtl = xyz.znix.xftl.hs.render.HsRenderEvents.pre(xyz.znix.xftl.hs.lua.LuaApi.RE_FTL_BUTTON)
-                if (luaFtl >= 0) drawButton(g, button, s)
-                xyz.znix.xftl.hs.render.HsRenderEvents.post(xyz.znix.xftl.hs.lua.LuaApi.RE_FTL_BUTTON, luaFtl)
-                continue
-            }
             if (s == 1f) {
                 button.draw(g)
                 continue
@@ -3325,6 +3333,28 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // Add the tint over all the regular game stuff to make the window clearer.
         g.colour = Colour(0f, 0f, 0f, 0.65f)
         g.fillRect(0, 0, width, height)
+    }
+
+    /**
+     * The mouse layout's top row ([topRow]), drawn before the target box as CommandGui::RenderStatic (0x535070) does:
+     * FTLButton::OnRender (0x559650, which Hyperspace's event buttons and the FTL_BUTTON render event go with), the ship,
+     * store and options buttons, then CombatControl::OnRenderCombat (0x57c940). So the box lies over a top-row piece that
+     * reaches it (HS oracle r31s-f3, Multiverse's boss frame over its storage button) instead of under it.
+     */
+    fun renderTopRow(g: Graphics) {
+        if (touch != null) return
+        for (button in buttons) {
+            if (topRow.none { it === button }) continue
+            val s = button.renderScale
+            if (HS.luaActive && button is Buttons.JumpButton) {
+                // Hyperspace FTL_BUTTON render event around FTLButton::OnRender
+                val luaFtl = xyz.znix.xftl.hs.render.HsRenderEvents.pre(xyz.znix.xftl.hs.lua.LuaApi.RE_FTL_BUTTON)
+                if (luaFtl >= 0) drawButton(g, button, s)
+                xyz.znix.xftl.hs.render.HsRenderEvents.post(xyz.znix.xftl.hs.lua.LuaApi.RE_FTL_BUTTON, luaFtl)
+                continue
+            }
+            drawButton(g, button, s)
+        }
     }
 
     /** One HUD button at its touch scale (the loop in [render]). */

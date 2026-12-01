@@ -573,10 +573,12 @@ on yet.
   desktop click at the matching desktop point: a button's own mouseDown, or for Lua drawing the mouse resting there for a
   drawn frame, then ON_MOUSE_L_BUTTON_DOWN and UP. A held finger shows the hover image and tooltip.
   Places: event buttons by their `<location>` in the top row, in Hyperspace's order (1 before the ship button, 2 after it,
-  3 after the store, 4 on; 0 a second row), all smaller when they would reach Options; the hazards go in the gap left.
+  3 after the store, 4 on), all smaller when they would reach Options; the hazards go in the gap left. A second row's
+  (`<location>` 0, y 80 on the desktop) go on the shelf: the touch layout has the target box's top under the top row.
   Anything else by where the desktop draws it: top bar to the top row, status corner (Multiverse's jukebox, toggle and
-  recall buttons, the addon icons) to a shelf under the touch status, the FTL_BUTTON drawing at the shelf's right end
-  under the scrap counter, the crew corner under the station buttons (page arrows beside them), the rest (More Info, a
+  recall buttons, the addon icons) to a shelf under the touch status, the FTL_BUTTON drawing at the shelf's right end,
+  12 px short of the boss frame's left edge (x 461 of the block; before r31 the shelf ran to 506 and Multiverse's speed
+  control lay over the boss frame's HULL label), the crew corner under the station buttons (page arrows beside them), the rest (More Info, a
   mod's customLocation button) to a dock above Pause. A piece drawn in several far places, or larger than a button, keeps
   the desktop layout fitted to the canvas.
   The shelf keeps the desktop's sizes relative to each other: one scale for all its pieces (the tallest image fills the

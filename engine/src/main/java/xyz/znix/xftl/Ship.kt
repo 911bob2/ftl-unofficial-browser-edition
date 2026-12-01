@@ -76,7 +76,14 @@ class Ship(
      */
     var browserMaxHealth: Int? = null
     val isPlayerShip: Boolean get() = type.isPlayerShip
-    val isUsingBossUI: Boolean get() = (boss?.useBossShipUI ?: false) || hsBossShip != null
+    /**
+     * The target box's boss frame (CombatControl's boss_visual): CombatControl::AddEnemyShip (1.6.14 0x57ce70) sets it
+     * for a ship whose blueprint is named BOSS_SPECIAL (the Advanced Edition's "Flagship Construction") or BOSS_DEMO,
+     * and for a boss (CompleteShip::IsBoss); CommandGui::AddEnemyShip (0x5326b0) moves the player's ship 50 left for the
+     * same ships. The touch layout's box does the same. Hyperspace adds its `<bossShip>` list (oracle r31s-f2, r31s-f3:
+     * boss_visual true for both names, in vanilla data and Multiverse).
+     */
+    val isUsingBossUI: Boolean get() = (boss?.useBossShipUI ?: false) || hsBossShip != null || type.name == "BOSS_SPECIAL" || type.name == "BOSS_DEMO"
 
     /**
      * Hyperspace `<bossShip>`: an enemy whose blueprint is listed gets the flagship's box (the CombatControl /

@@ -251,6 +251,8 @@ object TouchProbe {
                     "hull" to e.health, "superShield" to e.superShield, "sysHealth" to e.systems.sumOf { it.undamagedEnergy }, "dead" to e.isDead,
                     "offsetX" to e.offset.x, "offsetY" to e.offset.y,
                     "originX" to probe.x, "originY" to probe.y, "rooms" to rooms,
+                    // the target box's labels and bars as last drawn, framebuffer pixels x0, y0, x1, y1
+                    "labelStrip" to game.enemyShipUI?.diagnosticLabelStrip?.toList(),
                 )
             }
         }

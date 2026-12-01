@@ -24,6 +24,8 @@ object BrowserHsRuntimeDiagnostics {
         return when (parts[0]) {
             "mn" -> BrowserMissingNamesDiagnostics.probe(main, container, parts.drop(1))
             "hull-shots" -> GameplayParityHullNumberChecks.shots(main, container, BrowserEngine.diagnosticGraphics())
+            "ship-box" -> GameplayParityTargetShipChecks.shots(main, container, BrowserEngine.diagnosticGraphics(), parts.drop(1))
+            "box-clear" -> GameplayParityTargetBoxClearChecks.shots(main, container, BrowserEngine.diagnosticGraphics(), parts.drop(1))
             "mn-show" -> BrowserMissingNamesDiagnostics.show(main, parts[1])
             "ma" -> BrowserMissingAnimDiagnostics.trace(main, container, parts[1])
             "arty" -> BrowserDiagnostics.artilleryTrace(main, container, parts[1], parts.getOrNull(2)?.toInt() ?: 120, parts.getOrNull(3) == "stay")
