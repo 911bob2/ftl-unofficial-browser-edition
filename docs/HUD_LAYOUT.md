@@ -21,7 +21,21 @@ button; the pause button with the subsystems and the dock above it), **subsystem
 Each group is drawn translated by its shift and the pointer is mapped back by the same shift, so what takes a click or a
 finger is what is drawn. Everything placed relative to a group follows it: tooltips, the tutorial's pointers, the engines
 warning, weapon and drone boxes, Hyperspace More Info (with the subsystems), the intruders warning (with the ship).
-SpaceStatus (the hazard warnings) lies in the status bar's top strip and moves with it.
+A box's cooldown bar is part of the systems group's place.
+
+SpaceStatus (the hazard icons and DANGER!, the hazard countdown such as SOLAR FLARE IMMINENT, the flagship's power surge
+message) goes with the status bar. Wide and Custom have no original here; the pieces keep the game's relation to the bar:
+
+- Website: all of it moves with the bar, as the game draws it inside the bar's place (the countdown at 825, 30 of it).
+- Touch: the game puts the icons at the top, in the middle of the gap between the top row and the options button, and the
+  two messages under the bar (the countdown centred 243 right of its left edge, its top 124 down; the surge message at
+  255, 130). Wide and Custom: the icons in the bar's strip, in the middle of the free stretch right of the top row (up
+  to the options button, another group standing in the strip, or the screen's safe edge), on the bar's left when the
+  right stretch is narrower than the icons and the left one wider, kept on the screen; a finger finds them where they
+  are drawn and the tooltip hangs under them. The messages stand under the bar, or as far over it when the screen has
+  no room under it.
+- A solar flare's or pulsar's flash is centred on the frame. The game centres it on its own screens (1280×720, the
+  1024×768 touch block); on a wider touch canvas and the website's Wide and Custom frames the middle is ours.
 
 ## Mods
 

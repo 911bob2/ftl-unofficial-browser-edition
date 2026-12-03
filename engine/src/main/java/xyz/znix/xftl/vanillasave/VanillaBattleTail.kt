@@ -29,6 +29,9 @@ object VanillaBattleTail {
     class Battle {
         var player: List<WeaponState> = emptyList()
         var nearby: List<WeaponState>? = null
+        /** Each artillery's ProjectileFactory::SaveState, the player's and the nearby ship's (ImportBattleState loads them back). */
+        var playerArtillery: List<WeaponState> = emptyList()
+        var nearbyArtillery: List<WeaponState>? = null
         var shotsInFlight: Int = 0
         /** The battle states were found by the end-of-file search (shots or asteroids in SpaceManager::SaveSpace). */
         var searched = false
@@ -87,7 +90,7 @@ object VanillaBattleTail {
         }
 
         val ships = listOfNotNull(save.ship, nearbyShip)
-        fun rest(from: Int): List<List<WeaponState>>? {
+        fun rest(from: Int): List<ShipBattle>? {
             val q = VanillaSaveReader(data)
             q.seek(from)
             return try {
@@ -105,19 +108,23 @@ object VanillaBattleTail {
             }
         }
 
-        val states: List<List<WeaponState>> = if (searchFrom < 0) {
+        val states: List<ShipBattle> = if (searchFrom < 0) {
             rest(r.pos) ?: return null
         } else {
             battle.searched = true
             (searchFrom until data.size).firstNotNullOfOrNull { rest(it) } ?: return null
         }
-        battle.player = states[0]
-        battle.nearby = states.getOrNull(1)
+        battle.player = states[0].weapons
+        battle.nearby = states.getOrNull(1)?.weapons
+        battle.playerArtillery = states[0].artillery
+        battle.nearbyArtillery = states.getOrNull(1)?.artillery
         return battle
     }
 
     /** ShipManager::ExportBattleState of [ship] (its systems and lists from the ship section). */
-    private fun battleState(r: VanillaSaveReader, ship: VanillaSaveData.ShipData, content: NativeContent): List<WeaponState> {
+    private class ShipBattle(val weapons: List<WeaponState>, val artillery: List<WeaponState>)
+
+    private fun battleState(r: VanillaSaveReader, ship: VanillaSaveData.ShipData, content: NativeContent): ShipBattle {
         fun has(slot: String) = (ship.systems[slot]?.capacity ?: 0) > 0
         if (has("drones")) {
             for (drone in ship.drones) {
@@ -136,6 +143,7 @@ object VanillaBattleTail {
             r.int(); r.int()
         }
         val weapons = ArrayList<WeaponState>()
+        val artillery = ArrayList<WeaponState>()
         if (has("weapons")) {
             val n = r.int()
             if (n != ship.weapons.size) throw Bad("weapons $n of ${ship.weapons.size}")
@@ -144,7 +152,7 @@ object VanillaBattleTail {
         if (has("artillery")) {
             val n = content.artilleryCount(ship.blueprint)
             if (n < 0) throw Bad("artillery")
-            repeat(n) { factory(r) }
+            repeat(n) { artillery += factory(r) }
         }
         // SaveSuperDrones: name, state, deployed, a flag, powered
         val supers = r.int()
@@ -154,7 +162,7 @@ object VanillaBattleTail {
             droneState(r, content.droneType(name) ?: throw Bad("drone $name"))
             bool(r); bool(r); bool(r)
         }
-        return weapons
+        return ShipBattle(weapons, artillery)
     }
 
     /** ProjectileFactory::SaveState (0x40c900). */

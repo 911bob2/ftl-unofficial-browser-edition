@@ -55,6 +55,12 @@ class WarningFlasher(
     }
     private val warningText: String = game.translator["warning_warning"]
 
+    /**
+     * How tall the message is drawn from its native top ([placeNative]): WARNING! 24 above the text when it has it, the
+     * lines 18 apart, the last one's glyphs and glow 26 high.
+     */
+    val drawnHeight: Int get() = (if (warningWarning) 24 else 0) + 18 * (textLines.size - 1) + 26
+
     private val font = game.getFont("HL1", 2f)
 
     private var stopTime: Long = 0

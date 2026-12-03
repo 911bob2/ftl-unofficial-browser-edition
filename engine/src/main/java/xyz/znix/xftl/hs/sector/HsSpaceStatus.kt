@@ -39,6 +39,17 @@ object HsSpaceStatus {
     @JvmStatic
     fun hazards(env: AbstractEnvironment): List<Int> = env.hsStackHazards
 
+    /**
+     * Where the middle of [n] icons (and the warning text under them, which CustomSpaceStatus centres under the row) stands
+     * from the middle of a single icon: 0 for one, 36 for two, 0 for three, then 36 further left per icon.
+     */
+    @JvmStatic
+    fun rowCentreOffset(n: Int): Int = if (n < 2) 0 else (if (n > 2) (2 - n) * 72 else 0) + 36 * (n - 1)
+
+    /** The tooltip names of [env]'s hazards in the order the icons are drawn (MouseMove's names). */
+    @JvmStatic
+    fun tips(env: AbstractEnvironment, target: Int, inFleet: Boolean): List<String> = hazards(env).map { tip(it, target, inFleet) }
+
     /** The icon image of [hazard] (warningImages[hazard], warningPdsAll for an ASB on both ships). */
     private fun icon(hazard: Int, target: Int): String = when {
         (hazard == PDS || hazard == PDS_FRIENDLY) && target == 2 -> "danger_pds_neutral"

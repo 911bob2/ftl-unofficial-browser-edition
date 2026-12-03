@@ -267,7 +267,8 @@ mods the save played through Continue and saved in the engine's format, then for
 (`nativeImportProbe`) the converted run and the run saved from it and loaded again against what the original saved: ship,
 name, hull, fuel, missiles, drone parts, scrap, sector, beacons, crew (name, race, health), systems, weapons, drones,
 augments, cargo, and the profile's layouts, achievements, scores and games; for a save left mid-fight (`van-a1`, `van-cx`)
-also each weapon's charge of both ships (`charges`, `enemyCharges`, the fraction of its charge time, within 0.01).
+also each weapon's charge of both ships (`charges`, `enemyCharges`, the fraction of its charge time, within 0.01), and
+for `van-arty` (saved at the start beacon after 22 s of charge) the artillery's (`artilleryCharges`, 0.445).
 
 The files are real saves of the original (never in Git): vanilla from `tools/native-capture/` sessions, Hyperspace and
 Multiverse from `tools/hs-oracle/` sessions that play a few beacons and Save and Quit. `expect.json` comes from an independent
@@ -961,6 +962,70 @@ touch speed control over every boss frame in Original (all canvases) and on the 
 the top row (Multiverse's storage button, the options button's glow, mod buttons) drawn over the box, which
 CommandGui::RenderStatic draws after it. `hsRuntimeProbe("box-clear [nopng]")` returns the cases' frames and rectangles
 (evidence only).
+
+`gameplay-parity`'s `GameplayParityR32StormChecks` (r32, a player's touch HUD in an ion storm; vanilla, F2, F3): the
+reactor bars the reactor cannot give now are drawn as SystemControl::RenderPowerBar draws every bar from
+PowerManager::GetMaxPower() + the battery's up, GetPowerBars' "damaged" bar in (40, 210, 230): the 1 px outline and one
+line from the bottom-left corner to the top-right, column c of the 28 x 7 bar at row round((1 - c / 27) * 6)
+(`ReactorBars`). Read from the rendered frame for the mouse layout (1280 x 720) and the touch layout (4:3 and 2000 x 900
+canvases): in a nebula with an ion storm with power spare and with all of it in use, with a 25-bar reactor, after the
+storm (none), and under Hyperspace with a reactor loss status and after it is cleared; every other bar must not look
+lost, and a bar in use is GetPowerBars' plain outline in white (the touch column drew it in (235, 245, 229) before r32b). Under Hyperspace the mouse layout's "+N" over a column of more than 29 bars counts the spare power once (60 bars in
+a storm, none used: "+3"), and so do the HS oracle's columns of 31 to 70 bars (`r32t-f2`: 40 bars in a storm, 2 in use:
+white "+" over 27 bars with 20..26 crossed; 60/2 "+1", 70/2 "+6", 70/3 "+5"; no storm 35/2 "+6", 31/2 "+2"). Before r32 the touch column drew the lost bars as plain outlines, the mouse layout's line
+started a row below the bar, and "+N" took the storm's bars off twice. Oracle sessions: `tools/hs-oracle/sessions/r32-storm.json`
+(F2, F3), `r32-trace.json` (F2 "+N", F3 the Multiverse storm column; run from a tree whose tracer boots MV), `tools/native-capture/sessions/r32-storm-van.json` (1.6.14). Also in Settings > Screen's Wide (touch 2000 x 900) and Custom with the
+systems bar moved (touch 2000 x 900, mouse 21:9): the bars read at the moved reactor column.
+
+`gameplay-parity`'s `GameplayParityR32ArtyChecks` (r32, a player's report: the touch artillery bar grew with power;
+vanilla, F2, F3): the Federation cruisers A and C and, with Multiverse, PLAYER_SHIP_FLAGSHIP_3 (two artillery systems),
+each artillery at power 0..4, charge 0, 1/4, 1/2, 3/4 and full and with a hacking pulse, the HUD rendered on the mouse
+and the touch layout. Mouse: the box picture is `button_artillery_<max(1, power)>` and the bar (int)(charge x (1.5 - 0.25
+power) x the weapon's cooldown) high (Hyperspace: floor(charge x 10 x (6 - power))), white, (207, 70, 253) while hacked.
+Touch: the cooldown bar is `bar_<5 - power>` (unpowered: `bar_4` while charge is left, none when empty), its mask from
+the row `touchCooldownMaskTop` gives, white or the hack colour; the full bar shrinks from power 1 to 4. Hover text: the
+artillery box's description is the weapon's `<tooltip>` (the flak artillery's own words), and Hyperspace's aim button
+shows that tooltip and its `aim_artillery<n>` hotkey line. Before r32 the touch bar was `bar_<power>` in the icon colour,
+vanilla's mouse bar stayed white while hacked, and both texts were wrong. The draw paths record what they drew
+(`Artillery.browserBarDrawn`, `TouchHud.diagnosticCooldownBars`). `hsRuntimeProbe("arty-shots [ships]")` returns frames
+(evidence only). Android: `TouchLockCooldownTest.artilleryBarShrinksWithPower`.
+
+`gameplay-parity`'s `GameplayParityR32HazChecks` (r32, the hazard HUD on the touch layout and the flash; vanilla, F2,
+F3), on a 4:3 and a 2000 x 900 phone canvas: an ion storm's nebula and storm icons and DANGER! are centred on the touch
+spot (the middle of what the row adds to the frame within 3 px, whatever the icon art, as Multiverse's; a lone nebula
+icon too); a finger held on each storm icon gives its tooltip, hanging still at (the icon's box middle before centring -
+80, 90), none right of the icons; SOLAR FLARE / ION PULSE IMMINENT (flare or pulse 3 s against 20 s away) centred at x
+243 with its top at y 124, and the desktop's at (825, 30); the stage-2 flagship's POWER SURGE DETECTED under WARNING! at
+(255, 130); the flash at its peak centred on the screen (the flare's alpha from the red channel, weighted by its square:
+x 640 on 1280 x 720, 512 on the 4:3 canvas). Before r32 the pair stood 36 px right of the spot, the touch layout drew no
+countdown, surge message or hazard tooltip, and the flash was centred on (640, 360) whatever the screen.
+`hsRuntimeProbe("r32-haz")` returns frames (storm, flare countdown, flash per layout), `hsRuntimeProbe("r32-haz-run")`
+runs the check alone.
+Its `GameplayParityR32LayoutChecks` cases (r32b, [HUD_LAYOUT.md](HUD_LAYOUT.md)): the player's 2000 x 900 phone in
+Wide (a camera cutout 82 units in) and Custom arrangements (status bar centred lower, at the bottom, at the right edge;
+options button left of the top row, on 2000 x 900 and 4:3), what each piece adds to the whole frame (two render pairs, so
+a storm's lightning does not count): the storm row centred in the free stretch beside the top row in the bar's strip and
+off the bar, a finger on each drawn icon giving its tooltip on the screen, SOLAR FLARE IMMINENT and the flagship's surge
+under the bar (243, 124 and 255, 130 from its corner; over it with no room under it), the website's countdown at (825,
+30) of the moved bar and its storm row where Original has it moved with the bar, the flash centred on the Wide frames,
+and the artillery's charge bar inside the moved systems group's place (touch: where Original has it beside its box, a
+finger on the box opens it). Before r32b the touch
+countdown stayed at the block's (243, 124) (259 units off the bar in the player's Wide), the row stayed at the top and
+went onto the bar with the options button left of it, the messages left the screen with the bar at the bottom, the
+website's countdown stayed at (825, 30) of the frame, and the systems group's place ended 4 px short of a last box's
+cooldown bar. `hsRuntimeProbe("r32-wide")` returns frames of the arrangements.
+
+`gameplay-parity`'s `GameplayParityR32ChargeChecks` (r32, the artillery charge over time; vanilla, F2, F3), on the
+Federation cruiser run at 30 frames a second: alone at the start beacon the artillery charges 1 charge-second per second
+at every power (5 after 5 s at power 1..4; full = 40 s x (1.5 - 0.25 x power)), fills at four bars on time and holds full
+with no shot for 26 s; unpowered it drains 6 s a second, a hacking pulse 1 s a second; next to a ship that is not hostile
+it holds full and never fires; at a hostile ship a full charge fires within 2 frames and the next volley comes one full
+charge later; while the target's cloak is up the charge stands still and a full one waits, and it fires within 2 frames
+of the cloak going down; a save and load keeps the charge, a jump empties it; the mouse bar (`browserBarDrawn`) only
+grows and the touch mask (`diagnosticCooldownBars`, level 5 - power) only rises during a real charge at power 1 and 4;
+in HS/MV with `ARTILLERY_ORDER` the targetable artillery charges the same and waits full for the aim. Ours matched the
+original before r32 (live traces in the r32-charge report); the check keeps it. `hsRuntimeProbe("r32-charge")` returns the
+charge and volley time series (`R32C` rows), `hsRuntimeProbe("r32-charge-run")` runs the check alone.
 
 `gameplay-parity`'s `GameplayParityCrewlessChecks` holds report 201, ships without a starting crew (vanilla, F2, F3):
 `everyPlayerShipStarts` (player ships of the loaded data, all layouts: the run starts, two seconds on it is not over,

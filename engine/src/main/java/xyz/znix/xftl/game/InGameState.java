@@ -621,6 +621,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // skipped (they can only be lost if vanilla bought a system our
         // layout has no slot for, which the dat doesn't allow for player
         // ships).
+        int artilleryIndex = 0;
         for (Element sysElem : new ArrayList<>(xml.getChild("systems").getChildren("system"))) {
             String xftlName = sysElem.getAttributeValue("name");
             String slot = vanillaSlotForXftlName(xftlName);
@@ -648,6 +649,15 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             }
             if (xftlName.equals("cloaking")) {
                 sysElem.setAttribute("cloakingTicks", Float.toString(vs.getCloakTicks() / VanillaSaveFormat.TICKS_PER_SECOND));
+            }
+            if (xftlName.equals("artillery")) {
+                // ShipManager::ImportBattleState (1.6.14 0x4abab0) loads each artillery's ProjectileFactory::SaveState
+                // back: the charge as saved, the same share of a full one (cooldown.second follows the power).
+                java.util.List<xyz.znix.xftl.vanillasave.VanillaBattleTail.WeaponState> arts = data.getBattle() == null ? null
+                    : ownCrewIsPlayer ? data.getBattle().getPlayerArtillery() : data.getBattle().getNearbyArtillery();
+                if (arts != null && artilleryIndex < arts.size() && arts.get(artilleryIndex).getChargeGoal() > 0f)
+                    sysElem.setAttribute("charge", Float.toString(Math.min(1f, arts.get(artilleryIndex).getCharge() / arts.get(artilleryIndex).getChargeGoal())));
+                artilleryIndex++;
             }
         }
 

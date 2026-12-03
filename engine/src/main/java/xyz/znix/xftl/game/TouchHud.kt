@@ -926,15 +926,23 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         val barsTop: Int get() = BOX_Y - 4 - (if (raised) 16 else 0) - barsSpan
 
         val mannable: Boolean get() = system.info.canBeManned
+        /** The cooldown bar's picture, bar_<level>, five segments a level; 0 for no bar. */
         val cooldownLevel: Int get() = when (system) {
             is xyz.znix.xftl.systems.Cloaking, is BackupBattery, is Hacking, is xyz.znix.xftl.systems.MindControl,
-            is xyz.znix.xftl.systems.Artillery, is xyz.znix.xftl.hs.systems.Temporal -> maxOf((system as? MainSystem)?.powerSupplied ?: 1, 1).coerceAtMost(4)
+            is xyz.znix.xftl.hs.systems.Temporal -> maxOf((system as? MainSystem)?.powerSupplied ?: 1, 1).coerceAtMost(4)
+            is xyz.znix.xftl.systems.Artillery -> touchArtilleryBarLevel(system.powerSupplied, system.touchCharge).let { if (it < 0) 0 else it.coerceIn(1, 4) }
             else -> 0
+        }
+
+        /** The 20 px rows the cooldown bar keeps above the box (an unpowered artillery still draining keeps five). */
+        val cooldownRows: Int get() = when (system) {
+            is xyz.znix.xftl.systems.Artillery -> maxOf(touchArtilleryBarLevel(system.powerSupplied, system.touchCharge), 0)
+            else -> cooldownLevel
         }
 
         /** The height the status rows above the base take, without the slack a mannable box always keeps. */
         val rowsHeight: Int get() {
-            val used = cooldownLevel * 20 + (if (mannable) 16 else 0)
+            val used = cooldownRows * 20 + (if (mannable) 16 else 0)
             val keep = if (!mannable) 0 else if (isMain) 24 else 16
             return maxOf(used, keep) - 4 + barsSpan
         }
@@ -981,7 +989,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
 
         fun hit(px: Int, py: Int): Boolean {
             val w = if (wide) 90 else 52
-            val top = barsTop - (if (mannable) 16 else 0) - cooldownLevel * 20 + 16
+            val top = barsTop - (if (mannable) 16 else 0) - cooldownRows * 20 + 16
             return px > x + 6 && px < x + 6 + w && py > top && py < BOX_Y + 66
         }
 
@@ -1135,6 +1143,11 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         add("pause:pause", pauseButton)
         return out
     }
+
+    /** Tests: the canvas x where the top row's buttons (and the pieces Hyperspace and the mods add to it) end as drawn. */
+    val diagnosticTopRowEnd: Int
+        get() = hudX + sx(HudLayout.Group.STATUS) +
+            maxOf(if (storeHere) storeButton.x + storeButton.w else shipButton.x + shipButton.w - 10, topRowEnd.roundToInt())
 
     /** Tests (HudLayout checks): the main systems' boxes, the canvas point a finger opens each at. */
     fun diagnosticSystemPoints(): List<Pair<AbstractSystem, ConstPoint>> =
@@ -1532,8 +1545,18 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         }
     }
 
+    /** The cooldown mask's colour: the system's icon colour; an artillery's white, purple while a hacking pulse runs. */
+    private fun cooldownColour(box: Box): Colour = when (val s = box.system) {
+        is xyz.znix.xftl.systems.Artillery -> if (s.isHackActive) xyz.znix.xftl.hs.systems.HsArtillery.hackColour else Colour.white
+        else -> iconColour(s)
+    }
+
+    /** Tests: what the last frame drew as each system's cooldown bar (level, mask's first row, colour; level 0: none). */
+    internal val diagnosticCooldownBars = java.util.IdentityHashMap<AbstractSystem, Triple<Int, Int, Colour>>()
+
     private fun drawCooldownBar(box: Box, shift: Int) {
         val n = box.cooldownLevel
+        diagnosticCooldownBars.remove(box.system)
         if (n <= 0) return
         val frame = img("ipad/systemUI/bar_${n}_box.png")
         val mask = img("ipad/systemUI/bar_${n}_mask.png")
@@ -1543,8 +1566,10 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         // The iPad's cooldown box: five segments a level, the mask drawn from row 20n + 10 - 4k to its bottom (k the
         // whole segments of the fraction), both pictures sharing the box's bottom edge, so each segment shows whole.
         val top = touchCooldownMaskTop(n, cooldownFraction(box), mask.height)
+        val colour = cooldownColour(box)
+        diagnosticCooldownBars[box.system] = Triple(n, top, colour)
         if (top in 0 until mask.height)
-            mask.draw(x, y + top, x + mask.width, y + mask.height, 0f, top.f, mask.width.f, mask.height.f, 1f, iconColour(box.system))
+            mask.draw(x, y + top, x + mask.width, y + mask.height, 0f, top.f, mask.width.f, mask.height.f, 1f, colour)
     }
 
     private fun drawPanel(g: Graphics, box: Box) {
@@ -1942,17 +1967,22 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         val shown = minOf(total, 30)
         ui.touchDrawNoPower(g, 729 - 9 * (shown - 1))
         // The column's content is SystemControl::RenderPowerBar's (1.6.9 0x4bb6a0), as the desktop's: the battery's
-        // unused bars at the bottom in their own look, then the reactor's unused ones.
+        // unused bars at the bottom in their own look, then the reactor's unused ones, the bars the reactor cannot give
+        // now (an ion storm, a Hyperspace reactor status) crossed out in blue at the top; the bars in use are the white
+        // outline, as on the desktop.
         val battery = ship.powerAvailableTypes[xyz.znix.xftl.systems.BatteryEnergySource] ?: 0
+        val lostFrom = ReactorBars.lostFrom(ship, total)
         for (i in 0 until shown) {
             val y = 729f - i * 9
             if (i < battery) {
                 xyz.znix.xftl.systems.BatteryEnergySource.drawReactorPowerBar(g, 16, y.toInt(), 28, 7)
+            } else if (i >= lostFrom) {
+                ReactorBars.drawLost(g, 16, y.toInt())
             } else if (i < available) {
                 g.colour = Constants.SYS_ENERGY_ACTIVE
                 g.fillRect(16f, y, 28f, 7f)
             } else {
-                g.colour = REACTOR_USED
+                g.colour = Constants.SYS_ENERGY_DEPOWERED
                 g.drawRect(16f, y, 27f, 6f)
             }
         }
@@ -2255,10 +2285,80 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         doButtons()
     }
 
+    // ---- SpaceStatus on the touch layout: the hazard row beside the top row, its messages under the status bar ----------
+    /**
+     * The hazard row (icons and DANGER!), the hazard countdown and the flagship's power surge message. The game's places
+     * (Original): the row at the top, in the middle of the gap between the top row and the options button; the countdown
+     * centred at x 243 with its top at y 124 and the surge message at (255, 130), both under the status bar. Wide and
+     * Custom keep these relations to the status bar wherever it stands (docs/HUD_LAYOUT.md): the row in the bar's strip,
+     * in the middle of the free stretch beside the top row ([stripEnd]; the stretch on the bar's left when the right one
+     * is too narrow for the icons and the left one wider); the two messages under the bar, over it when the screen has no
+     * room under it.
+     */
+    private fun drawHazards(g: Graphics) {
+        val statusX = sx(HudLayout.Group.STATUS)
+        val right = maxOf(if (storeHere) storeButton.x + storeButton.w else shipButton.x + shipButton.w - 10, topRowEnd.roundToInt()) + statusX
+        val spot: Int
+        val rowY: Int
+        if (!HudLayout.on) {
+            spot = (right + optionsButton.x) / 2
+            rowY = 0
+        } else {
+            val end = stripEnd(right, true)
+            val start = stripEnd(statusX, false)
+            val need = HAZARD_ICON_W * maxOf(ui.touchHazardIcons, 2)
+            spot = if (end - right >= need || end - right >= statusX - start) (right + end) / 2 else (start + statusX) / 2
+            rowY = sy(HudLayout.Group.STATUS).coerceIn(0, TouchMode.HUD_H - HAZARD_ROW_H)
+        }
+        ui.touchDrawHazards(g, spot, rowY, 255 + statusX, underStatus(130, ui.touchSurgeHeight))
+        ui.touchDrawHazardCountdown(g, 243 + statusX, underStatus(124, ui.touchCountdownHeight))
+    }
+
+    /**
+     * The top of a message the game puts [nativeTop] down, under the status bar: moved with the bar, or as far over the
+     * bar's top as it was under its strip when a message [height] tall would leave the screen there.
+     */
+    private fun underStatus(nativeTop: Int, height: Int): Int {
+        val top = sy(HudLayout.Group.STATUS)
+        val y = top + nativeTop
+        return if (y + height <= TouchMode.HUD_H) y else top - (nativeTop - STATUS_STRIP_H) - height
+    }
+
+    /**
+     * Wide and Custom: where the free stretch of the status bar's strip (its top [STATUS_STRIP_H] rows, as moved) ends
+     * right of [from] ([right]), or starts left of it, block coordinates: at the options button or another group standing
+     * in the strip, else at the screen's safe edge. With the options button in its own place (Original, Wide) that is the
+     * options button, as in the game.
+     */
+    private fun stripEnd(from: Int, right: Boolean): Int {
+        val top = sy(HudLayout.Group.STATUS)
+        val bottom = top + STATUS_STRIP_H
+        var bound = if (right) HudLayout.frameW - HudLayout.safeRight - hudX else HudLayout.safeLeft - hudX
+        fun near(x0: Int, y0: Int, x1: Int, y1: Int) {
+            if (y1 <= top || y0 >= bottom) return
+            if (right && x0 >= from && x0 < bound) bound = x0
+            if (!right && x1 <= from && x1 > bound) bound = x1
+        }
+        val ox = optionsButton.x + sx(HudLayout.Group.OPTIONS)
+        val oy = optionsButton.y + sy(HudLayout.Group.OPTIONS)
+        near(ox, oy, ox + optionsButton.w, oy + optionsButton.h)
+        for (g in HudLayout.groups()) {
+            if (g == HudLayout.Group.STATUS || g == HudLayout.Group.OPTIONS) continue
+            val r = HudLayout.placed(g)
+            near(r[0] - hudX, r[1], r[0] + r[2] - hudX, r[1] + r[3])
+        }
+        return bound
+    }
+
     // ---- a finger held on the status bar or the reactor shows what it is ------------------------------------------
     private var statusTip: xyz.znix.xftl.rendering.ITooltipProvider? = null
 
+    /** The tooltip a finger held on the status bar, the reactor or a hazard icon shows now, for the checks. */
+    internal val diagnosticStatusTip: xyz.znix.xftl.rendering.ITooltipProvider? get() = statusTip
+
     private fun statusAt(bx: Int, by: Int): xyz.znix.xftl.rendering.ITooltipProvider? {
+        // A hazard icon: its tooltip hangs under the icons (SpaceStatus's touch rule).
+        ui.touchHazardTipAt(bx + hudX, by)?.let { return it }
         var x = bx - sx(HudLayout.Group.STATUS)
         var y = by - sy(HudLayout.Group.STATUS)
         if (y < 20 && x in 0 until 380) return ui.touchStatusHull
@@ -2297,9 +2397,15 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         HudLayout.extent(HudLayout.Group.STATUS, 0, 0, statusRight, 64)
         val crewBottom = if (boxCrew.isEmpty()) CREW_TOP + CREW_H else stationButtonsY + 49
         HudLayout.extent(HudLayout.Group.CREW, 0, CREW_TOP - 10, CREW_X + CREW_W + 90, crewBottom - CREW_TOP + 10)
-        fun top(b: Box) = b.barsTop - (if (b.mannable) 16 else 0) - b.cooldownLevel * 20 + 16
+        fun top(b: Box) = b.barsTop - (if (b.mannable) 16 else 0) - b.cooldownRows * 20 + 16
         val mains = boxes().filter { it.isMain }
-        val mainRight = mains.maxOfOrNull { it.x + (if (it.wide) 96 else 58) } ?: 60
+        // a box's cooldown bar (drawCooldownBar) reaches past the box on its right
+        fun right(b: Box): Int {
+            val n = b.cooldownLevel
+            val bar = if (n > 0) b.x + 43 + (if (b.raised) 19 else 0) + img("ipad/systemUI/bar_${n}_box.png").width else 0
+            return maxOf(b.x + (if (b.wide) 96 else 58), bar)
+        }
+        val mainRight = mains.maxOfOrNull { right(it) } ?: 60
         val mainTop = minOf(mains.minOfOrNull { top(it) } ?: BOX_Y, 729 - 9 * 29)
         HudLayout.extent(HudLayout.Group.SYSTEMS, 0, mainTop, mainRight, TouchMode.HUD_H - mainTop)
         val subs = boxes().filter { !it.isMain }
@@ -2362,9 +2468,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         g.translate(hudX.f, 0f)
         shifted(g, HudLayout.Group.CREW) { drawCrew(g) }
         drawSystems(g)
-        // The hazards keep the middle of the gap between the top row and the options button, wherever those two stand.
-        val right = maxOf(if (storeHere) storeButton.x + storeButton.w else shipButton.x + shipButton.w - 10, topRowEnd.roundToInt())
-        ui.touchDrawHazards(g, (right + sx(HudLayout.Group.STATUS) + optionsButton.x + sx(HudLayout.Group.OPTIONS)) / 2)
+        drawHazards(g)
         // The banners sit over the open box, except door control's: its panel and drawer stay readable.
         if (commandMode && commandReason != REASON_DOORS) {
             drawOpenSystem(g)
@@ -2433,6 +2537,13 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         const val DESK_CREW_TOP = 155
         const val CREW_SPACING = 30
 
+        /** The status bar's strip (its height in the block), which the hazard row stands beside. */
+        const val STATUS_STRIP_H = 64
+
+        /** One hazard icon's step and the row's height (icons and DANGER! under them). */
+        const val HAZARD_ICON_W = 72
+        const val HAZARD_ROW_H = 100
+
         /** How long a finger stays still on a crew box to pick it up for reordering (Android's long press is 0.4-0.5 s). */
         const val REORDER_HOLD = 0.5f
 
@@ -2460,7 +2571,6 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         val ICON_GREY = Colour(0.5f, 0.5f, 0.5f, 1f)
         val SLOT_BLACK = Colour(0.06f, 0.02f, 0.03f, 1f)
         val SLOT_LIGHT = Constants.TEXT_BUTTON_NORMAL
-        val REACTOR_USED = Colour(235 / 255f, 245 / 255f, 229 / 255f, 1f)
     }
 }
 
@@ -2485,3 +2595,10 @@ fun hullBarColour(health: Int, maxHealth: Int): Colour {
  */
 fun touchCooldownMaskTop(level: Int, fraction: Float, maskHeight: Int): Int =
     if (fraction <= 0f) -1 else (20 * level + 10 - 4 * (fraction * 5 * level).toInt()).coerceIn(0, maskHeight)
+
+/**
+ * The touch artillery box's charge bar level for [power] bars: 5 - power, so the bar is tallest at one bar (the
+ * slowest charge) and shortest at four; unpowered it stays (five levels) only while [charge] drains, then goes (-1).
+ * The picture is that level kept within 1..4.
+ */
+fun touchArtilleryBarLevel(power: Int, charge: Float): Int = if (power > 0 || charge > 0f) 5 - power else -1

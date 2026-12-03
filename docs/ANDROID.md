@@ -479,7 +479,10 @@ on yet.
 - Systems: tap a box to open it, tap again or on empty space to close; drag up or down for power, flick for all or
   nothing; drag sideways or tap the tab for the info drawer. Doors: open the box, then tap or drag over doors.
   An open box dims the rest of the bar; an open drawer taller than the box grows the box. Hazards show at the top of the
-  screen, between the ship button and the options button.
+  screen, between the ship button and the options button: the icons (a storm's nebula and storm icons either side)
+  and DANGER! centred in that gap; a finger held on an icon shows its tooltip under the icons. SOLAR FLARE / ION PULSE
+  IMMINENT and ASB TARGET LOCKED show under the status bar (centred at x 243, top 124) in the 5 s before the flash, the
+  flagship's POWER SURGE DETECTED beside it (255, 130); the flash itself is centred on the screen.
 - Weapons and drones: open the box for the column; tap a slot to arm, tap a room to aim (with auto-pause banners when
   the option is on), the power tab or a drag on the slot to power and reorder.
   A beam: press, drag, lift to fire. With exactly one more finger down anywhere, the black border included, moving the
@@ -502,6 +505,9 @@ on yet.
   open system panel takes the desktop box's two buttons, speed up on top and slow down below, drawn from the box's own
   art at twice its size; each arms the system for a tapped room while it is ready, as the box does. Its box shows the
   running dilation's time left as a cooldown bar at the effective power (Hyperspace's box is a CooldownSystemBox).
+- The artillery's charge bar beside its power bars is as tall as the charge is slow: four levels at one bar of power,
+  one level at four (the desktop's artillery box shrinks the same way), and fills in whole segments from the bottom,
+  white, purple while a hacking pulse runs. Unpowered it stays four levels tall while the charge drains, then goes.
 - Buttons are tapped, as on the iPad: a button acts when the finger lifts, and only if it lifts on the button it went
   down on. A finger slid off the button, or onto another one, taps nothing; other fingers do nothing. This holds on every
   screen without touch controls of its own: the main menu, its confirmation and welcome box, the options (Close, the

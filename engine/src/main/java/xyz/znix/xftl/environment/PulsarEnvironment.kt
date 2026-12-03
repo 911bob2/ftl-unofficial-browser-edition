@@ -117,6 +117,13 @@ class PulsarEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironment
 
     override val flashFilter: Colour get() = Constants.PULSAR_PULSE_FILTER
 
+    /** The checks: the next pulse [seconds] away, its warning and sound counted as played. */
+    internal fun diagnosticPulseIn(seconds: Float) {
+        timeToPulse = seconds
+        hasPlayedSound = seconds < 1.2f
+        hasPlayedWarning = showWarning
+    }
+
     override fun sceneBackdrop() = realBackground
 
     override fun update(dt: Float) {

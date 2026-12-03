@@ -406,6 +406,9 @@ open class Blueprint(elem: Element) : IBlueprint {
     val hsBp: Int = elem.getChildTextTrim("bp")?.toIntOrNull() ?: 0
     val hsTooltip: String = elem.getChildTextTrim("tooltip") ?: ""
 
+    /** Description::tooltip as text: the `<tooltip>` literal or its `id`. */
+    val tooltipText = elem.getGameTextChild("tooltip")
+
     /**
      * Get this item's purchase price (the price you can buy it at, not the
      * price you sell it at) in scrap. Returns null if the item doesn't

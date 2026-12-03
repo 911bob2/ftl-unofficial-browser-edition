@@ -74,6 +74,8 @@ object BrowserNativeImportDiagnostics {
         val weapons = ship.hardpoints.mapNotNull { it.weapon?.type?.name }.joinToString(",") { q(it) }
         // Each weapon's share of a full charge (the battle tail's ProjectileFactory::SaveState), the player's and the nearby ship's.
         fun charges(s: xyz.znix.xftl.Ship?) = s?.hardpoints?.mapNotNull { it.weapon }?.joinToString(",") { w -> String.format(java.util.Locale.ROOT, "%.3f", w.chargeProgress) } ?: ""
+        // Each artillery's share of a full charge (ImportBattleState loads the artillery's ProjectileFactory too).
+        fun artillery(s: xyz.znix.xftl.Ship?) = s?.artillery?.joinToString(",") { a -> String.format(java.util.Locale.ROOT, "%.3f", a.touchCharge) } ?: ""
         val drones = ship.drones?.drones?.mapNotNull { it?.type?.name }?.joinToString(",") { q(it) } ?: ""
         val augments = ship.augments.map { it.name }.sorted().joinToString(",") { q(it) }
         val cargo = ship.cargoBlueprints.mapNotNull { it?.name }.joinToString(",") { q(it) }
@@ -84,6 +86,6 @@ object BrowserNativeImportDiagnostics {
             "\"droneParts\":${ship.dronesCount},\"scrap\":${ship.scrap},\"difficulty\":${q(game.difficulty.name)},\"ae\":${game.content.enableAdvancedEdition}," +
             "\"sector\":${sector.sectorNumber + 1},\"sectorType\":${q(sector.type.name)},\"beacons\":${sector.beacons.size},\"beacon\":${sector.beacons.indexOf(beacon)}," +
             "\"visited\":${sector.beacons.count { it.visited }},\"crew\":[$crew],\"systems\":[$systems],\"weapons\":[$weapons],\"drones\":[$drones]," +
-            "\"charges\":[${charges(ship)}],\"enemyCharges\":[${charges(game.enemy)}],\"augments\":[$augments],\"cargo\":[$cargo],\"breaches\":${ship.rooms.sumOf { r -> r.breaches.count { it != null } }},\"enemy\":${q(game.enemy?.type?.name)},\"enemyHostile\":${game.enemy != null && game.isEnemyHostile}$hs}"
+            "\"charges\":[${charges(ship)}],\"enemyCharges\":[${charges(game.enemy)}],\"artilleryCharges\":[${artillery(ship)}],\"augments\":[$augments],\"cargo\":[$cargo],\"breaches\":${ship.rooms.sumOf { r -> r.breaches.count { it != null } }},\"enemy\":${q(game.enemy?.type?.name)},\"enemyHostile\":${game.enemy != null && game.isEnemyHostile}$hs}"
     }
 }

@@ -57,7 +57,11 @@ class SystemButtonTooltip(val game: InGameState, val system: AbstractSystem) : D
 
         val lines = ArrayList<String>()
         val touchText = TouchMode.enabled && (system is Doors || system is Weapons)
-        lines += game.translator["tooltip_" + system.codename + if (touchText) "_touch" else ""]
+        // ArtillerySystem::GetOverrideTooltip (1.6.14 0x634c50) replaces the description with the artillery weapon's
+        // <tooltip> (the flak artillery's "Flak gun that automatically fires 7 projectiles."): tooltip_artillery is a
+        // placeholder with the beam artillery's words.
+        val override = (system as? Artillery)?.browserWeapon?.type?.tooltipText?.let { game.translator[it] }
+        lines += override?.takeIf { it.isNotEmpty() } ?: game.translator["tooltip_" + system.codename + if (touchText) "_touch" else ""]
         if (system is Clonebay) {
             lines += ""
             lines += cloneHealthText(system)

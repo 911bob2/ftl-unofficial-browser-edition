@@ -219,6 +219,12 @@ class FlagshipBoss private constructor(val sector: Sector, val game: InGameState
 
     /** BossShip::IncomingFire (0x00406140): the next surge is under 5 s away, past the first stage. */
     val incomingFire: Boolean get() = surgeGoal - surgeTimer < 5f && stage != 1
+
+    /** The checks: the next power surge [seconds] away. */
+    internal fun diagnosticSurgeIn(seconds: Float) {
+        surgeTimer = 0f
+        surgeGoal = seconds
+    }
     private var surgeCount = 0
 
     /** The seven drones of the stage 2 pool (ShipManager +0x86c), created by the first surge. */

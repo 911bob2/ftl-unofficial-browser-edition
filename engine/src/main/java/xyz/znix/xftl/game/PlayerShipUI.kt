@@ -261,23 +261,105 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     /** Whether any crew member has a station to go back to. */
     internal fun touchReturnToStations(): Boolean = ship.loadCrewPositions()
 
-    private var spaceMouseDx = 0
-    private var spaceMouseDy = 0
-
-    /** The hazard icons and DANGER! at the touch layout's spot, centred on [centreX] at the top of the screen. */
-    internal fun touchDrawHazards(g: Graphics, centreX: Int) {
-        spaceMouseDx = TouchMode.hudX + centreX - 690
-        spaceMouseDy = -72
+    /**
+     * The hazard icons and DANGER! at the touch layout's spot, centred on [centreX] with their top at [rowY] (block
+     * coordinates): the row and the text under it stand in the middle of the spot however many icons there are (a
+     * storm's nebula and storm icons either side of it). The flagship's power surge message comes with them, WARNING!'s
+     * top at ([surgeX], [surgeY]).
+     */
+    internal fun touchDrawHazards(g: Graphics, centreX: Int, rowY: Int, surgeX: Int, surgeY: Int) {
+        val shift = xyz.znix.xftl.hs.sector.HsSpaceStatus.rowCentreOffset(spaceIconTips().size)
+        touchHazardFrameX = TouchMode.hudX + centreX - 690 - shift
+        touchHazardRowY = rowY
+        touchHazardShift = shift
         g.pushTransform()
-        g.translate(centreX - 690f, -72f)
+        g.translate((centreX - 690 - shift).f, (rowY - 72).f)
         // Hyperspace SPACE_STATUS render event, in the same frame: a script's own hazard icons (Multiverse's
         // environments) follow the touch spot
         val luaSpace = if (HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.pre(xyz.znix.xftl.hs.lua.LuaApi.RE_SPACE_STATUS) else 0
-        if (luaSpace >= 0) drawSpaceIcons(g)
+        if (luaSpace >= 0) {
+            if (!diagnosticNoHazardRow) drawSpaceIcons(g)
+            g.pushTransform()
+            g.translate((690 + shift - centreX).f, (72 - rowY).f)
+            drawPowerSurge(g, surgeX, surgeY)
+            g.popTransform()
+        }
         if (HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.post(xyz.znix.xftl.hs.lua.LuaApi.RE_SPACE_STATUS, luaSpace)
         g.popTransform()
-        spaceMouseDx = 0
-        spaceMouseDy = 0
+    }
+
+    /**
+     * The touch layout's hazard countdown (SOLAR FLARE / ION PULSE IMMINENT, ASB TARGET LOCKED): centred on [x], its top
+     * at [y] (block coordinates; the game's own spot is (243, 124), under the status bar).
+     */
+    internal fun touchDrawHazardCountdown(g: Graphics, x: Int, y: Int) = drawHazardCountdown(g, x, y)
+
+    /** How tall the touch countdown and the power surge message are drawn (WARNING! included), for placing them. */
+    internal val touchCountdownHeight: Int get() = sunWarning.drawnHeight
+    internal val touchSurgeHeight: Int get() = powerSurgeWarning.drawnHeight
+
+    /** How many hazard icons SpaceStatus draws now. */
+    internal val touchHazardIcons: Int get() = spaceIconTips().size
+
+    /** Canvas x of the touch hazard row's desktop frame (where the desktop's x 0 is), the row's top and centring shift. */
+    private var touchHazardFrameX = 0
+    private var touchHazardRowY = 0
+    private var touchHazardShift = 0
+
+    /**
+     * The tooltip of the hazard icon a finger holds at canvas ([canvasX], [canvasY]) on the touch layout, or null: the
+     * icon's hit box (70 x 73 from 5 px left of and 3 px over the icon), and the box hangs still from 20 px under the hit
+     * boxes' bottom, 80 px left of the middle of the box the icon had before the row was centred.
+     */
+    internal fun touchHazardTipAt(canvasX: Int, canvasY: Int): xyz.znix.xftl.rendering.ITooltipProvider? {
+        val tips = spaceIconTips()
+        val n = tips.size
+        if (n == 0) return null
+        val x = canvasX - touchHazardFrameX
+        val y = canvasY + 72 - touchHazardRowY
+        val left = if (n > 2) (2 - n) * 72 else 0
+        for ((i, name) in tips.withIndex()) {
+            val boxX = 655 + 72 * i + left
+            if (x > boxX && x < boxX + 70 && y > 69 && y < 69 + 73) {
+                val tip = touchHazardTips.getOrPut(name) { StaticTooltip(game, "tooltip_$name") }
+                tip.x = touchHazardFrameX + boxX + 35 + touchHazardShift - 80
+                tip.y = 69 + 73 - 72 + 20 + touchHazardRowY
+                return tip
+            }
+        }
+        return null
+    }
+
+    private val touchHazardTips = HashMap<String, StaticTooltip>()
+
+    /** Checks only: leaves the hazard row (icons and DANGER!) out, to see what it adds to a frame. */
+    internal var diagnosticNoHazardRow = false
+
+    /** The touch hazard row's middle on the canvas (the spot the row and DANGER! are centred on), for the checks. */
+    internal val diagnosticTouchHazardSpot: Int get() = touchHazardFrameX + 690 + touchHazardShift
+
+    /** The touch hazard row's top on the canvas, for the checks. */
+    internal val diagnosticTouchHazardRowY: Int get() = touchHazardRowY
+
+    /** A translated string in a tooltip box held still at ([x], [y]) on the canvas, kept on the screen. */
+    internal class StaticTooltip(private val game: InGameState, private val key: String) : StandardTooltip(game) {
+        var x = 0
+        var y = 0
+
+        /** Where the box was last drawn (x, y, w, h), for the checks. */
+        internal val drawn = IntArray(4)
+
+        override fun getText(): String = game.translator[key]
+
+        override fun drawTooltip(g: Graphics, mouseX: Int, mouseY: Int, firstFrame: Boolean, screenWidth: Int, screenHeight: Int) {
+            val font = game.getFont("JustinFont11Bold")
+            val text = game.translator[key]
+            val (w, h) = xyz.znix.xftl.rendering.NativeTooltip.measure(null, font, null, text)
+            val bx = x.coerceIn(0, maxOf(0, screenWidth - w))
+            val by = y.coerceIn(0, maxOf(0, screenHeight - h))
+            drawn[0] = bx; drawn[1] = by; drawn[2] = w; drawn[3] = h
+            xyz.znix.xftl.rendering.NativeTooltip.draw(g, null, font, mouseX, mouseY, null, text, null, bx, by, true)
+        }
     }
 
     internal fun touchMoveSelected(room: Room) {
@@ -3189,12 +3271,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         while (nextPowerIdx < totalPower && nextPowerIdx < hsCap) {
             val y = baseY - spacing * nextPowerIdx
 
-            // If this power is blocked (eg by an ion storm), show it as blue
-            // with a line through it.
-            if (nextPowerIdx >= totalPower - ship.blockedReactorPower) {
-                g.colour = SYS_ENERGY_ION_STORM
-                g.drawRect(x, y, 28 - 1, 7 - 1)
-                g.drawLine(x, y + 7, x + 28, y)
+            // A bar the reactor cannot give (an ion storm, a Hyperspace reactor status): crossed out in blue.
+            if (nextPowerIdx >= ReactorBars.lostFrom(ship, totalPower)) {
+                ReactorBars.drawLost(g, x, y)
             } else {
                 g.colour = SYS_ENERGY_DEPOWERED
                 g.drawRect(x, y, 28 - 1, 7 - 1)
@@ -3206,12 +3285,21 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // Hyperspace (RenderReactorBar.cpp): above 29 bars only 27 show, with "+N" for the unused power beyond them (green)
         // or a white "+", font 62 centred at (26, 48) of the system control frame (oracle wp7r-fix: height - 336 + 48)
         if (xyz.znix.xftl.hs.HS.active && totalPower > 29) {
-            val unused = ship.powerAvailable - ship.blockedReactorPower
-            val overflow = unused - 27
-            val text = if (overflow > 0) "+$overflow" else "+"
-            val colour = if (overflow > 0) Colour(100, 255, 100) else Colour.white
+            val text = hsReactorOverflowText()
+            val colour = if (text != "+") Colour(100, 255, 100) else Colour.white
             hsReactorFont.printCenter(26f, (height - 336 + 48).toFloat(), text, colour)
         }
+    }
+
+    /**
+     * Hyperspace's "+N" above a reactor column of more than 29 bars (RenderReactorBar.cpp): unusedPower is
+     * GetAvailablePower() (currentPower.second - first, 1.6.14 0x647820) + the battery's spare - the bars above
+     * GetMaxPower(), the spare power the reactor can give now, which [Ship.powerAvailable] already is (the limit taken
+     * off once).
+     */
+    internal fun hsReactorOverflowText(): String {
+        val overflow = ship.powerAvailable - 27
+        return if (overflow > 0) "+$overflow" else "+"
     }
 
     fun renderMenus(container: GameContainer, g: Graphics) {
@@ -3554,26 +3642,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         val shieldsEndX = 122
 
-        // Draw the environmental hazard imminent warnings (eg 'ion pulse imminent'): SpaceStatus's, which stays
-        g.pushTransform()
-        g.translate(-gdx(HudLayout.Group.STATUS).f, -gdy(HudLayout.Group.STATUS).f)
-        for (env in game.currentBeacon.getEnvironment(game).layers) when (env) {
-            is SunEnvironment -> {
-                if (env.showWarning)
-                    sunWarning.draw(g)
-            }
-
-            is PulsarEnvironment -> {
-                if (env.showWarning)
-                    pulsarWarning.draw(g)
-            }
-
-            is xyz.znix.xftl.environment.AsbEnvironment -> {
-                if (env.showWarning)
-                    asbWarning.draw(g)
-            }
-        }
-        g.popTransform()
+        // Draw the environmental hazard imminent warnings (eg 'ion pulse imminent'): SpaceStatus's warning message, which
+        // moves with the status bar like the rest of SpaceStatus (HudLayout)
+        drawHazardCountdown(g, 825, 30)
 
         // Fuel shows as red when there's three or less left; missiles/drones when empty.
         drawSmallCounter("fuel", shieldsEndX, 0, ship.fuelCount, 3, fuelTooltip)
@@ -4527,47 +4598,50 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
      * tooltip. The power surge message is SpaceStatus's too.
      */
     private fun drawSpaceStatus(g: Graphics) {
+        drawPowerSurge(g, 692, 84)
+        if (!diagnosticNoHazardRow) drawSpaceIcons(g)
+    }
+
+    /** SpaceStatus's power surge message, WARNING! at ([x], [y]), looping while the flagship's surge is under 5 s away. */
+    private fun drawPowerSurge(g: Graphics, x: Int, y: Int) {
         val boss = game.enemy?.boss as? FlagshipBoss
+        powerSurgeWarning.placeNative(x, y)
         powerSurgeWarning.loopWhile(boss?.incomingFire == true)
         powerSurgeWarning.draw(g)
-        drawSpaceIcons(g)
+    }
+
+    /**
+     * SpaceStatus's hazard message (warning_solar_flare, warning_ion_pulse or warning_pds_locked), shown while the flash
+     * timer has under 5 s to go: its text centred on [x], its top at [y].
+     */
+    private fun drawHazardCountdown(g: Graphics, x: Int, y: Int) {
+        for (env in game.currentBeacon.getEnvironment(game).layers) {
+            val warning = when (env) {
+                is SunEnvironment -> sunWarning.takeIf { env.showWarning }
+                is PulsarEnvironment -> pulsarWarning.takeIf { env.showWarning }
+                is xyz.znix.xftl.environment.AsbEnvironment -> asbWarning.takeIf { env.showWarning }
+                else -> null
+            } ?: continue
+            warning.placeNative(x, y)
+            warning.draw(g)
+        }
     }
 
     private fun drawSpaceIcons(g: Graphics) {
         val beacon = game.currentBeacon
-        val mouseX = mousePos.x - spaceMouseDx
-        val mouseY = mousePos.y - spaceMouseDy
+        // The touch layout has no hover: a finger held on an icon shows its tooltip there (touchHazardTipAt).
+        val mouseX = if (touch != null) NO_HOVER else mousePos.x
+        val mouseY = if (touch != null) NO_HOVER else mousePos.y
         val env = beacon.getEnvironment(game)
         // Hyperspace CustomSpaceStatus.cpp: every hazard of the scene, the neutral ASB, the per-target fleet tooltips.
         if (HS.active) {
-            val target = env.layers.firstNotNullOfOrNull { it as? xyz.znix.xftl.environment.AsbEnvironment }?.pdsTarget ?: 0
-            xyz.znix.xftl.hs.sector.HsSpaceStatus.render(game, g, env, target, env.diagnosticHasFleet, mouseX, mouseY)?.let { g.tooltip = it }
+            xyz.znix.xftl.hs.sector.HsSpaceStatus.render(game, g, env, hsSpaceTarget(env), env.diagnosticHasFleet, mouseX, mouseY)?.let { g.tooltip = it }
             return
         }
-        var allies = false
-        val icons: List<Pair<String, String>> = when (env.type) {
-            Beacon.EnvironmentType.ASTEROID -> listOf("danger_asteroids" to "asteroids")
-            Beacon.EnvironmentType.SUN -> listOf("danger_star" to "sun")
-            Beacon.EnvironmentType.PULSAR -> listOf("danger_pulsar" to "pulsar")
-            Beacon.EnvironmentType.NEBULA -> listOf("danger_nebula" to "nebula")
-            Beacon.EnvironmentType.ION_STORM -> listOf("danger_nebula" to "nebula", "danger_storm" to "storm")
-            Beacon.EnvironmentType.PDS -> {
-                val target = (env as? xyz.znix.xftl.environment.AsbEnvironment)?.pdsTarget ?: 0
-                allies = target == 1
-                // SpaceStatus::MouseMove (0x501df0): PDS_FLEET while the fleet is behind the scene (SpaceManager +0xb4).
-                val key = when {
-                    env.diagnosticHasFleet -> "PDS_FLEET"
-                    target == 0 -> "PDS_PLAYER"
-                    target == 1 -> "PDS_ENEMY"
-                    else -> "PDS_ALL"
-                }
-                listOf((if (allies) "danger_pds_green" else "danger_pds") to key)
-            }
-
-            else -> emptyList()
-        }
+        val icons = vanillaSpaceIcons(env)
         if (icons.isEmpty())
             return
+        val allies = env.type == Beacon.EnvironmentType.PDS && (env as? xyz.znix.xftl.environment.AsbEnvironment)?.pdsTarget == 1
 
         for ((i, icon) in icons.withIndex()) {
             game.getImg("img/warnings/${icon.first}.png").draw(660 + 72 * i, 72)
@@ -4578,6 +4652,38 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         }
 
         drawSpaceWarningText(allies, if (icons.size > 1) 36 else 0)
+    }
+
+    private fun hsSpaceTarget(env: xyz.znix.xftl.environment.AbstractEnvironment): Int =
+        env.layers.firstNotNullOfOrNull { it as? xyz.znix.xftl.environment.AsbEnvironment }?.pdsTarget ?: 0
+
+    /** SpaceStatus::OnLoop's icons without Hyperspace (one, two for a storm): image and tooltip name. */
+    private fun vanillaSpaceIcons(env: xyz.znix.xftl.environment.AbstractEnvironment): List<Pair<String, String>> = when (env.type) {
+        Beacon.EnvironmentType.ASTEROID -> listOf("danger_asteroids" to "asteroids")
+        Beacon.EnvironmentType.SUN -> listOf("danger_star" to "sun")
+        Beacon.EnvironmentType.PULSAR -> listOf("danger_pulsar" to "pulsar")
+        Beacon.EnvironmentType.NEBULA -> listOf("danger_nebula" to "nebula")
+        Beacon.EnvironmentType.ION_STORM -> listOf("danger_nebula" to "nebula", "danger_storm" to "storm")
+        Beacon.EnvironmentType.PDS -> {
+            val target = (env as? xyz.znix.xftl.environment.AsbEnvironment)?.pdsTarget ?: 0
+            // SpaceStatus::MouseMove (0x501df0): PDS_FLEET while the fleet is behind the scene (SpaceManager +0xb4).
+            val key = when {
+                env.diagnosticHasFleet -> "PDS_FLEET"
+                target == 0 -> "PDS_PLAYER"
+                target == 1 -> "PDS_ENEMY"
+                else -> "PDS_ALL"
+            }
+            listOf((if (target == 1) "danger_pds_green" else "danger_pds") to key)
+        }
+
+        else -> emptyList()
+    }
+
+    /** The tooltip names of the hazard icons SpaceStatus draws now, in their order. */
+    private fun spaceIconTips(): List<String> {
+        val env = game.currentBeacon.getEnvironment(game)
+        return if (HS.active) xyz.znix.xftl.hs.sector.HsSpaceStatus.tips(env, hsSpaceTarget(env), env.diagnosticHasFleet)
+        else vanillaSpaceIcons(env).map { it.second }
     }
 
     /**
@@ -5708,6 +5814,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     }
 
     companion object {
+        /** A mouse place no hover rectangle holds. */
+        private const val NO_HOVER = -100000
+
         /** CommandGui::RenderStatic's focus tint (0x0087d610). */
         @JvmField
         val FOCUS_TINT = Colour(0.15f, 0.15f, 0.15f, 1f)

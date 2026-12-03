@@ -372,7 +372,9 @@ abstract class AbstractEnvironment(val game: InGameState, val beacon: Beacon) {
     /**
      * Render something on top of everything else, including the UI: CommandGui::RenderStatic's flash. It calls
      * GetFlashOpacity, and when that is above zero scales the flare image 4x at (-360, -640) and calls it again for the
-     * alpha. Hyperspace hooks GetFlashOpacity (GET_HAZARD_FLASH): a callback that returns four values replaces the
+     * alpha: the glow's middle on the middle of the 1280 x 720 screen. The touch layout centres it on its own canvas and a
+     * Wide desktop frame on its middle, so the blast covers the screen evenly.
+     * Hyperspace hooks GetFlashOpacity (GET_HAZARD_FLASH): a callback that returns four values replaces the
      * alpha with its alpha and the flare colour with its red, green and blue (InternalEvents.cpp).
      */
     open fun renderOverlay(gc: GameContainer, g: Graphics) {
@@ -388,8 +390,9 @@ abstract class AbstractEnvironment(val game: InGameState, val beacon: Beacon) {
         val filter = Colour(colour ?: flashFilter)
         filter.a = opacity
         val flare = game.getImg("img/stars/planet_sun_flare.png")
+        val (cx, cy) = flashCentre(gc)
         flare.draw(
-            -360f, -640f,
+            cx - flare.width * 2f, cy - flare.height * 2f,
             flare.width * 4f, flare.height * 4f,
             filter
         )
@@ -397,6 +400,16 @@ abstract class AbstractEnvironment(val game: InGameState, val beacon: Beacon) {
 
     open fun update(dt: Float) {
     }
+
+    /**
+     * The middle of the screen the flash is centred on: the touch canvas's, else the frame's. The game centres it on its
+     * own screens only, (640, 360) of the desktop's 1280 x 720 and (512, 384) of the 1024 x 768 touch block; a wider touch
+     * canvas (the block in its middle) and the website's Wide and Custom frames are ours, and the flash keeps to their
+     * middle (docs/HUD_LAYOUT.md).
+     */
+    private fun flashCentre(gc: GameContainer): Pair<Float, Float> =
+        if (xyz.znix.xftl.game.TouchMode.enabled) xyz.znix.xftl.game.TouchMode.canvasW / 2f to xyz.znix.xftl.game.TouchMode.HUD_H / 2f
+        else gc.width / 2f to gc.height / 2f
 
     // ---- Hyperspace: hazards stacked on the scene ----
 

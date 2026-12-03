@@ -103,6 +103,13 @@ class SunEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironment(ga
 
     override val flashFilter: Colour get() = Constants.SOLAR_FLARE_FILTER
 
+    /** The checks: the next flare [seconds] away, its warning and sound counted as played. */
+    internal fun diagnosticFlareIn(seconds: Float) {
+        nextFlareTime = time + seconds
+        hasPlayedSound = seconds < 1.2f
+        hasPlayedWarning = showWarning
+    }
+
     override fun update(dt: Float) {
         super.update(dt)
 

@@ -52,7 +52,21 @@ class HsArtilleryButton(game: InGameState, private val artillery: Artillery, pri
         } ?: return
         val c = corner()
         img.draw(c.x, c.y)
-        if (rawHovered) g.tooltip = artillery.browserWeapon.weaponBarTooltip
+        if (rawHovered) g.tooltip = tooltip
+    }
+
+    /**
+     * ArtilleryBox::OnRender's hover text: the weapon blueprint's `<tooltip>`, then for the ship's first four artillery
+     * systems a line with the "hotkey" text naming its aim_artillery<n> key.
+     */
+    val tooltip = object : xyz.znix.xftl.rendering.DelayedTooltip(game) {
+        override fun getText(): String {
+            var text = artillery.browserWeapon.type.tooltipText?.let { game.translator[it] } ?: ""
+            val index = game.player?.artillery?.indexOf(artillery) ?: -1
+            if (index in 0 until 4)
+                text += "\n" + game.translator["hotkey"].replace("\\1", game.getButtonNameForHotkey("aim_artillery${index + 1}", ""))
+            return text
+        }
     }
 
     override fun click(button: Int) {

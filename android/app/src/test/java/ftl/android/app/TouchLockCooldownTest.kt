@@ -3,6 +3,7 @@ package ftl.android.app
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import xyz.znix.xftl.AbstractSystem
+import xyz.znix.xftl.game.touchArtilleryBarLevel
 import xyz.znix.xftl.game.touchCooldownMaskTop
 
 /**
@@ -34,6 +35,15 @@ class TouchLockCooldownTest {
                 assertEquals("level $n, $k: the first row shown is a gap, not a cut segment", false, segmentRow(n, top))
             }
         }
+    }
+
+    /** The artillery's bar: tallest at one bar of power, shortest at four; unpowered only while charge remains. */
+    @Test
+    fun artilleryBarShrinksWithPower() {
+        assertEquals(listOf(4, 3, 2, 1), (1..4).map { touchArtilleryBarLevel(it, 0f) })
+        assertEquals(listOf(4, 3, 2, 1), (1..4).map { touchArtilleryBarLevel(it, 1f) })
+        assertEquals(5, touchArtilleryBarLevel(0, 0.3f))
+        assertEquals(-1, touchArtilleryBarLevel(0, 0f))
     }
 
     @Test

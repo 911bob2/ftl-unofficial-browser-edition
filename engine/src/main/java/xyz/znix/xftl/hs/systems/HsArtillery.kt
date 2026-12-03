@@ -99,20 +99,33 @@ object HsArtillery {
         return Point(o.x, if (o.fixedY) o.y else o.y - 8 * a.energyLevels)
     }
 
-    private val hackColour = Colour(207, 70, 253)
+    /** The artillery charge bar's colour while a hacking pulse runs (white otherwise), on both layouts. */
+    @JvmField val hackColour = Colour(207, 70, 253)
+
+    /** What an artillery box drew: the picture (null when the power has none), the bar's height and its colour. */
+    class BarDrawn(val image: String?, val height: Int, val colour: Colour)
 
     /**
      * ArtilleryBarFix: button_artillery_{power}.png (power at least 1) at the bar's corner and a 5 px bar from (9, 59)
      * upwards, floor(frac * 10 * (6 - power)) high, purple while a hacking pulse runs. No image for that power, no box.
      */
     @JvmStatic
-    fun drawBar(game: InGameState, g: Graphics, power: Int, frac: Float, hacked: Boolean, boxX: Int, boxY: Int) {
+    fun drawBar(game: InGameState, g: Graphics, power: Int, frac: Float, hacked: Boolean, boxX: Int, boxY: Int): BarDrawn {
         val p = max(1, power)
-        game.getImgIfExists("img/systemUI/button_artillery_$p.png")?.draw(boxX, boxY)
-        val barHeight = floor(frac * 10f * (6 - p)).toInt()
-        g.colour = if (hacked) hackColour else Colour.white
-        if (barHeight > 0) g.fillRect((boxX + 9).f, (boxY + 59 - barHeight).f, 5f, barHeight.f)
-        else if (barHeight < 0) g.fillRect((boxX + 9).f, (boxY + 59).f, 5f, (-barHeight).f)
+        return drawBox(game, g, p, floor(frac * 10f * (6 - p)).toInt(), hacked, boxX, boxY)
+    }
+
+    /** The artillery box's picture for power [p] and its bar, [height] px up from (9, 59) (down for a negative one). */
+    @JvmStatic
+    fun drawBox(game: InGameState, g: Graphics, p: Int, height: Int, hacked: Boolean, boxX: Int, boxY: Int): BarDrawn {
+        val name = "img/systemUI/button_artillery_$p.png"
+        val image = game.getImgIfExists(name)
+        image?.draw(boxX, boxY)
+        val colour = if (hacked) hackColour else Colour.white
+        g.colour = colour
+        if (height > 0) g.fillRect((boxX + 9).f, (boxY + 59 - height).f, 5f, height.f)
+        else if (height < 0) g.fillRect((boxX + 9).f, (boxY + 59).f, 5f, (-height).f)
+        return BarDrawn(image?.let { name }, height, colour)
     }
 
     /** RenderAimingNew for the artillery (slot 100): the fallback crosshairs at the target, yellow with autofire. */

@@ -48,10 +48,6 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     override val title: GameText? get() = weapon.type.title
     override val description: GameText? get() = weapon.type.desc
 
-    private val barImages: List<Image> by onInit { game ->
-        (1..4).map { game.getImg("img/systemUI/button_artillery_$it.png") }
-    }
-
     // The blueprint's cooldown is correct for a level-2 artillery system.
     internal val touchCharge: Float get() = chargeProgress
     private val cooldown: Float
@@ -148,6 +144,7 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             // ArtillerySystem::OnLoop (0x634f20): a charged artillery holds its shot while the target is cloaked.
             if (targetShip != null && !targetShip.isCloakActive) {
                 fireAt(targetShip)
+                browserShots++
                 chargeProgress = 0f
             }
         }
@@ -216,27 +213,34 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         val boxX = x + 22 - 6
         val boxY = y - 53 - 6
 
-        if (xyz.znix.xftl.hs.HS.active) {
+        // The box shrinks as power goes up: it is as tall as the charge takes seconds at that power, and the bar fills
+        // it from the bottom.
+        browserBarDrawn = if (xyz.znix.xftl.hs.HS.active) {
             // Hyperspace ArtilleryBarFix (any power with a box image, purple while hacked). The bar box stays put with
             // the targetable artillery's button (oracle systems-render: FED with and without ARTILLERY_ORDER).
             HsArtillery.drawBar(game, g, powerSupplied, chargeProgress, isHackActive, boxX, boxY)
-            return
+        } else {
+            // ArtilleryBox::OnRender (1.6.14 0x4d9ec0): systemUI/button_artillery_<p>.png, p the effective power (1
+            // while unpowered), and the bar (int)(charge * (1.5 - 0.25 p) * the weapon's base cooldown) high: one pixel
+            // a second, 50 px at one power down to 20 at four for vanilla's 40 s artillery. The hack colour while a
+            // hacking pulse runs, as ArtilleryBarFix keeps it.
+            val p = if (powerSupplied == 0) 1 else powerSupplied
+            val height = (chargeProgress * (1.5f - 0.25f * p) * weapon.chargeTime).toInt()
+            HsArtillery.drawBox(game, g, p, height, isHackActive, boxX, boxY)
         }
-
-        val imageId = max(0, powerSupplied - 1)
-
-        // Draw the image of the box the charge bar sits in
-        barImages[imageId].draw(boxX, boxY)
-
-        val barX = boxX + 9
-        val barBaseY = boxY + 59
-
-        val maxHeight = 50 - imageId * 10 // one pixel per second of charging
-        val barHeight = (chargeProgress * maxHeight).toInt()
-
-        g.colour = Colour.white
-        g.fillRect(barX.f, barBaseY.f - barHeight, 5f, barHeight.f)
     }
+
+    /** Tests: what the last frame drew in this artillery's mouse-layout box (picture, bar height and colour). */
+    internal var browserBarDrawn: HsArtillery.BarDrawn? = null
+
+    /** Tests: sets the charge (0 to 1) the box shows. */
+    internal fun browserSetCharge(fraction: Float) { chargeProgress = fraction }
+
+    /** Tests: ProjectileFactory::cooldown as the original keeps it, (charge seconds so far, seconds for a full charge). */
+    internal val browserCooldown: Pair<Float, Float> get() = Pair(chargeProgress * cooldown, cooldown)
+
+    /** Tests: the volleys this artillery has fired by itself or at the player's aim. */
+    internal var browserShots = 0
 
     override fun onJump() {
         super.onJump()
@@ -278,6 +282,7 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             else -> { HsArtillery.clearAim(this); return }
         }
         chargeProgress = 0f
+        browserShots++
         if (!HsArtillery.autofire(ship)) HsArtillery.clearAim(this)
     }
 
