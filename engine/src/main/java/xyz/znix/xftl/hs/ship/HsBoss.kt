@@ -394,6 +394,10 @@ object HsBoss {
         val heading = Math.toRadians(headingDegrees.toDouble())
         val end = ConstPoint(origin.x + (5000 * cos(heading)).toInt(), origin.y + (5000 * sin(heading)).toInt())
         shot.setInitialPath(origin, end)
+        // Projectile::target stays the room centre the shot was made with (PrepareSuperBarrage: new LaserBlast(pos, ...,
+        // targetPos), then heading): Hyperspace's EnterDestinationSpace turns the shot to it in the target's space. The
+        // vanilla engine works it out as it changes space ([AbstractProjectile.calculateTargetPosition]).
+        if (HS.active) shot.targetPos = shot.calculateTargetPosition()
         ship.projectiles.add(shot)
     }
 

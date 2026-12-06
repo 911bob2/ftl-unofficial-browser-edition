@@ -221,40 +221,8 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         return powerManager.getForcedPower(slot)
     }
 
-    fun getProjectileSpawnPos(weapon: AbstractWeaponInstance, firePoint: IPoint): IPoint {
-        val hp = findHardpoint(weapon).spec
-        val anim = weapon.animation
-
-        // Fly off-screen, so it jumps over to the target ship.
-
-        // Find the exact position to start at.
-        // Take the difference between the fire and mounting positions
-        // on the animation. The latter, when converted into ship-space,
-        // is equal to hp.position.
-        val startPos = Point(0, 0)
-        startPos += firePoint
-        startPos += ConstPoint(weapon.hsFireShiftX, weapon.hsFireShiftY)
-        startPos -= anim.mountPoint
-
-        // Convert from hardpoint-space to ship-space.
-        // This does everything that translateHardpoint does, but backwards
-        // since matrix transforms (which the Slick operations in
-        // translateHardpoint are) apply the last operation first.
-        if (hp.mirror) {
-            startPos.x *= -1
-        }
-        if (hp.rotate) {
-            // To rotate counter-clockwise, set:
-            // Y to X (so a right-hand line points up)
-            // X to -Y (so an upwards line points left)
-            val tmp = startPos.x
-            startPos.x = -startPos.y
-            startPos.y = tmp
-        }
-        startPos += hp.position
-
-        return startPos
-    }
+    fun getProjectileSpawnPos(weapon: AbstractWeaponInstance, firePoint: IPoint): IPoint =
+        spawnPosAt(findHardpoint(weapon).spec, weapon, firePoint)
 
     override fun powerStateChanged() {
         super.powerStateChanged()
@@ -523,6 +491,46 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     companion object {
         val INFO: SystemInfo = WeaponsInfo
         val SKILL_BONUSES = listOf(10, 15, 20)
+
+        /**
+         * The ship-space point [weapon]'s [firePoint] sits at when its launcher is drawn on mount [hp]: the factory's
+         * fire location, WeaponAnimation::GetFireLocation (the mount's render point plus the rotated, mirrored fire
+         * offset) plus localPosition (ProjectileFactory::Update 1.6.14 0x40dc80). An artillery's factory gets its mount
+         * the same way as a weapon's (ShipManager::RenderWeapons 1.6.9 0x49a960: the mounts after the weapons').
+         */
+        fun spawnPosAt(hp: ShipBlueprint.ParsedHardpoint, weapon: AbstractWeaponInstance, firePoint: IPoint): IPoint {
+            val anim = weapon.animation
+
+            // Fly off-screen, so it jumps over to the target ship.
+
+            // Find the exact position to start at.
+            // Take the difference between the fire and mounting positions
+            // on the animation. The latter, when converted into ship-space,
+            // is equal to hp.position.
+            val startPos = Point(0, 0)
+            startPos += firePoint
+            startPos += ConstPoint(weapon.hsFireShiftX, weapon.hsFireShiftY)
+            startPos -= anim.mountPoint
+
+            // Convert from hardpoint-space to ship-space.
+            // This does everything that translateHardpoint does, but backwards
+            // since matrix transforms (which the Slick operations in
+            // translateHardpoint are) apply the last operation first.
+            if (hp.mirror) {
+                startPos.x *= -1
+            }
+            if (hp.rotate) {
+                // To rotate counter-clockwise, set:
+                // Y to X (so a right-hand line points up)
+                // X to -Y (so an upwards line points left)
+                val tmp = startPos.x
+                startPos.x = -startPos.y
+                startPos.y = tmp
+            }
+            startPos += hp.position
+
+            return startPos
+        }
 
         fun translateHardpoint(g: Graphics, hp: ShipBlueprint.ParsedHardpoint) {
             g.translate(hp.position.x.f, hp.position.y.f)

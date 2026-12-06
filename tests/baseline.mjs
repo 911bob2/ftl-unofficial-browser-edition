@@ -23,6 +23,8 @@ const modeList=(process.env.BASELINE_MODES??'vanilla,ae,encounters,mechanics,war
 if(process.env.FTL_NOPIXELS==='1'){const reads=modeList.filter(m=>PIXEL_MODES.has(m));if(reads.length&&process.env.FTL_NOPIXELS_FORCE!=='1')console.log('NOPIXELS off: '+reads.join(',')+' reads the canvas');else{await page.addInitScript(noPixelsScript);console.log('NOPIXELS on');}}
 page.on('console',event=>{if(event.type()==='error')console.log('BROWSER ERROR',event.text());else if(event.text().startsWith('TEST '))console.log(event.text());});
 page.on('pageerror',error=>console.log('PAGE ERROR',error.stack));
+// a promise with its own time limit (the timer goes with it, so it never holds the process open)
+const within=(p,ms,v)=>{let t;return Promise.race([p,new Promise(r=>{t=setTimeout(()=>r(v),ms);})]).finally(()=>clearTimeout(t));};
 try {
   const ready=page.waitForResponse(r=>r.url().endsWith('/api/auth/me'));
   await page.goto(origin);await ready;await page.waitForFunction(()=>document.body.dataset.sessionReady==='true');
@@ -80,5 +82,8 @@ try {
     assert.equal(failures.length,0,failures.length+' slices failed');
   }
   await writeFile(resultsPath,JSON.stringify({at:new Date().toISOString(),browser:browserName,results},null,2));
-} catch(e) { console.log('Diagnostic output:',await page.locator('#results').textContent().catch(()=>'')); console.log('Diagnostic state:',await page.evaluate(()=>{try{return window.debugSnapshot?.();}catch(e){return String(e);}})); throw e; }
-finally {await browser.close();}
+} catch(e) {
+  // A page stopped in the debugger (the ship sweep's STALL) or one whose thread never returns answers neither read below,
+  // and a read without its own limit waited for good, so the job ran to the runner's limit instead of failing at the stall.
+  console.log('Diagnostic output:',await within(page.locator('#results').textContent({timeout:15000}).catch(()=>''),20000,'(the page does not answer)')); console.log('Diagnostic state:',await within(page.evaluate(()=>{try{return window.debugSnapshot?.();}catch(e){return String(e);}}).catch(x=>String(x).split('\n')[0]),20000,'(the page does not answer)')); throw e; }
+finally {await within(browser.close().catch(()=>{}),30000);}

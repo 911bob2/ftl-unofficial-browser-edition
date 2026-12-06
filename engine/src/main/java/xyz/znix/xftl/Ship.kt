@@ -1858,16 +1858,8 @@ class Ship(
     private fun nativeModRange(d: Int): Int = kotlin.math.abs(d).coerceAtLeast(1)
 
     private fun blowApart() {
-        var previous: ConstPoint? = null
         val box = destructionBox()
-        repeat(VisualRandom.nextInt(2) + 2) {
-            var pos: ConstPoint
-            do {
-                val y = VisualRandom.nextInt(box.h.coerceAtLeast(1))
-                val x = VisualRandom.nextInt(nativeModRange(box.w - 128))
-                pos = ConstPoint(box.x + x, box.y + y)
-            } while (previous != null && pos.distTo(previous!!) < 64)
-            previous = pos
+        wreckBlasts(box.x, box.y, box.w, box.h, { VisualRandom.nextInt(it) }) { pos ->
             destructionExplosions += FloatingAnimation(sys, randomBigExplosion(), pos, 2f)
         }
     }
@@ -4092,6 +4084,38 @@ class Ship(
     }
 
     companion object {
+        /**
+         * Where a wreck's 2 or 3 big blasts go. Ship::OnLoop (1.6.14 0x493f70): each is `rand() % h` down and
+         * `rand() % (w - 128)` across ShipGraph::shipBox, drawn again while it is under 64 px ((int)sqrt, 0x5a47a0)
+         * from the last one. In a box without a point that far from the last blast the original never leaves that
+         * loop (a few small Multiverse ships, e.g. MU_LANIUS_SHUTTLE with 140 x 105 px of rooms: about one wreck in
+         * five); there the blast stays where it is first drawn. [nextInt] is the wreck's visual stream; [blast] gets
+         * each point as it is placed (the original picks the blast's animation on the same stream before the next point).
+         */
+        internal fun wreckBlasts(boxX: Int, boxY: Int, boxW: Int, boxH: Int, nextInt: (Int) -> Int, blast: (ConstPoint) -> Unit) {
+            val rangeX = kotlin.math.abs(boxW - 128).coerceAtLeast(1)
+            val rangeY = boxH.coerceAtLeast(1)
+            var previous: ConstPoint? = null
+            repeat(nextInt(2) + 2) {
+                val last = previous
+                var reachable = false
+                if (last != null) {
+                    // the point of the drawn range farthest from the last blast is one of the range's corners
+                    val dx = maxOf(last.x - boxX, boxX + rangeX - 1 - last.x)
+                    val dy = maxOf(last.y - boxY, boxY + rangeY - 1 - last.y)
+                    reachable = dx * dx + dy * dy >= 64 * 64
+                }
+                var pos: ConstPoint
+                do {
+                    val y = nextInt(rangeY)
+                    val x = nextInt(rangeX)
+                    pos = ConstPoint(boxX + x, boxY + y)
+                } while (last != null && reachable && pos.distToSq(last) < 64 * 64)
+                previous = pos
+                blast(pos)
+            }
+        }
+
         /** ShieldAnimation's end size (40, from 0x00885390): the flash's half-arc in degrees and its lifetime. */
         private const val SHIELD_HIT_SIZE = 40f
 

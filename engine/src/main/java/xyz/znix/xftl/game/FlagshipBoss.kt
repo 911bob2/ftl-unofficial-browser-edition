@@ -254,6 +254,11 @@ class FlagshipBoss private constructor(val sector: Sector, val game: InGameState
             drone.update(dt)
         }
 
+        // BossShip::OnLoop (1.6.14 0x407d40) does the rest only while the ship is not jumping away (GetIsJumping): the
+        // crew count and the surge timer, which stands still meanwhile.
+        if (ship.browserJumping)
+            return
+
         // BossShip::OnLoop counts the living crew of each room every frame, for the next ship.
         if (roomCrew.isEmpty())
             roomCrew = IntArray(ship.rooms.size)

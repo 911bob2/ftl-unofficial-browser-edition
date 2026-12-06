@@ -272,8 +272,10 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         // An ion hit is not a cap: ShipSystem::IonDamage (0x63d830) takes its bars one at a time (ForceDecreasePower), so
         // the odd bar it leaves stays powered until the lock ends and CheckForRepower1 climbs back (HS oracle ps-c1-pw2:
         // shields 8 hit by one ion run 7, by three run 5, and are back on 8 when the lock is over).
+        // The Zoltan bars always count (GetEffectivePower 0x63b750 adds iBonusPower), so the rounding never goes below them.
         val ionOdd = ionPowerLimit != null && powerSelected == undamagedEnergy
-        if (powerSelected.mod(2) == 1 && powerSelected != keptPowerAfterLoss && bonusOnTop == 0 && powerSelected != hsScriptPower && !ionOdd)
+        if (powerSelected.mod(2) == 1 && powerSelected != keptPowerAfterLoss && bonusOnTop == 0 && powerSelected != hsScriptPower && !ionOdd &&
+            powerSelected > forcedPower)
             powerSelected -= 1
     }
 

@@ -469,12 +469,13 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
         projectileSpawnChargeOffset = ConstPoint.ZERO
     }
 
-    open fun fireFromArtillery(possibleTargets: List<Room>, origin: IPoint) {
-        artilleryOrigin = origin
-        projectileSpawnPos = origin
-        projectileSpawnChargeOffset = ConstPoint.ZERO
-
+    /**
+     * ArtillerySystem::OnLoop's ProjectileFactory::Fire: a volley at [possibleTargets] from the artillery's mount
+     * [origin]. [aimed]: Hyperspace's targetable artillery, fired at the player's aim.
+     */
+    open fun fireFromArtillery(possibleTargets: List<Room>, origin: IPoint, aimed: Boolean = false) {
         val remaining = ArrayList(possibleTargets)
+        val shots = ArrayList<Room>()
 
         // Pick as many shots as required, while avoiding targeting the
         // same room with more than one projectile.
@@ -483,15 +484,30 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
         for (i in 0 until hsNumShots) {
             val target = remaining.random(ftl.browser.BrowserRandom)
             remaining.remove(target)
-            targets += target
+            shots += target
         }
+
+        fireArtilleryVolley(origin, shots, shots)
+    }
+
+    /**
+     * The artillery's factory fires like a weapon's (ProjectileFactory::Update, 1.6.14 0x40dc80): the launcher plays
+     * its fire animation and the shots leave at its fire frame from [origin], one fire cycle per room of [shots];
+     * with Hyperspace the volley is built at once from [volley] (the queued projectiles).
+     */
+    protected fun fireArtilleryVolley(origin: IPoint, shots: List<Room>, volley: List<Room>) {
+        artilleryOrigin = origin
+        projectileSpawnPos = origin
+        projectileSpawnChargeOffset = ConstPoint.ZERO
+
+        targets += shots
 
         entryAngle = (ftl.browser.BrowserRandom.nextDouble() * Math.PI * 2).toFloat()
 
         // This applies boost for artillery weapons
         // Eg multiverse's playable flagship.
         fire()
-        if (hsQueueMode) { hsConstructVolley(targets); hsSpendMissiles() }
+        if (hsQueueMode) { hsConstructVolley(volley); hsSpendMissiles() }
 
         primeShot()
     }

@@ -491,8 +491,10 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
                 else -> Unit
             }
         } else if (bonus < previousBonus) {
+            // The drop comes off the demand as it was: when damage took the bars, [selected] is already clamped to the
+            // bars left, and taking the drop from that as well would leave the demand below the Zoltan bars still there.
             val drop = min(previousBonus - bonus, bonusOnTop)
-            powerSelected = (selected - drop).coerceAtLeast(0)
+            powerSelected = (powerSelected - drop).coerceIn(0, undamagedEnergy)
             bonusOnTop -= drop
         }
 

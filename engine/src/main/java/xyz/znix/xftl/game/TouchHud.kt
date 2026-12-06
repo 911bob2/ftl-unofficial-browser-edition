@@ -925,6 +925,16 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         /** The y of the top power bar. */
         val barsTop: Int get() = BOX_Y - 4 - (if (raised) 16 else 0) - barsSpan
 
+        /**
+         * The box's height modifier, which lifts the marks over its bars: 23 a row plus 9 for a closed clone bay's queue
+         * (up to three rows), 0 for the rest, as on the iPad.
+         */
+        val statusLift: Int get() {
+            val bay = system as? xyz.znix.xftl.systems.Clonebay ?: return 0
+            val rows = minOf(bay.queue.size, 3)
+            return if (rows == 0 || this === selected) 0 else rows * 23 + 9
+        }
+
         val mannable: Boolean get() = system.info.canBeManned
         /** The cooldown bar's picture, bar_<level>, five segments a level; 0 for no bar. */
         val cooldownLevel: Int get() = when (system) {
@@ -1507,7 +1517,10 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
             system.touchDrawBars(g)
             g.popTransform()
         }
-        if (system.room != null) system.touchDrawStatus(g, game, box.x + 17 + shift + 7, box.barsTop - STATUS_GAP)
+        if (system.room != null) {
+            val bottom = BOX_Y + 8 - (if (raised) 16 else 0)
+            diagnosticStatusMarks[system] = system.touchDrawStatus(g, game, box.x + shift, box.barsTop, bottom, box.statusLift)
+        } else diagnosticStatusMarks.remove(system)
         drawCooldownBar(box, shift)
         if (system is xyz.znix.xftl.systems.Clonebay) {
             if (isOpen) box.buttonTops.lastOrNull()?.let { system.touchDrawLargeQueue(game, g, box.x + 32, it + 17) }
@@ -1528,9 +1541,11 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
             } else if (large != null) large.draw(cx.f, iconY, iconColour(system))
             else game.getImg("img/icons/s_${system.codename}_${system.iconColourName}1.png").draw(cx.f, BOX_Y + 2f, cx + 60f, BOX_Y + 62f, 0f, 0f, 64f, 64f)
         }
-        if (system.isHackActive) img("icons/s_hacked.png").draw(box.x + 16f + shift, BOX_Y - 10f)
         if (isOpen) drawPanelButtons(g, box)
     }
+
+    /** Tests: the status marks the last frame drew over each system's bars ([AbstractSystem.touchDrawStatus]). */
+    internal val diagnosticStatusMarks = java.util.IdentityHashMap<AbstractSystem, List<Pair<String, xyz.znix.xftl.math.IPoint>>>()
 
     /** How far the system's timer has run, 0 to 1, for a system that has one. */
     private fun cooldownFraction(box: Box): Float = when (val s = box.system) {
@@ -1603,7 +1618,8 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
             val name = when (box.system) {
                 is Doors -> if (i == 0) "button_door_top" else "button_door_bottom"
                 is Teleporter -> if (i == 0) "button_tele_up" else "button_tele_down"
-                is Hacking -> "button_hacklaunch"
+                // The hacking box: the launch button until the probe is out, then the plain pulse button.
+                is Hacking -> if (box.system.droneLaunched) "button_default" else "button_hacklaunch"
                 else -> "button_default"
             }
             val state = when {
@@ -1612,6 +1628,9 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
                 else -> "on"
             }
             img("ipad/systemUI/${name}_$state.png").draw(box.x + 4f, top.f)
+            // No drone parts to launch a probe with: the drones warning over the launch button.
+            if (box.system is Hacking && !box.system.droneLaunched && ship.dronesCount < 1)
+                img("ipad/warnings/warning_icon_drones.png").draw(box.x + 4f + 3f, top + 3f)
         }
     }
 
@@ -2529,7 +2548,6 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         const val BOX_Y = 689
         const val PANEL_BASE = BOX_Y + 50
         const val SECTION_STEP = 68
-        const val STATUS_GAP = 4
         const val TAB_SLIDE_TIME = 0.1f
         const val EMPTY_SLOT_ALPHA = 0.5f
         const val CREW_X = 10

@@ -38,8 +38,8 @@ android {
         applicationId = "dev.ftl911bob.unofficial"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "2.3.4"
+        versionCode = 24
+        versionName = "2.3.5"
         // The website the app signs in to; a self-hosted instance is chosen in the launcher.
         buildConfigField("String", "DEFAULT_SERVER", "\"https://ftl.911bob.dev\"")
         // The engine build the website's saves name (PrepareAssets: engineBuild), so saves move between both.

@@ -80,6 +80,13 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     /** Diagnostics: the mount this artillery fires from. */
     internal val browserMount get() = hardpoint
 
+    /**
+     * Where this artillery's shots and beam start, in its ship's space: its launcher's fire point on its own mount
+     * (ProjectileFactory::Update 1.6.14 0x40dc80: WeaponAnimation::GetFireLocation + localPosition, the mount set by
+     * ShipManager::RenderWeapons 1.6.9 0x49a960), as for a weapon on that mount.
+     */
+    internal val firePosition: IPoint get() = Weapons.spawnPosAt(hardpoint, weapon, weapon.animation.firePoint)
+
     override fun initialise(ship: Ship) {
         super.initialise(ship)
 
@@ -268,15 +275,12 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
             is AbstractProjectileWeaponInstance -> {
                 if (tgt !is SelectedTarget.RoomAim) { HsArtillery.clearAim(this); return }
-                val anim = weapon.animation
-                val firePos = hardpoint.position - anim.mountPoint + anim.firePoint
-                weapon.fireFromArtillery(List(max(1, weapon.hsNumShots)) { tgt.room }, firePos)
+                weapon.fireFromArtillery(List(max(1, weapon.hsNumShots)) { tgt.room }, firePosition, aimed = true)
             }
 
             is BombBlueprint.BombInstance -> {
                 if (tgt !is SelectedTarget.RoomAim) { HsArtillery.clearAim(this); return }
-                val anim = weapon.animation
-                weapon.fireFromArtillery(List(max(1, weapon.hsNumShots)) { tgt.room }, hardpoint.position - anim.mountPoint + anim.firePoint)
+                weapon.fireFromArtillery(List(max(1, weapon.hsNumShots)) { tgt.room }, firePosition)
             }
 
             else -> { HsArtillery.clearAim(this); return }
@@ -302,21 +306,10 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             }
 
             // This handles flak, missiles, and lasers.
-            is AbstractProjectileWeaponInstance -> {
-                // The firing position won't not be right for the player ship (because
-                // of the weapon rotation) if there's a non-zero weapon position,
-                // but it'll be fine for vanilla.
-                val anim = weapon.animation
-                val firePos = hardpoint.position - anim.mountPoint + anim.firePoint
-
-                weapon.fireFromArtillery(targetShip.rooms, firePos)
-            }
+            is AbstractProjectileWeaponInstance -> weapon.fireFromArtillery(targetShip.rooms, firePosition)
 
             // A mod's artillery can name a bomb (Multiverse's Ancient Dreadnought).
-            is BombBlueprint.BombInstance -> {
-                val anim = weapon.animation
-                weapon.fireFromArtillery(targetShip.rooms, hardpoint.position - anim.mountPoint + anim.firePoint)
-            }
+            is BombBlueprint.BombInstance -> weapon.fireFromArtillery(targetShip.rooms, firePosition)
 
             else -> error("Artillery system doesn't support weapon ${weapon.type.name} instance $weapon")
         }
@@ -346,10 +339,7 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         weapon.loadFromXML(weaponElem, refs)
         // ArtillerySystem's ProjectileFactory::LoadState (1.6.9 0x40eab0) restores the queued volley; its shots leave from
         // the artillery's mount (fireAt), which a burst saved between two shots needs again.
-        (weapon as? AbstractProjectileWeaponInstance)?.let { w ->
-            val anim = w.animation
-            w.restoreArtilleryOrigin(hardpoint.position - anim.mountPoint + anim.firePoint)
-        }
+        (weapon as? AbstractProjectileWeaponInstance)?.restoreArtilleryOrigin(firePosition)
     }
 
     companion object {

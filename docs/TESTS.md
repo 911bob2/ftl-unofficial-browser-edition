@@ -1027,6 +1027,54 @@ in HS/MV with `ARTILLERY_ORDER` the targetable artillery charges the same and wa
 original before r32 (live traces in the r32-charge report); the check keeps it. `hsRuntimeProbe("r32-charge")` returns the
 charge and volley time series (`R32C` rows), `hsRuntimeProbe("r32-charge-run")` runs the check alone.
 
+`gameplay-parity`'s `GameplayParityR33SurgeChecks` (r33, a player's report: the stage 3 power surge's lasers did not all
+go towards the ship; vanilla, F2, F3): the last sector's flagship at stage 3 fires three barrages (ShipManager::
+PrepareSuperBarrage, Hyperspace's `<surgeBarrage>` in MV), with the mouse layout and with the touch layout of a 2000 x 900
+phone in Wide, and one barrage is saved and loaded while its shots are still leaving the flagship. Every shot must enter
+the player's space aimed at a point of the ship (a room centre; a flak piece around one), heading for that point, and
+reach it (a hit, or past it after a miss) instead of flying out of the space. Under Hyperspace the barrage's shots kept the
+far point of their outgoing heading as their target, so in the player's space each flew on in a random direction. Stage
+2's drone surge does not come while the flagship jumps away (its timer waits). `hsRuntimeProbe("r33-surge [stage]
+[layout|all] [frames]")` returns every surge of a fight in six layouts (warning, shots, entry, aim, end, sounds, drones,
+super shield) with frames 12 and 30 after a surge; `hsRuntimeProbe("r33-surge-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR33SysChecks` (r33, a player's report on the touch layout; vanilla, F2, F3).
+Marks: the drawn pixels of each mark over a system's bars against ShipSystem::RenderPowerBoxes' stack from the top bar's
+top (the lock box k = 4 px on the touch boxes, 3 on the desktop's; padlock (20, -24) then up 21; laptop (16, -27) then
+up 22; fire (15, -27)), within 2 px: the enemy probe attached (no pulse), the fire over it, ionised, ionised with the
+probe, a hack pulse; for oxygen (1 bar), medbay (2), engines (3), weapons (8), shields (4, in pairs), a subsystem
+(touch: the battery; mouse: the sensors) and, touch, the open weapons box (raised, shifted); in the mouse layout
+(1280 x 720, 21:9 Custom with the systems moved) and the touch layout (4:3, 2000 x 900 Original, Wide, Custom). Before
+r33 the touch boxes drew the laptop only during a pulse, over the system icon, and no lock box or padlock; the mouse
+layout drew the fire and the fist over the laptop. Zoltans: two Zoltans put in a system's room, the system damaged
+and repaired by them; after the repair the Zoltan bars standing in the room count again and shields raise
+half of what they get: shields 2 with no reactor, shields 4 with two reactor bars, hit to nothing at once and a bar at a
+time, one bar lost (the case that failed: the demand fell to 0 under the Zoltan bar left, and after the repair the shields
+had 2 bars and no layer), saved and loaded while broken, ionised while broken, a Zoltan walking out and back, a Zoltan
+dying; engines (also 3 with one reactor bar, one bar lost), oxygen, medbay, cloaking. A room that keeps no Zoltan
+(Multiverse's Kestrel keeps at most one of the two in its shields room, as the HS oracle shows) has nothing to count. HS oracle sessions
+`tools/hs-oracle/sessions/r33-sys.json` (F3, probe `r33-sys.lua`; run from a tree without the r27 probes, which keep
+Multiverse from loading). `hsRuntimeProbe("r33-sys-shots")` returns the marks' frames, `hsRuntimeProbe("r33-sys-run")`
+runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR33ArtyChecks` (r33, a player's report: artillery beams came from the ship's centre
+and the flak artillery always missed; vanilla, F2, F3, mouse and touch): the Federation cruisers A and B fire their beam
+artillery at a hostile ship and the beam starts at the artillery mount's fire point (recomputed from the mount and the
+weapon picture), not at the rooms' centre; every flagship stage (the Multiverse flagship in F3) fires each artillery and
+every first shot, beam or projectile, starts at its own mount; the Federation cruiser C fires six flak volleys at a pirate
+and every real piece starts at the mount, enters the target's space and has its point within the blueprint radius of a
+room's centre, none lost in empty space; the same after a save and load with pieces in the target's space and on the
+frame a volley fires. Before r33 the beams started at the rooms' centre in every mode, and in F2/F3 all 42 flak pieces
+flew on to a point 5000 px away. `hsRuntimeProbe("r33-arty-run")` runs the check alone, `hsRuntimeProbe("r33-arty-shots")`
+returns frames of a beam and a flak volley on the touch and mouse layouts.
+
+`gameplay-parity`'s `GameplayParityR33WreckChecks` (r33, found by the ship sweep: the page stalled while Multiverse's
+MU_LANIUS_SHUTTLE blew up; vanilla, F2, F3): `Ship.wreckBlasts` places a wreck's two or three big blasts for every rooms'
+box of whole tiles up to 20 x 12 with 60 number streams each, beside the original's loop as it is written (Ship::OnLoop:
+draw again while under 64 px from the last blast). Where that loop ends, the blasts and the numbers drawn are the same;
+where the box has no point 64 px from the last blast, checked over every point of the range, the original never returns
+and ours keeps the first draw. Before the fix the check fails with "the wreck's blasts never come".
+
 `gameplay-parity`'s `GameplayParityCrewlessChecks` holds report 201, ships without a starting crew (vanilla, F2, F3):
 `everyPlayerShipStarts` (player ships of the loaded data, all layouts: the run starts, two seconds on it is not over,
 a ship without living crew of its own is automated, and those ships are exactly the ones the data gives no crew; with

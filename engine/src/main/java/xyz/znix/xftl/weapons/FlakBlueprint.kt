@@ -84,6 +84,8 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
                 val r = sqrt(xyz.znix.xftl.hs.weapons.HsWeapons.r32() / 2147483648f) * radius
                 val theta = (xyz.znix.xftl.hs.weapons.HsWeapons.r32() % 360) * 0.01745329f
                 points += room to ConstFPoint(r * cos(theta), r * sin(theta))
+                // `if (isArtillery && !manualAiming) break;`: an artillery's volley has one point per target.
+                if (hsOnePointPerAim) break
             }
             for ((idx, point) in points.withIndex()) {
                 val spec = minis[idx % minis.size]
@@ -107,6 +109,9 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
                 val projectile = FlakProjectile(room, spec, ConstFPoint(r * cos(theta), r * sin(theta)))
                 projectile.entryAngle = entryAngle
                 projectile.setInitialPath(origin, end)
+                // its target is the point around the room centre (new LaserBlast(pos, ..., ppos)), not the far point
+                // of its heading: EnterDestinationSpace turns the piece to it
+                projectile.targetPos = projectile.calculateTargetPosition()
                 ship.projectiles += projectile
             }
         }
@@ -166,8 +171,11 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
                 val r = sqrt(ftl.browser.BrowserRandom.nextBits(31) / 2147483648f) * radius
                 ConstFPoint(r * cos(theta), r * sin(theta))
             }
+            // An artillery's volley: each piece around its own room.
+            val rooms = artilleryPieceRooms
+            artilleryPieceRooms = null
             for ((i, spec) in minis.withIndex()) {
-                val projectile = FlakProjectile(target, spec, offsets[i])
+                val projectile = FlakProjectile(rooms?.getOrNull(i) ?: target, spec, offsets[i])
                 stopAtRandomFrame(projectile)
 
                 // For the swarm missile this function will be called multiple
@@ -197,30 +205,65 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             }
         }
 
-        override fun fireFromArtillery(possibleTargets: List<Room>, origin: IPoint) {
-            browserRecordVolley(possibleTargets.first().ship)
-            // Unlike the other projectile-based weapons, flak doesn't require
-            // the target rooms are unique (it allows two projectiles to target
-            // the same room).
+        /**
+         * The rooms of an artillery volley's pieces, one a piece in the mini projectile order (null for a weapon's
+         * volley, whose pieces all go around one room).
+         */
+        private var artilleryPieceRooms: List<Room>? = null
 
-            // Depending on whether we're the player or enemy ship, we need
-            // to fly in different directions as they're angled differently.
-            val endPos = origin + ship.weaponFireDirection * 5000
+        /** Hyperspace: one point per aimed room (the artillery's volley), not every piece around each. */
+        private var hsOnePointPerAim = false
 
-            // Make sure all the projectiles come in from the same angle
-            val angle: Float = (ftl.browser.BrowserRandom.nextDouble() * Math.PI * 2).toFloat()
+        /**
+         * ArtillerySystem::OnLoop (1.6.9 0x60ef90, 1.6.14 0x634f20) for a BURST factory: one random room centre per
+         * mini projectile (GetRandomTargettingPoint(false)), handed to ProjectileFactory::Fire. The factory then fires
+         * as a weapon's does: the launcher's fire animation, and at its fire frame each piece to its own point, its
+         * room centre plus (cos, sin)(random32() % 360 degrees) * sqrt(random32() / 2^31) * radius (Update 0x40dc80:
+         * the artillery flag pops the next point for every piece), from the artillery's mount, all on one entry angle.
+         * Hyperspace's Update keeps that (one point per target while isArtillery and not aimed by the player); the
+         * player's aim with the targetable artillery gives every piece around the aimed room.
+         */
+        override fun fireFromArtillery(possibleTargets: List<Room>, origin: IPoint, aimed: Boolean) {
+            val minis = miniSpecs
+            if (minis.isEmpty() || possibleTargets.isEmpty()) return
+            val pieces = if (aimed) List(minis.size) { possibleTargets.first() }
+                else List(minis.size) { possibleTargets.random(ftl.browser.BrowserRandom) }
+            artilleryPieceRooms = pieces
+            hsOnePointPerAim = !aimed
+            try {
+                fireArtilleryVolley(origin, listOf(pieces.first()), if (aimed) listOf(pieces.first()) else pieces)
+            } finally {
+                hsOnePointPerAim = false
+            }
+            // With Hyperspace the volley is queued already.
+            if (xyz.znix.xftl.hs.HS.active) artilleryPieceRooms = null
+        }
 
-            for (spec in projectileSpecs) {
-                for (i in 0 until spec.count) {
-                    val projectile = FlakProjectile(possibleTargets.random(ftl.browser.BrowserRandom), spec)
-                    projectile.entryAngle = angle
-                    projectile.setInitialPath(origin, endPos)
-                    ship.projectiles += projectile
-                    if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.weapons.HsWeaponsLua.projectileFire(projectile, this)
+        override fun saveToXML(elem: Element, refs: ObjectRefs) {
+            super.saveToXML(elem, refs)
+            // The pieces' rooms of an artillery volley saved before its fire frame (the factory's target points).
+            val rooms = artilleryPieceRooms ?: return
+            if (!isFiring || rooms.any { !refs.isRegistered(it.ship) }) return
+            for (room in rooms) {
+                val e = Element("artilleryPiece")
+                SaveUtil.addAttr(e, "ship", refs[room.ship])
+                SaveUtil.addAttrInt(e, "roomId", room.id)
+                elem.addContent(e)
+            }
+        }
+
+        override fun loadFromXML(elem: Element, refs: RefLoader) {
+            super.loadFromXML(elem, refs)
+            val pieces = elem.getChildren("artilleryPiece")
+            if (pieces.isEmpty()) { artilleryPieceRooms = null; return }
+            val rooms = arrayOfNulls<Room>(pieces.size)
+            for ((i, e) in pieces.withIndex()) {
+                val roomId = SaveUtil.getAttrInt(e, "roomId")
+                refs.asyncResolve(Ship::class.java, SaveUtil.getAttr(e, "ship")) { ship ->
+                    rooms[i] = ship!!.rooms[roomId]
+                    if (rooms.all { it != null }) artilleryPieceRooms = rooms.map { it!! }
                 }
             }
-
-            type.launchSounds?.get()?.play()
         }
     }
 

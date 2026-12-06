@@ -72,6 +72,14 @@ class BeamBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
 
         var isOnDrone: Boolean = false
 
+        /** The artillery system this beam is the factory of (its shots start at the artillery's mount), else null. */
+        private var artillery: xyz.znix.xftl.systems.Artillery? = null
+
+        override fun bindToArtillery(artillery: xyz.znix.xftl.systems.Artillery) {
+            super.bindToArtillery(artillery)
+            this.artillery = artillery
+        }
+
         /**
          * A beam fired by [fireFromDrone]: SpaceDrone::GetNextProjectile (0x429ee0) sets the drone's additionalPause
          * to 0.5 s and moves its own beamCurrentTarget towards beamFinalTarget at the shot's speed_magnitude
@@ -198,8 +206,13 @@ class BeamBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.weapons.HsWeaponsLua.projectileFire(b, this)
         }
 
-        /** The launcher's fire location in ship space (the weapon mount), else the ship's centre (artillery/boss). */
+        /**
+         * The launcher's fire location in ship space (ProjectileFactory::Update 1.6.14 0x40dc80: BeamWeapon at
+         * WeaponAnimation::GetFireLocation + localPosition): the weapon's mount, or an artillery's own mount (the
+         * flagship's and the Federation cruiser's beam artillery), else the ship's centre.
+         */
         private fun origin(): ConstFPoint {
+            artillery?.let { val p = it.firePosition; return ConstFPoint(p.x.toFloat(), p.y.toFloat()) }
             val weapons = ship.weapons
             if (weapons != null && ship.hardpoints.any { it.weapon === this }) {
                 val p = weapons.getProjectileSpawnPos(this, animation.firePoint)

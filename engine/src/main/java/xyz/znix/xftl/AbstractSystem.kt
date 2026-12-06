@@ -731,6 +731,8 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
             // Draw the hacking icon at the top
             val lockImg = game.getImg("img/icons/s_hacked.png")
             lockImg.draw(barX + 1f - 9f, statusIconY - 24f)
+            // RenderPowerBoxes moves up by 22 after the laptop, so sabotage and fire go above it.
+            statusIconY -= 22
             showManning = false
             tooltipLift += 22
         }
@@ -862,16 +864,70 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
      *
      * @param yOfBottom The Y of the bottom of the lowest bar in the stack.
      */
-    /** The icon over a system's bars on the touch HUD: fire, sabotage or its crew slot, as the desktop picks them. */
-    internal fun touchDrawStatus(g: Graphics, game: InGameState, x: Int, y: Int) {
+    /**
+     * The marks over a system's bars on the touch HUD, stacked bottom up as ShipSystem::RenderPowerBoxes (1.6.14
+     * 0x63c310) stacks them over the touch box's bars (30 x 12, 4 apart), the same marks and rules as the mouse
+     * layout's [drawIconAndPower]. [x] is the box's left edge (the bars start 17 to its right), [top] the top bar's
+     * top, [bottom] the bottom bar's bottom and [lift] the box's height modifier (the clone bay's queue).
+     * - The crew slot, only while nothing else is shown (BlockedBoosted hides it for a lock, a hack, boarders, fire).
+     * - The lock box: a two-pixel outline four pixels around the bars, in the lock's colour; 4 up; the padlock at
+     *   (20, -24), except under a hacking pulse; 21 up.
+     * - The hacking laptop at (16, -27) while a probe hacks the system; 22 up.
+     * - Sabotage at (15, -29); 24 up. Fire at (15, -27); 22 up.
+     * Returns the marks drawn with their top-left corners, bottom up.
+     */
+    internal fun touchDrawStatus(g: Graphics, game: InGameState, x: Int, top: Int, bottom: Int, lift: Int): List<Pair<String, IPoint>> {
         val hasIntruders = room!!.crew.any { it.mode == AbstractCrew.SlotType.INTRUDER }
-        when {
-            damageProgress != 0f && hasIntruders -> game.getImg("img/icons/s_sabatoge.png").draw(x - 9, y - 26)
-            room!!.fires.any { it != null } -> game.getImg("img/icons/s_fire2.png").draw(x - 9, y - 24)
-            damagedEnergyLevels == 0 && manningIconPowered -> touchDrawManning(g, x, y)
+        val hasFires = room!!.fires.any { it != null }
+        val lockColour = when {
+            isHackActive -> Constants.SYSTEM_HACKED
+            hasWhiteLockingBox -> Colour.white
+            isIonised -> Constants.SYSTEM_IONISED
+            else -> null
         }
+        val hackMark = hackedBy?.isPoweredUp == true
+        val sabotage = damageProgress != 0f && hasIntruders
+        val drawn = ArrayList<Pair<String, IPoint>>()
+        if (lockColour == null && !hackMark && !hasIntruders && !hasFires) {
+            if (damagedEnergyLevels == 0 && manningIconPowered) {
+                touchDrawManning(g, x + 24, top - 3)
+                drawn += "manning" to ConstPoint(x, top)
+            }
+            return drawn
+        }
+        var y = top - lift
+        if (lockColour != null) {
+            g.colour = lockColour
+            val left = x + 17
+            g.drawRect(left - 4f, top - 4f, 30f + 8f - 1f, bottom - top + 8f - 1f)
+            g.drawRect(left - 3f, top - 3f, 30f + 6f - 1f, bottom - top + 6f - 1f)
+            drawn += "lock box" to ConstPoint(left - 4, top - 4)
+            y -= 4
+            if (!isHackActive) {
+                val name = if (hasWhiteLockingBox) "s_lock_white" else "s_lock"
+                game.getImg("img/icons/locking/$name.png").draw(x + 20, y - 24)
+                drawn += name to ConstPoint(x + 20, y - 24)
+                y -= 21
+            }
+        }
+        if (hackMark) {
+            game.getImg("img/icons/s_hacked.png").draw(x + 16, y - 27)
+            drawn += "s_hacked" to ConstPoint(x + 16, y - 27)
+            y -= 22
+        }
+        if (sabotage) {
+            game.getImg("img/icons/s_sabatoge.png").draw(x + 15, y - 29)
+            drawn += "s_sabatoge" to ConstPoint(x + 15, y - 29)
+            y -= 24
+        }
+        if (hasFires) {
+            game.getImg("img/icons/s_fire2.png").draw(x + 15, y - 27)
+            drawn += "s_fire2" to ConstPoint(x + 15, y - 27)
+        }
+        return drawn
     }
 
+    /** The crew slot over the touch box's bars: [x], [y] as [drawManningIcon] takes them (24 right of the box, top bar's top - 3). */
     protected open fun touchDrawManning(g: Graphics, x: Int, y: Int) = drawManningIcon(g, x, y)
 
     /** The power bars at the origin, for the touch HUD (which scales them to its own size). */

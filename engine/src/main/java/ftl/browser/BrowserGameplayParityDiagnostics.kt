@@ -157,6 +157,10 @@ object BrowserGameplayParityDiagnostics {
             step("GameplayParityR32ArtyChecks.run") { GameplayParityR32ArtyChecks.run(main, container) }
             step("GameplayParityR32HazChecks.run") { GameplayParityR32HazChecks.run(main, container, graphics) }
             step("GameplayParityR32ChargeChecks.run") { GameplayParityR32ChargeChecks.run(main, container) }
+            step("GameplayParityR33SurgeChecks.run") { GameplayParityR33SurgeChecks.run(main, container) }
+            step("GameplayParityR33SysChecks.run") { GameplayParityR33SysChecks.run(main, container) }
+            step("GameplayParityR33ArtyChecks.run") { GameplayParityR33ArtyChecks.run(main, container) }
+            step("GameplayParityR33WreckChecks.run") { GameplayParityR33WreckChecks.run() }
         } finally {
             BrowserRandom.restore(rng)
             NativeRandom.restore(nativeRng)

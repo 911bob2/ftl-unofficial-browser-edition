@@ -508,6 +508,12 @@ on yet.
 - The artillery's charge bar beside its power bars is as tall as the charge is slow: four levels at one bar of power,
   one level at four (the desktop's artillery box shrinks the same way), and fills in whole segments from the bottom,
   white, purple while a hacking pulse runs. Unpowered it stays four levels tall while the charge drains, then goes.
+- The marks over a system box's bars stack upward from the top bar, as the iPad's player boxes do: while ionised or
+  hacked a lock box 4 px around the bars (blue, white for a lock that only an event lifts, purple in a hacking pulse)
+  with the padlock over it (none in a pulse); the enemy's hacking laptop while its probe is attached and powered, pulse
+  or not; the boarders' fist while they sabotage; the fire. A closed clone bay lifts them over its queue. The crew slot
+  shows only without any of these. The hacking box's button is the launch button until the probe is out, then the plain
+  pulse button; without drone parts the launch button carries the drones warning.
 - Buttons are tapped, as on the iPad: a button acts when the finger lifts, and only if it lifts on the button it went
   down on. A finger slid off the button, or onto another one, taps nothing; other fingers do nothing. This holds on every
   screen without touch controls of its own: the main menu, its confirmation and welcome box, the options (Close, the
