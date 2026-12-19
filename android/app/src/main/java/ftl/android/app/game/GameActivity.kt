@@ -119,7 +119,7 @@ class GameActivity : Activity() {
                 }
                 modLaunch = launch
                 launch?.warnings?.forEach { Log.i("FTL", "Mod merge: $it") }
-                // Ask before running (sweep M1b): scripts that use io, os, debug or package wait for the player's Run.
+                // Ask before running: scripts that use io, os, debug or package wait for the player's Run.
                 ftl.android.LuaLibs.current = null
                 if (launch != null && !allowLuaLibraries(launch)) {
                     finish()

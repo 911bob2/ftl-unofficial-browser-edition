@@ -14,8 +14,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Round 32 (a player's report on 2.3.3, Hyperspace on an Android phone, touch layout): in an ion storm the reactor bars
- * the storm takes were drawn as ordinary empty bars. Every mode (vanilla, F2, F3), in the mouse layout (1280 x 720) and
+ * In an ion storm the reactor bars the storm takes are drawn as lost bars, not as ordinary empty bars.
+ * Every mode, in the mouse layout (1280 x 720) and
  * the touch layout (the 4:3 and the 2000 x 900 phone canvas):
  * - SystemControl::RenderPowerBar (1.6.14 0x4c7530; Hyperspace's RenderReactorBar.cpp keeps it) draws each bar from
  *   PowerManager::GetMaxPower() + the battery's up with GetPowerBars' "damaged" primitive (1.6.14 0x4c67f0) in
@@ -105,7 +105,7 @@ internal object GameplayParityR32StormChecks {
     private fun diagonalRow(c: Int) = ((1f - c / 27f) * 6f).roundToInt()
 
     /**
-     * Evidence probe (`hsRuntimeProbe("storm-shots")`): the same cases unchecked, one JSON line per layout and case with
+     * Screenshot probe (`hsRuntimeProbe("storm-shots")`): the same cases unchecked, one JSON line per layout and case with
      * the frame as a PNG data URL.
      */
     fun shots(main: MainGame, container: GameContainer): String {
@@ -233,7 +233,7 @@ internal object GameplayParityR32StormChecks {
                 val text = state.shipUI.hsReactorOverflowText()
                 if (shot == null) check(text == "+3") { "60-bar reactor in a storm, none used: \"$text\" over the column, RenderReactorBar's unusedPower 30 gives \"+3\"" }
                 seen += "+N $text"
-                // The HS oracle's columns (r32t-f2: reactor, bars in use, storm -> the text it drew): 40/2/storm "+" (white,
+                // In HS (reactor, bars in use, storm -> the text drawn): 40/2/storm "+" (white,
                 // bars 20..26 of the 27 shown crossed), 60/2/storm "+1", 70/2/storm "+6", 70/3/storm "+5", 35/2 "+6", 31/2 "+2".
                 fun use(reactor: Int, used: Int) {
                     ship.purchasedReactorPower = reactor
@@ -255,14 +255,14 @@ internal object GameplayParityR32StormChecks {
                 for ((reactor, used, want) in listOf(Triple(40, 2, "+"), Triple(60, 2, "+1"), Triple(70, 2, "+6"), Triple(70, 3, "+5"))) {
                     use(reactor, used)
                     val got = state.shipUI.hsReactorOverflowText()
-                    if (shot == null) check(got == want) { "$reactor-bar reactor in a storm, $used in use: \"$got\" over the column, the HS oracle drew \"$want\"" }
+                    if (shot == null) check(got == want) { "$reactor-bar reactor in a storm, $used in use: \"$got\" over the column, the original (Hyperspace) drew \"$want\"" }
                     if (reactor == 40) {
                         frame()
                         if (shot != null) shot("storm, 40-bar reactor") else for (i in 0 until 27) {
                             val (x, y) = barAt(layout, i).let { it[0] to it[1] }
                             val px = BrowserPixels.read(x, y, 28, 7)
                             val p = IntArray(3) { px[(diagonalRow(13) * 28 + 13) * 4 + it].toInt() and 255 }
-                            check(blue(p) == (i >= 20)) { "40-bar reactor in a storm: bar $i of the 27 shown is ${p.toList()} on the diagonal, the HS oracle crosses bars 20..26" }
+                            check(blue(p) == (i >= 20)) { "40-bar reactor in a storm: bar $i of the 27 shown is ${p.toList()} on the diagonal, the original (Hyperspace) crosses bars 20..26" }
                         }
                     }
                     seen += "$reactor/$used $got"
@@ -271,7 +271,7 @@ internal object GameplayParityR32StormChecks {
                 for ((reactor, want) in listOf(35 to "+6", 31 to "+2")) {
                     use(reactor, 2)
                     val got = state.shipUI.hsReactorOverflowText()
-                    if (shot == null) check(got == want) { "$reactor-bar reactor, 2 in use, no storm: \"$got\" over the column, the HS oracle drew \"$want\"" }
+                    if (shot == null) check(got == want) { "$reactor-bar reactor, 2 in use, no storm: \"$got\" over the column, the original (Hyperspace) drew \"$want\"" }
                     seen += "$reactor/2 $got"
                 }
             }

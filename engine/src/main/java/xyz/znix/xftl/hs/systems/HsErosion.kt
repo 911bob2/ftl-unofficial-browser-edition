@@ -1,6 +1,6 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 src/game/Ship/ShipSystems/ErosionEffect.cpp
 // (Room_Extend::StartErosion / StopErosion, ShipManager::UpdateEnvironment and ShipSystem::PartialRepair hooks),
-// src/game/Ship/CustomShips.cpp (erosion save state). Written by the weapons workstream, kept in hs.systems.
+// src/game/Ship/CustomShips.cpp (erosion save state). Written by the weapon code, kept in hs.systems.
 package xyz.znix.xftl.hs.systems
 
 import org.jdom2.Element
@@ -29,7 +29,7 @@ object HsErosionRoom {
         @JvmField var speed = 0f
         @JvmField var systemRepairMultiplier = 1f
         @JvmField var amount = 0f
-        /** RoomAnimDef of the effect that started it (rendering belongs to the render workstream). */
+        /** RoomAnimDef of the effect that started it (rendering belongs to the render code). */
         @JvmField var anim: Element? = null
     }
 

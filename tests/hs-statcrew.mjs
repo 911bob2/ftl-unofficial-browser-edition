@@ -1,7 +1,7 @@
 import {hangMs} from './lib/hang.mjs';
-// Hyperspace stat/crew check (statcrew workstream): boot the real launch path (Launch FTL -> main menu), then start a
+// Hyperspace stat/crew check: boot the real launch path (Launch FTL -> main menu), then start a
 // run on each ship of HS_SHIPS and dump every starting crew member's HS stats (hsStatCrewProbe) to HS_OUT, in the
-// shape of the oracle's per-ship start dumps. Test-only; modded sessions come from the loader's preload as in
+// shape of the original's recorded per-ship starts. Test-only; modded sessions come from the loader's preload as in
 // hs-core.mjs. Usage inside the app image:
 //   FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload> HS_SHIPS=A,B HS_OUT=/out/x.json node /app/tests/hs-statcrew.mjs
 import assert from 'node:assert/strict';
@@ -37,7 +37,7 @@ try{
  console.log('PASS main menu after '+(Date.now()-t0)+' ms');
  await page.waitForTimeout(2000);
  if(process.env.HS_LUA_FILE){
-  // Power-effect scenario (tools/hs-oracle/tracer/data/hs_oracle/statcrew.lua, the oracle's driver) on HS_SHIPS' first ship.
+  // Power-effect scenario on HS_SHIPS' first ship.
   const lua=await readFile(process.env.HS_LUA_FILE,'utf8');
   const res=await page.evaluate(([c,k,f,r])=>{try{return window.hsStatCrewLua(c,k,f,r);}catch(e){return 'FAILED '+(e&&e.message||e)+' '+String(e&&e.stack||'').slice(0,3000);}},[lua,process.env.HS_KEYS||'',Number(process.env.HS_FRAMES||12000),process.env.HS_RELOAD||'']);
   assert.ok(!res.startsWith('FAILED'),res);
@@ -56,13 +56,13 @@ try{
  const bad=json.ships.filter(s=>s.error);
  console.log('statcrew: races='+json.races+' powerDefs='+json.powerDefs+' statBoostDefs='+json.statBoostDefs+' ships='+json.ships.length+' errors='+bad.length);
  for(const s of bad)console.log('SHIP ERROR '+s.bp+' '+s.error);
- // parity sweep C6 regression checks (BrowserPsC6Checks), on every Hyperspace ship
+ // crew power regression checks (BrowserPsC6Checks), on every Hyperspace ship
  const c6=json.ships.flatMap(s=>(s.c6||[]).map(c=>({...c,bp:s.bp}))).concat((json.c6win||[]).map(c=>({...c,bp:'win run'})));
  for(const c of c6)console.log((c.ok?'PASS':'FAIL')+' c6 '+c.bp+' '+c.name+(c.detail?' '+c.detail:''));
  assert.ok(c6.every(c=>c.ok),'ps-c6 checks');
  if(process.env.HS_REPORT)await writeFile(process.env.HS_REPORT,await page.evaluate(()=>JSON.stringify(JSON.parse(window.hsCapabilityReport()),null,1)));
  await page.waitForFunction(()=>JSON.parse(window.ftlEngine.debugSnapshot()).state==='MainMenuState');
- // MV ship starts log CSP inline-style errors (open item in reports/hscore.md, not crew): counted, not failed.
+ // Multiverse ship starts log CSP inline-style errors: counted, not failed.
  const csp=errors.filter(e=>e.includes('Content Security Policy'));
  if(csp.length)console.log('CSP console errors (known, hscore open item): '+csp.length);
  assert.deepEqual(errors.filter(e=>!csp.includes(e)),[],'browser errors');

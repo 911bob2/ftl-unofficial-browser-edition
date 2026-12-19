@@ -12,7 +12,7 @@ import xyz.znix.xftl.rendering.WindowRenderer
  * The desktop ChoiceBox (OnRender 0x004fc0f0) for text-and-choice dialogs
  * without resources, as used by the title welcome and ship-list tutorial.
  *
- * Read from live native objects: centred boxes use font 12 and a 30px gap; the
+ * As in the original: centred boxes use font 12 and a 30px gap; the
  * frame is WindowFrame(7,22,602,h) drawn from (327,125), 150px further left when
  * not centred, and h is max(377, 32 per choice + 88). The main text is printed
  * from (+25,+45) wrapped at 565. Each choice row starts below the previous one,

@@ -213,7 +213,7 @@ export function mountModLibrary({root, account, role = 'user', local = false, me
         el('span', {className: 'actions'}, b));
     }));
   }
-  // Mod scripts (sweep M1b): the private folder their io and os write to (this browser, this account) and the mods allowed
+  // Mod scripts: the private folder their io and os write to (this browser, this account) and the mods allowed
   // to run scripts that use io, os, debug or package. Shown only once there is a file to clear or an answer to take back.
   // The browser has no way out of the sandbox (a web page cannot give scripts files or programs), so it offers no switch.
   async function renderLua() {

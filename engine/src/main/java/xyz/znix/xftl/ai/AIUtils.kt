@@ -42,8 +42,8 @@ object AIUtils {
      * then its crew loop (1.6.14 0x4aa670) calls CrewMember::SetCurrentSystem (0x47b190) for every crew member that is
      * not an intruder with each system of the room it stands in, and that sets bManned as soon as CanMan holds (not an
      * intruder, not stunned, not dying; Hyperspace's CAN_MAN), before it asks whether the crew member is at the
-     * console. So any such crew member in the room counts, walking through or standing elsewhere in it (oracle
-     * ps-fu2-fb: the engines crew member, called off the teleporter the moment its target leaves, makes for the empty
+     * console. So any such crew member in the room counts, walking through or standing elsewhere in it (in the
+     * original: the engines crew member, called off the teleporter the moment its target leaves, makes for the empty
      * oxygen station, not its own engines it is still standing in).
      */
     fun isManned(system: AbstractSystem): Boolean {

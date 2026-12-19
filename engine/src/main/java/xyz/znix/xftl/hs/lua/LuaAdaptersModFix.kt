@@ -10,7 +10,7 @@ import xyz.znix.xftl.hs.lua.LuaApi as A
 import xyz.znix.xftl.hs.lua.LuaArgs as arg
 
 /**
- * Members other Hyperspace mods use that the earlier packages bound too narrowly (the round-15 mod runtime test):
+ * Members other Hyperspace mods use that the other adapters bind too narrowly:
  * fields hyperspace.i leaves writable, ShipObject methods on every class that derives from ShipObject, and a ship's
  * Targetable. Installed last, so each registration here wraps the one before it.
  */
@@ -95,7 +95,7 @@ object LuaAdaptersModFix {
     /**
      * A ship as a Targetable (ShipManager::_targetable, the target of drones and of a weapon's currentShipTarget):
      * the methods that ShipManager answers itself go to the ShipManager adapters; the projectile Targetable keeps its
-     * own. Points are in the ship's own pixels (room grid plus layout offset, 35 per tile), as the HS oracle reads
+     * own. Points are in the ship's own pixels (room grid plus layout offset, 35 per tile), as Hyperspace reads
      * them: the world centre is the base class's (-1, -1), every room centre is a targeting point, the shape is the box
      * around the rooms and the shield shape is the layout's ellipse at the shield's centre.
      */

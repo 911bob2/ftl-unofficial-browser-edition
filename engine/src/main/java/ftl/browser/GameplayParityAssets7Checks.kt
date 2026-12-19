@@ -20,11 +20,11 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Round 7: a playtester saw the scrap, missile and drone-part reward icons as a mess of pixels next
+ * The scrap, missile and drone-part reward icons must not turn into a mess of pixels next
  * to a correct "+N".
  *
- * The reward icons were kept in the global [Resource] enum, which outlives the game content. Replacing the content
- * (the tutorial, a run in the other Advanced Edition mode) deletes its textures, and the kept images then bound a
+ * Images kept in the global [Resource] enum outlive the game content. Replacing the content
+ * (the tutorial, a run in the other Advanced Edition mode) deletes its textures, and a kept image would then bind a
  * deleted texture: WebGL refuses the bind and the quad samples whatever was bound before. The checks replace the
  * content both ways and compare the drawn icons with their pictures pixel for pixel, and check that a draw of a
  * deleted texture draws nothing instead of another picture.
@@ -85,7 +85,7 @@ internal object GameplayParityAssets7Checks {
         return "icons after a content swap ($pixels icon pixels)"
     }
 
-    /** The playtester's likely path: the tutorial (vanilla content on a temporary profile), then an Advanced Edition run. */
+    /** A likely path: the tutorial (vanilla content on a temporary profile), then an Advanced Edition run. */
     private fun tutorialSwap(main: MainGame, container: GameContainer, graphics: Graphics): String {
         main.changeHangarMode(true, ShipProgression.KESTREL, Difficulty.NORMAL)
         BrowserGameplayParityDiagnostics.fresh(main, container)

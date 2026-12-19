@@ -1,9 +1,9 @@
 # Debug console
 
-One console for vanilla and modded runs (user decision, 2026-11-04). It holds every command of the port's
-development console, Hyperspace's command console and the new `get` and `unlock` commands (HS 1.23.2 `CommandConsole::RunCommand`, then the original
+One console for vanilla and modded runs. It holds every command of the port's
+development console, Hyperspace's command console and the `get` and `unlock` commands (HS 1.23.2 `CommandConsole::RunCommand`, then the original
 1.6.14 `CommandGui::RunCommand` that HS passes the rest on to). Code: `engine/.../devutil/ConsoleRegistry.kt` (the list
-and the gate), `DebugConsole.kt` (the window), `DebugCommands.kt` (ours), `hs/render/HsConsole.kt` (Hyperspace's and the
+and the gate), `DebugConsole.kt` (the window), `DebugCommands.kt` (the port's own), `hs/render/HsConsole.kt` (Hyperspace's and the
 original's commands). Tests: `ConsoleTest` (`android :app:testDebugUnitTest`) and `tests/console.mjs` ([TESTS.md](TESTS.md)).
 
 ## Opening it
@@ -13,7 +13,7 @@ original's commands). Tests: `ConsoleTest` (`android :app:testDebugUnitTest`) an
 | Website | ``` ` ``` or `\` in a run, or the game bar's **Console** button. ``` ` ``` again, Escape or the button closes it. |
 | Android | the floating `>_` button during a run (tap: open or close, with the keyboard; drag: move it), or ``` ` ``` / `\` on a hardware keyboard; Back closes it. |
 | Android debug build | also `adb shell am broadcast -n dev.ftl911bob.unofficial/ftl.android.app.debug.ConsoleReceiver --es cmd "'RICH'"` (any command; `hscmd <command>` still works). |
-| Tests | `window.ftlEngine.consoleExecute(line)`, `consoleOutput()`, `consoleProbe()`; not gated. |
+| Tests | `window.ftlEngine.consoleExecute(line)` and `consoleOutput()`, `window.consoleProbe()`; not gated. |
 
 `\` is Hyperspace's `console` hotkey where HS has it (rebindable in its Controls page); ``` ` ``` is the port's
 "Debug console" hotkey (rebindable too; under Hyperspace it is HS's `speed` key by default).
@@ -22,7 +22,7 @@ original's commands). Tests: `ConsoleTest` (`android :app:testDebugUnitTest`) an
 
 A device setting, **off by default**: the website's Logs page, "Enable debug console" (localStorage
 `ftl-debug-console`, this browser only); Android launcher Settings > Advanced, "Debug console" (shared preferences
-`debug-console`, from the next game started). Neither is part of a save or the cloud profile.
+`debug-console`, from the next game started). Neither is part of a save.
 
 - **Setting on:** the console opens in every mode, vanilla or modded, on ``` ` ``` and `\` and the keys bound to either
   console hotkey, at any time in a run. The website shows the Console button, Android the `>_` button. Under Hyperspace
@@ -75,7 +75,7 @@ end of the line Delete clears it), at most 480 characters, and a mod's `<console
 default; Multiverse turns it off) swaps the case of typed letters. Shift+``` ` ``` types `~` (Lua's `~=`), as HS's box
 takes every typed character; ``` ` ``` alone, the "Debug console" hotkey and Escape close it. Unlike HS's box it stays
 open after Enter, to show the output. Closing drops the half-typed line. The game is paused while it is open. HS's own
-InputBox (the 530x260 "Command Prompt:" box) is not drawn any more.
+InputBox (the 530x260 "Command Prompt:" box) is not drawn.
 
 Names match in any case. A Hyperspace or original command gets the whole line, as RunCommand does, and prints nothing
 (HS only logs); unknown arguments are ignored as HS ignores them.
@@ -86,12 +86,12 @@ example. It still prints every command a line each into the output. `help <words
 
 ## get and unlock
 
-The two new commands, a friendlier front for existing ones: no internal ids, and in the console, its suggestions, the
+Two commands, a friendlier front for the others: no internal ids, and in the console, its suggestions, the
 recent commands and help their name glows in moving rainbow colours (`ConsoleUi.rainbow`). Code: `ConsoleCheats.kt`
 (what they do), `ConsoleItems.kt` (the items), `ConsolePicker.kt` (the pickers).
 
 - **Names** are the in-game English names, spaces as underscores: `get weapon Burst_Laser_II`. A ship is named per
-  layout after its type A layout's name: `The_Kestrel_A`, `_B`, `_C` (A is unlocked from the start; the name exists).
+  layout after its type A layout's name: `The_Kestrel_A`, `_B`, `_C` (every ship has an `_A` name, also one whose A layout is already unlocked, such as the Kestrel's).
   Any case works, so do spaces (the picker keeps searching), the current language's name, a weapon's or drone's short
   name, the internal id and a name's words (`burst_ii`); whole words come first (`kestrel c` is `The_Kestrel_C`, not
   every `Kestrel_Cruiser_<letter>`). Where items share an English name, each key ends in its id
@@ -122,7 +122,7 @@ recent commands and help their name glows in moving rainbow colours (`ConsoleUi.
   drone's icon, a crew race's portrait, a system's icon, a ship's miniship, an achievement's image exist.
 - **What get says**: every get, typed or tapped, answers what it granted and where, e.g. `Granted: Burst Laser Mark II -
   to the cargo (no free weapon slot) (WEAPON LASER_BURST_3)`, or why it added nothing.
-- **Full equipment** goes as an event's reward with no room goes (WorldManager::ModifyResources): a weapon or drone
+- **Full equipment** goes where an event's reward with no room goes (WorldManager::ModifyResources): a weapon or drone
   with no free slot and a full cargo, or an augment past the ship's slots, waits in the equipment screen's
   over-capacity box ("Granted: X - cargo full: it waits in the equipment screen's over-capacity box"), and the
   equipment screen opens on it; a crew member past the limit joins and the crew screen asks
@@ -133,8 +133,8 @@ recent commands and help their name glows in moving rainbow colours (`ConsoleUi.
   the crew is over its limit `get crew` is refused. Under Hyperspace's `<multipleOverCapacity enabled="true"/>`
   (Multiverse) the box has pages and keeps every item, so gets are not refused there ("(3 waiting)"). An augment the
   ship has that does not stack, past its slots, is the game's AUGMENT_FULL (25 scrap), as from an event.
-- **No ship switch**: `get ship` is gone (user, 2026-11-05). To play another ship, unlock it and start a new run;
-  `SWITCH` and `SWITCHALL` (Hyperspace) still switch.
+- **No ship switch**: `get` has no `ship`. To play another ship, unlock it and start a new run;
+  `SWITCH` and `SWITCHALL` (Hyperspace) switch.
 
 | Command | Goes through | Says |
 | --- | --- | --- |
@@ -157,12 +157,10 @@ the others run in vanilla too, on vanilla's data: `SYS` takes a free room of the
 `LOADEVENT` and `EVENT` load the base event (no aliases or load lists), `ACH` unlocks a vanilla achievement at the run's
 difficulty, `GOD` sets the reactor to the ship's maximum (HS: the ship definition's), `SPEED` steps through CFPS while n
 is not 0. The original's `LANG` (TextLibrary::SetLanguage, not saved) and `SHIP <name>`
-(ScoreKeeper::UnlockShip with its popup) are ported (parity sweep U2), and its `LOAD` (WorldManager::CheckLoadEvent:
-`LOAD <event>` as `EVENT`, `LOAD <ship blueprint> <sector>` a hostile ship built for that sector; parity sweep U2b, our
-checkpoint command is `dev-load` now). `SECTOR <name>`, `INDEX <n>`, `LOADTEXT` and `CLEAR_ONLINE_ACH` are ported too
-(NEXT-1): `SECTOR` jumps away at once and makes the sector being left again as that sector description (the number
-stays), `LOADTEXT` reads the text files again, `INDEX` and `CLEAR_ONLINE_ACH` change nothing, as in the original
-([ORIGINAL_BEHAVIOR.md](ORIGINAL_BEHAVIOR.md#keys-hotkeys-and-the-console-parity-sweep-u2-2026-11-06)).
+(ScoreKeeper::UnlockShip with its popup) are ported, and its `LOAD` (WorldManager::CheckLoadEvent:
+`LOAD <event>` as `EVENT`, `LOAD <ship blueprint> <sector>` a hostile ship built for that sector; the port's checkpoint command
+is `dev-load`). `SECTOR <name>`, `INDEX <n>`, `LOADTEXT` and `CLEAR_ONLINE_ACH` are ported too: `SECTOR` jumps away at once and makes the sector being left again as that sector description (the number
+stays), `LOADTEXT` reads the text files again, `INDEX` and `CLEAR_ONLINE_ACH` change nothing, as in the original.
 
 <!-- generated: ConsoleReference.markdown, see ConsoleTest -->
 
@@ -195,7 +193,7 @@ stays), `LOADTEXT` reads the text files again, `INDEX` and `CLEAR_ONLINE_ACH` ch
 | `dev-drone drone` | Select a drone, and add it to the ship's cargo area |  |
 | `dev-aug` | Pick an augment from a list, and add it to the ship's cargo area |  |
 | `skills` | Edit the crew's skills |  |
-| `killcrew` | Kill one all of your crewmembers |  |
+| `killcrew` | Kill one or all of your crew members |  |
 | `hurt amount` | Damage all of the player's crewmembers by a given amount (negative heals) | `hurt 20` |
 | `dev-skill skill` | Give the first player crewmember experience in a skill: 'dev-skill shields [count]'. Names: piloting/engines/shields/weapons/repairs/combat | `dev-skill shields 2` |
 | `KILL <crew name>` | Kill the player crew member of that name | `KILL Slocknog` |
@@ -237,7 +235,7 @@ stays), `LOADTEXT` reads the text files again, `INDEX` and `CLEAR_ONLINE_ACH` ch
 | `boss` | Spawn the sector boss (flagship) at the current beacon |  |
 | `kill-ecrew` | Kill all crew aboard the enemy ship (including any boarding you) |  |
 | `spawn-ship spec difficulty/seed` | Spawn an enemy ship directly from a seed | `spawn-ship PIRATE_INTERCEPTOR 3.normal` |
-| `enemy-weapon` | Add or remove (the the remove argument) an enemy weapon | `enemy-weapon add`, `enemy-weapon clear` |
+| `enemy-weapon` | Add or remove (with the remove argument) an enemy weapon | `enemy-weapon add`, `enemy-weapon clear` |
 | `force-hack system` | Forces the enemy to hack a given player system | `force-hack shields` |
 | `super-shield` | Give the player (or enemy) a super-shield (see help sub-cmd) | `super-shield 5`, `super-shield help` |
 | `DELETECREW` | Kill the enemy ship's crew |  |
@@ -252,7 +250,7 @@ stays), `LOADTEXT` reads the text files again, `INDEX` and `CLEAR_ONLINE_ACH` ch
 | `dev-event` | Search the events, and load the one picked at this beacon |  |
 | `sectors` | Open the sector map, regardless of the current beacon |  |
 | `env` | Change the environment at the current beacon |  |
-| `gameover outcome` | End the game with the win/loose screen. | `gameover WIN` |
+| `gameover outcome` | End the game with the win/lose screen. | `gameover WIN` |
 | `STORE [sector]` | A new store here, opened at once (this sector's stock, or the given sector's) | `STORE`, `STORE 5` |
 | `FORCE_STORE <store id>` | The next store is the mod's custom store <store id> (needs Hyperspace) |  |
 | `EXIT` | Open the sector map and leave this beacon |  |
@@ -319,9 +317,9 @@ stays), `LOADTEXT` reads the text files again, `INDEX` and `CLEAR_ONLINE_ACH` ch
 
 ### Name clashes
 
-Where both consoles had a name, Hyperspace's (or the original's) command kept it:
+Where both consoles have a name, Hyperspace's (or the original's) command has it:
 
-| Name | Hyperspace / original | Ours, now |
+| Name | Hyperspace / original | This port |
 | --- | --- | --- |
 | `rich` | +9999999 scrap, +800 of the rest | `dev-rich`: scrap 5000, the rest 99 |
 | `poor` | -9999999 / -800, none below 0 | `dev-poor`: everything 0 |
@@ -332,10 +330,9 @@ Where both consoles had a name, Hyperspace's (or the original's) command kept it
 | `kill` | `KILL <crew name>` | `dev-kill`: destroys the enemy ship |
 | `skill` | `SKILL`: masters every skill of every player crew member | `dev-skill <skill> [count]`: points for one |
 | `load` | `LOAD <event>` or `LOAD <ship blueprint> <sector>` (the original's) | `dev-load <name>`: a named browser checkpoint |
-| `scrap`, `fuel`, `missiles`, `drones`, `crew` | the original's | ours did the same (ours let resources go below 0): gone, the original's keeps our completion |
+| `scrap`, `fuel`, `missiles`, `drones`, `crew` | the original's | none: the original's command, with this port's completion |
 
 ## Profile changes and the cloud
 
 `SHIP ALL`, `SHIP_CUSTOM`, `ACH`, `METAVAR`, `ship-unlock`, `layout-unlock`, `ach-set` (and the `-lock`/`-del`
-ones) change the profile for good, and a cloud profile syncs it to every device. Nothing marks or asks about that yet:
-an open decision (`.build/hs/reports/console.md`).
+ones) change the save's profile for good, and a save in the account syncs it to every device that plays it. Nothing marks or asks about that.

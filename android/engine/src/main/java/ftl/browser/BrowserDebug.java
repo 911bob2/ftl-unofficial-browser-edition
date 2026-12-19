@@ -6,7 +6,7 @@ import xyz.znix.xftl.game.MainGame;
 /** Engine diagnostics events; the Android host receives them instead of the page's debug log. */
 public final class BrowserDebug {
     public static boolean enabled;
-    /** Parity captures only: skip the random space backdrop so HUD pixels compare exactly. */
+    /** Screenshot comparisons only: skip the random space backdrop so HUD pixels compare exactly. */
     public static boolean parityNoBackground;
     /** Parity imports only: arrive at the save's own beacon index instead of the sector start. */
     public static boolean paritySavedBeacon;

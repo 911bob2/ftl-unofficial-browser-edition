@@ -53,7 +53,7 @@ object BrowserHsWeaponsDiagnostics {
     }
 
     /**
-     * The oracle's 10-fight.png weapon bar (mv-seed-12345): the Kestrel's LASER_BURST_2 (9.0/10.8, targeted),
+     * A fixed weapon bar, compared with a recorded fight of the original: the Kestrel's LASER_BURST_2 (9.0/10.8, targeted),
      * LASER_PIERCE (unpowered, 0.0/11.7) and LASER_BURST_1 (6.6/8.1, targeted), weapons manned at level 0.
      * Leaves the game paused in this state for the page to read the frame; "menu" returns to the main menu.
      */
@@ -73,7 +73,7 @@ object BrowserHsWeaponsDiagnostics {
         val w = player.hardpoints.take(3).map { it.weapon!! }
         repeat(8) { weapons.increasePower() }
         weapons.setWeaponPower(w[0], true); weapons.setWeaponPower(w[1], false); weapons.setWeaponPower(w[2], true)
-        // man the weapons console with one crew member at base skill, as on the oracle's Kestrel (a crew member
+        // man the weapons console with one crew member at base skill, as on the original's Kestrel (a crew member
         // only mans a powered system)
         val room = weapons.room!!
         val console = weapons.configuration.computerPoint ?: ConstPoint.ZERO
@@ -208,7 +208,7 @@ script.on_internal_event(Defines.InternalEvents.PROJECTILE_FIRE, function(p, w)
   HSW.owner = p.ownerId; HSW.bpName = w.blueprint.name; HSW.len = w.blueprint.length
 end)
 script.on_internal_event(Defines.InternalEvents.DAMAGE_BEAM, function(ship, p, loc, dmg, realNewTile, hit)
-  -- Called on every collision check of the beam; 0 is SAME_TILE, as tools/hs-oracle's tracer treats it.
+  -- Called on every collision check of the beam; 0 is SAME_TILE, as the original treats it.
   HSW.beamCalls = (HSW.beamCalls or 0) + 1
   if hit == 0 then return end
   HSW.beam = HSW.beam + 1; HSW.beamDmg = dmg.iDamage; HSW.hit = hit; HSW.beamShip = ship.iShipId
@@ -259,9 +259,9 @@ assert(HSW.beam == 1 and HSW.beamDmg == 2 and HSW.hit == 2 and HSW.beamShip == 1
             }
         }
 
-        // Oracle (mv-seed-12345, the player's LASER_BURST_1 hitting MU_PIRATE_MV_EXPLORER_START): DAMAGE_AREA and
-        // DAMAGE_AREA_HIT get these Damage fields, forceHit 0 (Evasion NONE) and shipFriendlyFire true; the hull
-        // after the hit is one lower. (selfId, the projectile's global space id, and the location frame differ.)
+        // The player's LASER_BURST_1 hitting the enemy: DAMAGE_AREA and DAMAGE_AREA_HIT get these Damage fields,
+        // forceHit 0 (Evasion NONE) and shipFriendlyFire true, and the hull after the hit is one lower (compared with a
+        // recorded run of the original).
         if (HS.luaActive) {
             val enemy = state.enemy!!
             soften(enemy); enemy.health = enemy.maxHealth
@@ -275,7 +275,7 @@ assert(HSW.area == '$want forceHit=0 ff=true ship=1', 'DAMAGE_AREA ' .. tostring
 assert(HSW.areaHit == '$want ff=true ship=1', 'DAMAGE_AREA_HIT ' .. tostring(HSW.areaHit))
 assert(HSW.areaHull == $before - 1, 'hull after hit ' .. tostring(HSW.areaHull))
 """)
-            out += "oracle LASER_BURST_1 DAMAGE_AREA/_HIT fields match"
+            out += "LASER_BURST_1 DAMAGE_AREA/_HIT fields match the original"
         }
 
         // Shot limit (MISSILES_FREE: shotLimit 6, no missiles) on autofire with fast charge; survives save/load.
@@ -370,7 +370,7 @@ assert(HSW.areaHull == $before - 1, 'hull after hit ' .. tostring(HSW.areaHull))
     }
 
     /**
-     * Weapon stat boosts load as the original builds the weapons (parity sweep C3, O-M2-1): CApp::OnExecute (1.6.9
+     * Weapon stat boosts load as the original builds the weapons: CApp::OnExecute (1.6.9
      * 0x403700) runs LoadBlueprints for blueprints, names, autoBlueprints, dlcPirateBlueprints, dlcBlueprints,
      * dlcBlueprintsOverwrite and bosses before LoadAchievementDescriptions, where HS parses hyperspace.xml; HS parses
      * a weapon's `<statBoosts>` inside ProcessWeaponBlueprint (CustomWeapons.cpp:129-136), so a `save=` is there for a
@@ -531,7 +531,7 @@ assert(HSW.areaHull == $before - 1, 'hull after hit ' .. tostring(HSW.areaHull))
         return "PASS hs-weapons drones: $summary"
     }
 
-    // ------------------------------------------------------------------ round 2
+    // ------------------------------------------------------------------ `round2` part
 
     private fun deployDrone(state: InGameState, bp: DroneBlueprint): xyz.znix.xftl.drones.AbstractDrone? {
         val drones = state.player.drones!!
@@ -551,8 +551,8 @@ assert(HSW.areaHull == $before - 1, 'hull after hit ' .. tostring(HSW.areaHull))
     }
 
     /**
-     * Round 2: the Lua point frame (oracle mv-seed-12345), custom crew drones' pawn stats (printed as JSON for the
-     * oracle species comparison), erosion, crew spawn / stat boost effects on hit, controllableIonDroneFix,
+     * `round2`: the Lua point frame (as in a recorded run of the original), custom crew drones' pawn stats (printed as JSON
+     * for comparison with the original's species), erosion, crew spawn / stat boost effects on hit, controllableIonDroneFix,
      * combatDroneRapidFireFix (forced on), crystal shards, simultaneousFire and the negative-cooldown untarget rule.
      */
     private fun round2(main: MainGame, container: GameContainer, only: Set<Int>?): String {
@@ -560,9 +560,8 @@ assert(HSW.areaHull == $before - 1, 'hull after hit ' .. tostring(HSW.areaHull))
         val out = ArrayList<String>()
         BrowserRandom.restore("35")
 
-        // 1. frame: the oracle's DAMAGE_AREA location for a hit on PLAYER_SHIP_MVKESTREL room 13 is (245,227).
-        // The room centre is taken from the blueprint layout, with the formula checked against every room of a
-        // started ship. Only on request (`round2:1`): loading the MV Kestrel's rootless layout XML makes the modded
+        // 1. frame: a hit on PLAYER_SHIP_MVKESTREL room 13 lands at the room's centre, (245,227), as in the original.
+        // The room centre is taken from the blueprint layout, as for every room of a started ship. Only on request (`round2:1`): loading the MV Kestrel's rootless layout XML makes the modded
         // parser's first DOMParser attempt fail, and Chrome's parsererror document logs two CSP inline-style errors
         // (HsLoad.parseXml, loader side), which the page's error check counts.
         var state = fight(main, container, "PLAYER_SHIP_HARD")

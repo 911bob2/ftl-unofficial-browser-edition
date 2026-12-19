@@ -10,7 +10,7 @@ import xyz.znix.xftl.sys.Input
 import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.IBlueprint
 
-/** Script/isolation coverage; this does not claim an implemented interactive tutorial. */
+/** Script and session-isolation coverage of the tutorial; the played lessons are in BrowserTutorialPlayDiagnostics. */
 object BrowserTutorialDiagnostics {
     fun gates(main: MainGame) {
         BrowserEngine.diagnosticProgress("33 desktop tutorial controller states and native action gates")
@@ -207,8 +207,8 @@ object BrowserTutorialDiagnostics {
             main.endTutorialSession()
             main.changeHangarMode(originalMode, "PLAYER_SHIP_HARD", Difficulty.EASY)
             main.switchToMainMenu()
-            // The diagnostic engine is disposable. Do not hydrate a tutorial
-            // checkpoint or its temporary profile into ordinary browser storage.
+            // The diagnostic engine is disposable: no tutorial checkpoint or its
+            // temporary profile reaches ordinary browser storage.
             originalProfile.restore(originalDocument)
             BrowserFiles.hydrate(originalRun, originalStoredProfile)
             BrowserFiles.enableAE = originalBrowserMode

@@ -4,7 +4,7 @@ engine can read them. The capability scan (HsCapability) reports only these, whi
 instead of every Hyperspace name a mod uses. A literal is the reader's lookup key (`getChild("name")`, `when (name)`,
 `"name" ->`); that a name is read says nothing about how faithfully its feature works (docs/HYPERSPACE.md does).
 
-Usage: python -I gen-hs-unread.py [--check] <worktree>
+Usage: python -I gen-hs-unread.py [--check] <repository root>
   --check: exit 1 (and print the difference) when the file is not what the sources give now.
 """
 import pathlib, re, sys

@@ -10,7 +10,7 @@ import kotlin.math.pow
  * This moves oxygen between rooms, matching FTL's fairly complex transfer
  * and leak (for breaches and airlock doors) system.
  *
- * See doc/oxygen for the leak and spread algorithms.
+ * See upstream xftl's doc/oxygen for the leak and spread algorithms.
  */
 object OxygenTransfer {
     fun update(ship: Ship, dt: Float) {

@@ -125,7 +125,7 @@ class CombatDrone(type: DroneBlueprint) : AbstractExternalDrone(type, true) {
         // (HasTarget, vtable 0x80) fails. Until that happens, the weapon is
         // switched off rather than firing at a ship we're no longer fighting.
         // A drone made by CreateSpaceDrone (no drone system) shoots at the weapon target its script gave it, even its
-        // own ship (MV temporary drones; oracle wp4-drone-body: the drone completes a pass).
+        // own ship (MV temporary drones; in the original the drone completes a pass).
         val body = this.body
         val targetHostile = ownerShip.sys.getEnemyOf(ownerShip) == targetShip ||
             (body != null && body.system == null && body.weaponTarget === targetShip)
@@ -146,8 +146,8 @@ class CombatDrone(type: DroneBlueprint) : AbstractExternalDrone(type, true) {
 
                 // The loop sets bFire and uses up a pass (0x4285b0); the shot itself and the next target come from
                 // GetNextProjectile (0x429ee0, PickTarget 0x422ff0 at its start, called again after a shot), which
-                // SpaceManager runs for every drone after the projectile loop ([nativeNextProjectile]). Measured on
-                // native 1.6.14: the shot and the new target's GetRandomTargettingPoint in the same frame, after it.
+                // SpaceManager runs for every drone after the projectile loop ([nativeNextProjectile]). As in the
+                // original 1.6.14: the shot and the new target's GetRandomTargettingPoint in the same frame, after it.
                 browserPassesLeft?.let { browserPassesLeft = it - 1 }
                 if (targetHostile) {
                     val inSpace = body?.let { DroneRuntime.loopsInSpace(it) } == true
@@ -176,7 +176,7 @@ class CombatDrone(type: DroneBlueprint) : AbstractExternalDrone(type, true) {
     }
 
     /**
-     * CombatDrone's loop (1.6.14 0x4285b0) for the aiming members: FUN_00427fb0 copies aimingAngle to hackAngle;
+     * CombatDrone's loop (1.6.14 0x4285b0) for the aiming members: 0x00427fb0 copies aimingAngle to hackAngle;
      * while flying, progressToDestination = |current - lastDestination| / |lastDestination - destination| and
      * UpdateAimingAngle (0x427460) eases the aim from lastAimingAngle towards the angle from the destination to
      * targetLocation by that progress; while a beam sweeps (additionalPause) it aims from the drone at the beam's

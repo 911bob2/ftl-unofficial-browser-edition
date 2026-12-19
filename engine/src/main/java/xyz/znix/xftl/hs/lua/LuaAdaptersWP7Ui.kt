@@ -1,5 +1,5 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1.23.2 (lua/ script API and .i members, src/ files named below),
-// rapidxml 1.13 (xml_node mutators) and the oracle rows of tools/hs-oracle/tracer/data/hs_oracle/wp7-ui.lua.
+// rapidxml 1.13 (xml_node mutators).
 package xyz.znix.xftl.hs.lua
 
 import xyz.znix.xftl.Blueprint
@@ -17,7 +17,6 @@ class LuaPtr(override val luaType: Int) : LuaTyped
 object LuaFtlButton : LuaTyped { override val luaType get() = A.T_FTLButton }
 object LuaTabbedWindow : LuaTyped { override val luaType get() = A.T_TabbedWindow }
 
-/** A TimerHelper made by `Hyperspace.TimerHelper()`: the native fields as they are, advanced by Update and Done. */
 /** A TimerHelper the crew code runs (CrewMember_Extend's timers), as the timer methods see it. */
 class LuaHsTimerView(private val t: xyz.znix.xftl.hs.stat.HsTimer) : LuaTimerView() {
     override var maxTime = 0
@@ -28,6 +27,7 @@ class LuaHsTimerView(private val t: xyz.znix.xftl.hs.stat.HsTimer) : LuaTimerVie
     override var running: Boolean get() = t.running; set(v) { t.running = v }
 }
 
+/** A TimerHelper made by `Hyperspace.TimerHelper()`: the native fields as they are, advanced by Update and Done. */
 class LuaOwnTimer(override var maxTime: Int, override var minTime: Int) : LuaTimerView() {
     override var currTime = 0f
     override var currGoal = 0f
@@ -36,13 +36,13 @@ class LuaOwnTimer(override var maxTime: Int, override var minTime: Int) : LuaTim
 }
 
 /**
- * WP7 slice B Lua classes: rapidxml's tree mutators, TimerHelper, and the members and methods of the GUI classes
+ * UI Lua classes: rapidxml's tree mutators, TimerHelper, and the members and methods of the GUI classes
  * (MouseControl, CommandGui, CombatControl, ArmamentControl, FocusWindow, TabbedWindow, GenericButton and its
  * subclasses, TutorialManager, WindowFrame, Description, HyperspaceVersion).
  *
  * The native fields the engine has no counterpart for keep their values in a hidden [LuaStruct] per object (the
  * "shadow"), so a script reads what it wrote, as it does from the native field; members the engine does have stay
- * with the adapters that were registered before. The values a field starts with are the oracle's.
+ * with the adapters that were registered before. The values a field starts with are the original's.
  */
 object LuaAdaptersWP7Ui {
     @JvmStatic
@@ -298,7 +298,7 @@ object LuaAdaptersWP7Ui {
     private fun isButtonType(t: Int) = t == A.T_Button || t == A.T_FTLButton || t == A.T_TextButton || t == A.T_GenericButton
 
     private fun shadowObjects() {
-        // the owners and the values their fields start with (the oracle's reads on a freshly started game)
+        // the owners and the values their fields start with (the original's on a freshly started game)
         val mouse = LuaStructs.create(A.T_MouseControl)
         shadows[LuaMouse] = mouse
         set(mouse, "MouseControl.overrideTooltipWidth", -1.0)
@@ -316,7 +316,7 @@ object LuaAdaptersWP7Ui {
         shadows[LuaAdaptersArmament.CombatControlView] = combat; shadows[LuaAdaptersDrones.LuaCombatControl] = combat
         set(combat, "CombatControl.selectedRoom", -1.0); set(combat, "CombatControl.selectedSelfRoom", -1.0)
         set(combat, "CombatControl.invalidBeamTouch", true); set(combat, "CombatControl.movingBeam", true); set(combat, "CombatControl.open", true)
-        // CombatControl::position: the target window's corner (the oracle: 747, 0; a script may move it, as targetPosition)
+        // CombatControl::position: the target window's corner (a script may move it, as targetPosition)
         point(combat, "CombatControl.position", 747, 0)
 
         val weapons = LuaStructs.create(A.T_WeaponControl)
@@ -331,7 +331,7 @@ object LuaAdaptersWP7Ui {
         set(tutorial, "TutorialManager.tracker", LuaStructs.create(A.T_AnimationTracker))
         val tabbed = LuaStructs.create(A.T_TabbedWindow)
         shadows[LuaTabbedWindow] = tabbed
-        set(tabbed, "FocusWindow.bFullFocus", true) // the oracle: TabbedWindow starts with bFullFocus set
+        set(tabbed, "FocusWindow.bFullFocus", true) // the original: TabbedWindow starts with bFullFocus set
 
         val upgrade = LuaStructs.create(A.T_Button)
         shadows[LuaUpgradeButton] = upgrade
@@ -382,7 +382,7 @@ object LuaAdaptersWP7Ui {
             "CombatControl.mouseDown", "CombatControl.isAimingTouch", "CombatControl.movingBeam", "CombatControl.beamMoveLast",
             "CombatControl.invalidBeamTouch", "CombatControl.boss_visual"),
             // HS: only boss_visual is immutable; playerShipPosition, position and targetPosition take a script's write
-            // (oracle hs-gaps pos rows)
+            // (as in the original)
             ro = setOf("CombatControl.boss_visual"))
 
         // ArmamentControl / WeaponControl: the armed slot follows the engine until a script writes it
@@ -404,7 +404,7 @@ object LuaAdaptersWP7Ui {
         methodFor("ArmamentControl.IsDragging", isArm, LuaMethod { ret.bool(shadowOf(arg.obj(1))?.values?.get(attr("ArmamentControl.bDragging")) == true) })
         methodFor("ArmamentControl.DeselectArmament", isArm, LuaMethod { shadowOf(arg.obj(1))?.values?.set(slotAttr, -1.0); 0 })
         methodFor("WeaponControl.DeselectArmament", isArm, LuaMethod { shadowOf(arg.obj(1))?.values?.set(slotAttr, -1.0); 0 })
-        // SelectArmament / SwapArmaments / Fire change nothing here: the oracle's SelectArmament(0) left the slot at -1
+        // SelectArmament / SwapArmaments / Fire change nothing here (as in the original, SelectArmament(0) leaves no slot selected)
         methodFor("ArmamentControl.SelectArmament", isArm, LuaMethod { 0 })
         methodFor("WeaponControl.SelectArmament", isArm, LuaMethod { 0 })
         methodFor("ArmamentControl.SwapArmaments", isArm, LuaMethod { 0 })
@@ -482,7 +482,7 @@ object LuaAdaptersWP7Ui {
                 if (title.isEmpty()) null else title, body, arg.int(2)
             )
             // MouseControl::MeasureTooltip returns the text block only: RenderTooltip adds 27 and 18 (23 with a title) around it
-            // (RedesignedTooltips.cpp: rect_w = size.x + 27, rect_h = size.y + 18 or 23; oracle ui3-measure 134x42)
+            // (RedesignedTooltips.cpp: rect_w = size.x + 27, rect_h = size.y + 18 or 23)
             ret.obj(PointValue(size.first - 27, size.second - (if (title.isEmpty()) 18 else 23)), A.T_Point)
         })
     }
@@ -528,7 +528,7 @@ object LuaAdaptersWP7Ui {
                 val r = LuaStructs.fields(arg.obj(2) as? LuaStruct ?: throw LuaError("Rect expected"))
                 LuaStructs.setFields(hitbox(btn()), r[0], r[1], r[2], r[3]); 0
             })
-            // GenericButton::Reset: not hovered, activated or selected, no active touch (oracle hs-gaps tb-reset)
+            // GenericButton::Reset: not hovered, activated or selected, no active touch (as in the original)
             if (has("Reset")) methodFor("$cls.Reset", ::mine, LuaMethod {
                 val b = btn()
                 b.values[attr("GenericButton.bHover")] = false; b.values[attr("GenericButton.bActivated")] = false
@@ -539,8 +539,8 @@ object LuaAdaptersWP7Ui {
                 val b = btn(); val r = LuaStructs.fields(hitbox(b)); val x = arg.int(2); val y = arg.int(3)
                 b.values[attr("GenericButton.bHover")] = x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]; 0
             })
-            // OnLoop advances the flashing tracker (no visible field: oracle tb-loop); OnClick / OnRightClick do nothing to
-            // a script's button (tb-click, tb-rclick); ResetPrimitives only frees cached drawing
+            // OnLoop advances the flashing tracker (no visible field, as in the original); OnClick / OnRightClick do nothing to
+            // a script's button; ResetPrimitives only frees cached drawing
             for (m in listOf("OnLoop", "OnRender", "OnClick", "OnRightClick", "ResetPrimitives", "SetImageBase", "SetActiveImage", "SetInactiveImage"))
                 if (has(m)) methodFor("$cls.$m", ::mine, LuaMethod { 0 })
         }
@@ -591,7 +591,7 @@ object LuaAdaptersWP7Ui {
         LuaReg.method(A.M_new_FocusWindow, LuaMethod { ret.obj(LuaStructs.create(A.T_FocusWindow), A.T_FocusWindow) })
         val textButton = LuaMethod {
             val b = LuaStructs.create(A.T_TextButton)
-            // TextButton() leaves the position at INT_MIN and an empty hit box, and takes any touch (oracle hs-gaps tb0)
+            // TextButton() leaves the position at INT_MIN and an empty hit box, and takes any touch (as in the original)
             point(b, "GenericButton.position", Int.MIN_VALUE, Int.MIN_VALUE); rect(b, "GenericButton.hitbox", -1, -1, 0, 0)
             b.values[attr("GenericButton.allowAnyTouch")] = true
             ret.obj(b, A.T_TextButton)
@@ -601,14 +601,14 @@ object LuaAdaptersWP7Ui {
 
     // -------------------------------------------------------------------------------------------- TimerHelper
 
+    /** The draws of a looping script timer's next goal (unseeded); diagnostics seed it with their `rng`. */
+    @JvmField val timerRandom = java.util.Random()
+
     /**
-     * TimerHelper::TimerHelper() (the oracle: the fields start as they happen to be in memory; a running timer, no loop),
+     * TimerHelper::TimerHelper() (in the original the fields start as they happen to be in memory; a running timer, no loop),
      * SetMaxTime (the goal), ResetMinMax(min, max), Start(int goal), Update (one frame of time) and Done's new random
      * goal for a looping timer.
      */
-    /** The draws of a looping script timer's next goal (unseeded); the twin probe seeds it with its `rng`. */
-    @JvmField val timerRandom = java.util.Random()
-
     private fun timers() {
         val random = timerRandom
         val make = LuaMethod { n ->
@@ -698,7 +698,7 @@ object LuaAdaptersWP7Ui {
             if (x == null) (og ?: missing(tooltip)).get(o)
             else LuaViews.cached(x.bp, tooltip) { LuaTextRef({ (overlay(x)[tooltip] as GameText?) ?: GameText.literal(real(x)?.hsTooltip ?: "") }, { t -> overlay(x)[tooltip] = t }) }
         }, ObjSet { o, v -> if (d(o) == null) (os ?: missing(tooltip)).set(o, v) })
-        // BlueprintManager::GetWeaponBlueprint of a name the data does not define: a default-constructed blueprint (oracle: not nil)
+        // BlueprintManager::GetWeaponBlueprint of a name the data does not define: a default-constructed blueprint (in the original: not nil)
         val getWeapon = LuaReg.methods[A.M_BlueprintManager_GetWeaponBlueprint]
         if (getWeapon != null) LuaReg.method(A.M_BlueprintManager_GetWeaponBlueprint, LuaMethod { n ->
             val found = LuaAdapters.inGame()?.blueprintManager?.getOrNull(arg.str(2) ?: "")
@@ -709,7 +709,7 @@ object LuaAdaptersWP7Ui {
 
     // ------------------------------------------------------------------------------------------- WindowFrame
 
-    /** `Hyperspace.WindowFrame(x, y, w, h)`: a frame with its rect and the three primitives FTL builds for it (drawing is not exposed). */
+    /** `Hyperspace.WindowFrame(x, y, w, h)`: a frame with its rect and the three primitives FTL builds for it (Draw and DrawMask are in LuaAdaptersSweepUi). */
     private fun windowFrame() {
         val make = LuaMethod {
             val f = LuaStructs.create(A.T_WindowFrame)
@@ -724,7 +724,7 @@ object LuaAdaptersWP7Ui {
 
     private var version: LuaStruct? = null
 
-    /** `Hyperspace.version`: 1.23.2 (the oracle's HS build; the integer version is 332). */
+    /** `Hyperspace.version`: 1.23.2 (the Hyperspace build the engine follows; the integer version is 332). */
     private fun versionObject() {
         val v = LuaStructs.create(A.T_HyperspaceVersion)
         set(v, "HyperspaceVersion.major", 1.0); set(v, "HyperspaceVersion.minor", 23.0); set(v, "HyperspaceVersion.patch", 2.0)

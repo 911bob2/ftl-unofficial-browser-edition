@@ -36,7 +36,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
          */
         private const val HULL_LABEL_TAB_ROWS = 12
 
-        /** CombatControl's origin on the 1280x720 canvas (measured against the original). */
+        /** CombatControl's origin on the 1280x720 canvas (as in the original). */
         private const val COMBAT_ORIGIN_X = 747
     }
 
@@ -66,7 +66,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
             else -> 1f
         }
 
-    // Issue #4: the jump-away animation state (goes from 1 to 0). Started
+    // Pocket Wormhole issue #4: the jump-away animation state (goes from 1 to 0). Started
     // by [startFlyOut] when the ship's escape timer expires; InGameState
     // removes the ship once [isFlyOutDone] is true.
     private var flyOut = 0f
@@ -80,7 +80,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
 
     /**
      * Convert a screen-space position to the enemy ship's render space
-     * (what (mouse - shipPos) used to be), accounting for the touch
+     * (mouse - shipPos when the box is not scaled), accounting for the touch
      * layout's scaled box. Complements [getShipPos]. Only valid while
      * the enemy ship is displayed.
      */
@@ -125,7 +125,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
     private val maskBoss = game.getImg("img/combatUI/box_hostiles_boss_mask.png")
 
     fun render(gc: GameContainer, g: Graphics, hoveredRoom: Room?, interiorVisible: Boolean, isHostile: Boolean) {
-        // Tick the jump-away animation (issue #4). Ticked from render so it
+        // Tick the jump-away animation (Pocket Wormhole issue #4). Ticked from render so it
         // keeps playing while the game is frozen for the animation.
         if (flyOut > 0) {
             flyOut = (flyOut - game.renderingDeltaTime / FLY_OUT_TIME).coerceAtLeast(0f)
@@ -137,7 +137,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         }
 
         // The mouse layout's box is laid out on the 1280 x 720 frame and drawn moved by [frameX], [frameY]: to the
-        // right edge of a wider frame, as before, plus where Settings > Screen's layout (HudLayout) puts the enemy
+        // right edge of a wider frame, plus where Settings > Screen's layout (HudLayout) puts the enemy
         // group. Everything in it, Hyperspace's screen positions included, moves with it.
         val frameX = gc.width - 1280 + HudLayout.dx(HudLayout.Group.ENEMY)
         val frameY = HudLayout.dy(HudLayout.Group.ENEMY)
@@ -173,7 +173,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         }
         val textColour = when {
             // Hyperspace sessions: the label colour is half-transparent black, so it keeps half of whatever box image
-            // the mod supplies (MV's white box gives 127,89,89 hostile on the oracle frame; vanilla's box gives the
+            // the mod supplies (MV's white box gives 127,89,89 hostile in the original; vanilla's box gives the
             // two constants below, which are that colour over the vanilla box).
             xyz.znix.xftl.hs.HS.active -> HS_BOX_TEXT
             isHostile -> Constants.SHIP_BOX_TEXT_HOSTILE
@@ -208,14 +208,13 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         // inside it - is drawn scaled down by [boxScale], anchored to the
         // vanilla content top/right position. The full-size box's bottom
         // (content bottom y = 583) collides with the scaled systems
-        // strip's weapon/drone boxes (y~541), and the previous fix of
-        // lifting the box pushed the FTL escape warning - drawn at
+        // strip's weapon/drone boxes (y~541), and lifting the box
+        // instead would push the FTL escape warning - drawn at
         // boxY - 10 - off the top of the screen. Drawing everything
         // slightly smaller keeps the warning's vanilla headroom while
         // the content bottom rises to ~530, clearing the strip. The boss
         // frame stays full-size: even scaled it can't clear the strip,
-        // and it rarely overlaps one that long
-        // (touch-strip-scaling-plan.md).
+        // and it rarely overlaps one that long.
         val scale = boxScale
 
         // The screen-space position of the box image's top-left corner,
@@ -250,8 +249,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         } else if (enemy.isUsingBossUI) {
             // CombatControl::AddEnemyShip (0x57ce70), boss branch (CompleteShip::IsBoss): boxPosition (5, 7), the ship
             // at (boxPosition.x + 261 + 3 - shipBox.w / 2, boxPosition.y + 120) from the combat origin, no layout shift
-            // (1.6.14 code; HS oracle r3-flag1: the flagship, all three stages, 0 px). The engine centred the hull
-            // image before (4 px right, 34 px up).
+            // (1.6.14 code; Hyperspace places the flagship there at all three stages).
             val shipBoxWidth = (enemy.rooms.maxOf { it.x + it.width } - enemy.rooms.minOf { it.x }) * Constants.ROOM_SIZE
             layoutLocalX = COMBAT_ORIGIN_X + 5 + 261 + 3 - shipBoxWidth / 2 - anchorX
             layoutLocalY = 7 + 120 - anchorY
@@ -295,13 +293,13 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
             g.popTransform()
         }
 
-        // The boss frame's bars sit 2 px further right and its TARGET label 2 px further left than the engine had
-        // them (1.6.14 capture vn-boss vb1-arrive and HS oracle r3-flag1 f02-arrive: both at the same place;
+        // The boss frame's bars and its TARGET label sit where the original draws them
+        // (1.6.14 and Hyperspace: both at the same place;
         // CombatControl::RenderTarget 0x578950 draws the bars from boxPosition + (17, 45)).
         val textX = boxX + if (enemy.isUsingBossUI) 4 else 2
 
         // Draw the title
-        // Measured against the original's TARGET label.
+        // Placed as the original's TARGET label.
         val titleX = textX + 3
         titleFont.drawString(titleX.f, boxY + 16f, game.translator["target_window"], textColour)
 
@@ -329,8 +327,8 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         val mouseLocalY = ((mouseY - anchorY) / scale).roundToInt()
         // CombatControl::UpdateSysBoxes (0x57ff60) places the boxes 30 px apart at boxPosition + (40, 470), with the
         // boss frame at boxPosition + (80, 535), both 45 px further left with more than twelve systems. In the boss
-        // frame that is 47 px right and 9 px down of the normal row's offsets from the box (HS oracle r2-delta 10d,
-        // the Laboratory Delta <bossShip>, and r3-flag1, the flagship: 0 px).
+        // frame that is 47 px right and 9 px down of the normal row's offsets from the box (the same in Hyperspace,
+        // for the Laboratory Delta <bossShip> and the flagship).
         val sortedSystems = enemy.systems.sortedBy { it.configuration.spec.systemIndex }
         var rowX = if (enemy.isUsingBossUI) 47 else 0
         val rowY = if (enemy.isUsingBossUI) 9 else 0

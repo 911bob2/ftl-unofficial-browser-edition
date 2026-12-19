@@ -38,7 +38,7 @@ try {
     for(let from=first;from<end;from+=batch){
       // Between slices the old document is left for a blank page and a collection is forced (Chromium): the next slice's
       // engine otherwise starts beside the previous one's garbage in the same process whenever the browser has not parked
-      // the old page in its back/forward cache, and four slices then reach the container's memory limit.
+      // the old page in its back/forward cache, and the garbage of several slices then adds up.
       if(batch&&from>first&&browserName==='chromium'){await page.goto('about:blank');const cdp=await page.context().newCDPSession(page);await cdp.send('HeapProfiler.collectGarbage');await cdp.detach();}
       if(batch){await page.goto(origin+'/Diagnostics?'+slice[1]+'='+from+','+Math.min(batch,end-from)+(mode==='ship-sweep'&&process.env.BASELINE_SHIPSWEEP_TRACE?'&shipsweeptrace=1':''));await page.locator('#individual-tests').evaluate(e=>e.parentElement.open=true);}
       // BASELINE_CAMPAIGN=ae or vanilla: one half of the campaign, on a fresh page (its own engine start).
@@ -83,7 +83,7 @@ try {
   }
   await writeFile(resultsPath,JSON.stringify({at:new Date().toISOString(),browser:browserName,results},null,2));
 } catch(e) {
-  // A page stopped in the debugger (the ship sweep's STALL) or one whose thread never returns answers neither read below,
-  // and a read without its own limit waited for good, so the job ran to the runner's limit instead of failing at the stall.
+  // A page stopped in the debugger (the ship-sweep mode's STALL) or one whose thread never returns answers neither read below,
+  // and a read without its own limit would wait for good, running the job to the runner's limit instead of failing at the stall.
   console.log('Diagnostic output:',await within(page.locator('#results').textContent({timeout:15000}).catch(()=>''),20000,'(the page does not answer)')); console.log('Diagnostic state:',await within(page.evaluate(()=>{try{return window.debugSnapshot?.();}catch(e){return String(e);}}).catch(x=>String(x).split('\n')[0]),20000,'(the page does not answer)')); throw e; }
 finally {await within(browser.close().catch(()=>{}),30000);}

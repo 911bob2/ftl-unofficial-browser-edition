@@ -65,7 +65,7 @@ class ConsoleTest {
     private val originalWords = listOf("SCRAP", "FUEL", "MISSILES", "DRONES", "HULL", "DRONE", "AUG", "CREW", "GOD", "DELETE", "EVENT", "LOAD",
         "INDEX", "SECTOR", "LOADTEXT", "CLEAR_ONLINE_ACH", "LANG")
 
-    /** The port's development commands before the merge. */
+    /** The port's own development commands. */
     private val ourNames = listOf(
         "rich", "poor", "scrap", "drones", "missiles", "fuel", "weapon", "drone", "aug", "store", "event", "fix", "cld", "crew",
         "ecrew", "boarder", "skills", "kill", "killcrew", "sectors", "boss", "kill-ecrew", "system", "spawn-ship", "enemy-weapon",
@@ -84,8 +84,8 @@ class ConsoleTest {
             val now = ConsoleRegistry.RENAMED[n] ?: n
             val cmd = ConsoleRegistry.find(commands, now)
             assertNotNull("ours: $n (now $now)", cmd)
-            // a folded one is the Hyperspace/original command of that name now
-            // help reads its whole line now (its search opens the reference)
+            // a folded one is the Hyperspace/original command of that name
+            // help reads its whole line (its search opens the reference)
             if (n in ConsoleRegistry.FOLDED || n == "help") assertNotNull(n, cmd!!.raw) else if (n !in ConsoleRegistry.RENAMED) assertNull(n, cmd!!.raw)
         }
         for (c in commands) assertTrue("help line for ${c.name}", c.helpText.isNotBlank())
@@ -141,7 +141,7 @@ class ConsoleTest {
         c.type('X')
         c.keyPressed(Input.KEY_END, 0.toChar())
         c.type('Y')
-        // what HS's box holds after the same keys (the oracle session wp7-ui-console)
+        // what Hyperspace's console box holds for these keys
         assertEquals("Xhello Worl12Y", c.input)
         // Delete at the end clears the line
         c.keyPressed(Input.KEY_DELETE, 0.toChar())
@@ -191,7 +191,7 @@ class ConsoleTest {
         assertFalse(ConsoleGate.opens(grave, "speed", true))
     }
 
-    // ---- get and unlock, the glow, the reference (round 20)
+    // ---- get and unlock, the glow, the reference
 
     @Test
     fun getAndUnlockAreTheOnlyNewOnesAndGlow() {
@@ -308,7 +308,7 @@ class ConsoleTest {
     }
 
     /**
-     * Full equipment (user, 2026-11-05), as the original's event rewards: one item waits in an over-capacity box at a
+     * Full equipment, as the original's event rewards: one item waits in an over-capacity box at a
      * time (WorldManager::ModifyResources, Equipment::IsCompletelyFull), crew past the limit in the crew screen; while one
      * waits another get of that kind is refused; Hyperspace's multipleOverCapacity keeps any number.
      */
@@ -375,7 +375,7 @@ class ConsoleTest {
         assertEquals("the picker: the input keeps the kind", "get weapon ", c.input)
         c.execute("get gizmo x")
         assertTrue(c.outputText().last().startsWith("get: no such kind 'gizmo'"))
-        // the ship switch is gone (user, 2026-11-05): unlock the ship and start a new run; SWITCH/SWITCHALL stay
+        // `get ship` is refused (unlock the ship and start a new run); SWITCH/SWITCHALL switch
         assertNull(ConsoleCheats.kindOf("get", "ship"))
         assertTrue(ConsoleItems.GET_KINDS.none { it.word == "ship" })
         c.execute("get ship The_Torus_B")

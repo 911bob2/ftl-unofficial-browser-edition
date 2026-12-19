@@ -11,7 +11,7 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * ships workstream checks (`BrowserEngine.hsShipsProbe`): the parsed Hyperspace ship definitions as JSON (compared by
+ * Ships checks (`BrowserEngine.hsShipsProbe`): the parsed Hyperspace ship definitions as JSON (compared by
  * tests/hs-ships.mjs with its own reading of the merged XML), and run starts of player ships with what they start
  * with (crew, weapons, drones, augments incl. hidden ones, resources), a save/load round trip and a rendered frame.
  */
@@ -85,7 +85,7 @@ object BrowserHsShipsDiagnostics {
             check(after.hardpoints.map { it.weapon?.type?.name } == weapons) { "weapons changed over save/load" }
             main.update(container, 0f)
             main.render(container, graphics)
-            // Report 201: the run goes on once its start boxes are answered (a ship without crew is automated, not dead).
+            // The run goes on once its start boxes are answered (a ship without crew is automated, not dead).
             val nativeRng = NativeRandom.snapshot()
             val found = try { GameplayParityCrewlessChecks.afterStart(main, container) } finally { NativeRandom.restore(nativeRng) }
             return json.dropLast(1) + ",\"over\":${found.over?.let(q) ?: "null"},\"ownCrewAlive\":${found.ownCrewAlive}," +

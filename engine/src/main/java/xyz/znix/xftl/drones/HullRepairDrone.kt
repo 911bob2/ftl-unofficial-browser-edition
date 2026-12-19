@@ -26,7 +26,7 @@ class HullRepairDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false)
     private var stopTimer: Float = 0f
 
     // The hull points this drone will provide before being destroyed;
-    // SpaceDrone::SetDeployed (0x421ba0) rolls 3 + rand % 3 per deployment.
+    // SpaceDrone::SetDeployed rolls 3 + rand % 3 per deployment.
     internal var remainingRepairs = (3..5).random(ftl.browser.BrowserRandom)
 
     /** ShipRepairDrone::repairBeams: how far out each wave is. */

@@ -25,11 +25,11 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
     // nudges it just -10 to make room for the power-display column).
     // The -40 vertical nudge clears the ACCEPT/UNDO buttons: they're
     // drawn at local y 464 == the declared window height (their click
-    // regions reach y 503), so scaled they hang ~73px below the rect
-    // and were ~1/3 clipped off the screen bottom.
+    // regions reach y 503), so scaled they hang ~73px below the rect,
+    // and the -40 keeps them on screen.
     // CommandGui's constructor (0x00538710) places shipScreens at (340,85) and ends with CommandGui::OnLanguageChange,
     // which moves it to 682 less the widest system levels box (shipScreensX): 335 in English vanilla and plain
-    // Hyperspace, 325 under Multiverse (oracle hs-offset wp-hs / wp-mv). The native window art lands at (x,78), which
+    // Hyperspace, 325 under Multiverse (as in the original). The native window art lands at (x,78), which
     // puts this origin at (x + 7,85): (342,85) in vanilla.
     // Native window-relative coordinates below are therefore offset by -7 in x.
     // The touch layout puts this origin at (50,85) of the HUD block, with the info box to its right.
@@ -67,8 +67,8 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
 
     /**
      * The upgrades window's one InfoBox (Upgrades +0x680) is as wide as CommandGui::OnLanguageChange's widest system
-     * levels box: 333 for vanilla's 347, 10 wider under Multiverse, for the systems and the reactor alike (oracle hs-offset
-     * wp-mv2 13-sensors-info, ps-w3-mv i-h-reactor). Desktop layout only.
+     * levels box: 333 for vanilla's 347, 10 wider under Multiverse, for the systems and the reactor alike (as in the
+     * original). Desktop layout only.
      */
     private inline fun upgradesInfoWidth(reactor: Boolean = false, draw: () -> Unit) {
         val width = infoPanel.customWidth
@@ -254,7 +254,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
     /** The DISMISSAL box's place in this window's frame: (600, 500), shifted as [crewDropBoxPos] is. */
     private val touchDismissBoxPos = ConstPoint(600, 500 + GLOW_WIDTH)
 
-    /** Without Hyperspace only (user, FU1-C1): there is no touch Hyperspace crew screen to copy it from. */
+    /** Without Hyperspace only: there is no touch Hyperspace crew screen to copy it from. */
     private fun addTouchDismissBox() {
         if (!TouchMode.enabled || !updatingButtons || xyz.znix.xftl.hs.HS.active) return
         val box = ShipEquipmentPanel.SellDropBox.create(
@@ -290,7 +290,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
     /** The crew name's TextInput cursor (TextInput +0x30): characters before it; -1 is the end of the name. */
     private var renameCursor = -1
 
-    /** Diagnostics (ps-u2): start renaming [crew] as a click on its name does. */
+    /** Diagnostics: start renaming [crew] as a click on its name does. */
     fun diagnosticStartCrewRename(crew: LivingCrew) { renamingCrew = crew; renameCursor = -1 }
 
     // If true, the drawing code should re-create any buttons it added
@@ -309,12 +309,12 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaEvents.tabbedWindow(xyz.znix.xftl.hs.lua.LuaApi.EV_TABBED_WINDOW_CONFIRM, hsTabName(hsCurrentIndex))
     }
 
-    // The window opening is SetTab(current tab): the event for the tab it shows (the oracle: one CONFIRM at the open).
+    // The window opening is SetTab(current tab): one CONFIRM event, for the tab it shows.
     init {
         hsConfirm()
     }
 
-    /** The done button closes the window, which fires TABBED_WINDOW_CONFIRM once (the oracle: one event per click). */
+    /** The done button closes the window, which fires TABBED_WINDOW_CONFIRM once per click. */
     private fun hsDoneClicked() {
         escapePressed()
     }
@@ -373,7 +373,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
 
     private fun updateButtons() {
         // An upgrade rebuilds the buttons under a still mouse; the original's upgrade boxes stay and do not beep again
-        // (sound trace pair u4-store: no hoverBeep after upgradeSystem).
+        // (the original plays no hoverBeep after upgradeSystem).
         hoverCarry = buttons.filter { it.hovered }.mapTo(HashSet()) { hoverKey(it) }
         buttons.clear()
         dismissHighlightButtons.clear()
@@ -439,7 +439,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         // so the window art's glow overlaps their bottom edge. Under a priority popup
         // it tints them (measured 0.35 of their normal colour).
         if (dismissing) Graphics.tint = tinted(TAB_POPUP_TINT)
-        // A custom tab's window art is drawn first: the oracle shows the tab buttons over it.
+        // A custom tab's window art is drawn first: the original shows the tab buttons over it.
         if (customTab < 0) for (button in buttons) {
             if (button is TabButton || button is HsTabButton)
                 button.draw(g)
@@ -551,7 +551,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         if (hoveredSystem != null) {
             val undoablePower = systemUpgradeUndos[hoveredSystem]?.size ?: 0
             // CommandGui::OnLanguageChange gives the upgrades window's InfoBox the widest system levels box: 333 here
-            // for vanilla's 347, 10 wider under Multiverse (oracle hs-offset wp-hs2 / wp-mv2 13-sensors-info)
+            // for vanilla's 347, 10 wider under Multiverse (as in the original)
             upgradesInfoWidth {
                 infoPanel.drawDescriptionBoxSystem(hoveredSystem)
                 // InfoBox::SetSystem takes the system's own maximum (ShipSystem), not the blueprint's
@@ -583,7 +583,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
                 system == null -> null
                 system.energyLevels == system.maxLevel -> null
                 // a level past the blueprint's price list (a ship `max` above it, HS) reads past UpgradeBox's vector in the
-                // original (oracle sw4-up24: "--" and 0); here it cannot be bought
+                // original ("--" and 0); here it cannot be bought
                 else -> system.blueprint.upgradeCost.getOrNull(system.energyLevels - 1) ?: Int.MAX_VALUE
             }
 
@@ -622,7 +622,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
                 system == null -> null
                 system.energyLevels == system.maxLevel -> null
                 // a level past the blueprint's price list (a ship `max` above it, HS) reads past UpgradeBox's vector in the
-                // original (oracle sw4-up24: "--" and 0); here it cannot be bought
+                // original ("--" and 0); here it cannot be bought
                 else -> system.blueprint.upgradeCost.getOrNull(system.energyLevels - 1) ?: Int.MAX_VALUE
             }
 
@@ -722,7 +722,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
                             level in refundRange -> Constants.SYS_ENERGY_PURCHASE_UNDOABLE
                             ship.purchasedReactorPower > level -> Constants.SYS_ENERGY_ACTIVE
                             // A bar to buy is (255, 255, 100) at a quarter over the hovered button's art (Hyperspace's
-                            // ReactorButton::OnRender keeps it; 1.6.14 ps-w3-van u-h-reactor: (156, 140, 100))
+                            // ReactorButton::OnRender keeps it; 1.6.14: (156, 140, 100))
                             hovered -> REACTOR_BAR_HOVER
                             else -> Constants.SYS_ENERGY_PURCHASE
                         }
@@ -958,8 +958,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
                 leftColumn = if (reached / 8 > 0) reached / 8 - 1 else 0
                 if (reached % 8 == 0 && reached == max && leftColumn > 0) leftColumn--
                 if (leftColumn > 0) {
-                    // easy_printCenter(5, x + 21, y - 62): x is 24 left of the bars, the bottom bar 8 below y (oracle
-                    // sw4-up24 u0: digits' rows 207-213 over a bottom bar at 274)
+                    // easy_printCenter(5, x + 21, y - 62): x is 24 left of the bars, the bottom bar 8 below y
                     font5.printCenter(pos.x + 21f, bottomY - 8f - 62f, ((leftColumn + 1) * 8).toString(), Colour.white)
                     font5.printCenter(pos.x + 42f, bottomY - 8f - 62f, ((leftColumn + 2) * 8).toString(), Colour.white)
                 }
@@ -976,7 +975,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
                     level in refundRange -> Constants.SYS_ENERGY_PURCHASE_UNDOABLE
                     system.energyLevels >= level -> Constants.SYS_ENERGY_ACTIVE
                     // Hyperspace (FTL 1.6.9): the bars still to buy are the reactor's 1,1,100/255 at 0.25 (71,80,50 on the
-                    // panel), hovered or not (oracle sw3-up16 u0, u-h0..h5); 1.6.14 lightens a hovered box's (vn-aug n5-n7)
+                    // panel), hovered or not (as in Hyperspace); 1.6.14 draws a hovered box's bars lighter.
                     xyz.znix.xftl.hs.HS.active -> HS_EMPTY_BAR
                     hovered -> Constants.SYS_ENERGY_PURCHASE_HOVER
                     else -> Constants.SYS_ENERGY_PURCHASE
@@ -1045,7 +1044,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
     }
 
-    /** Diagnostics (WP2 probe): the Hyperspace paging state of the open tab. */
+    /** Diagnostics: the Hyperspace paging state of the open tab. */
     val diagnosticState: String get() = "{\"tab\":\"$tab\",\"sysPage\":$hsSystemPage,\"subPage\":$hsSubsystemPage,\"crewPage\":$hsCrewPage," +
         "\"crewLimit\":${if (hsDef != null) hsCrewLimit() else -1},\"renaming\":$renamingShip,\"name\":${ftl.browser.BrowserDebug.quote(ship.displayName ?: "")}," +
         "\"boxes\":${hsCrewBoxes.joinToString(",", "[", "]") { "[${it.first.x},${it.first.y},${it.second}]" }},\"equip\":${equipmentPanel.diagnosticState}}"
@@ -1096,7 +1095,6 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
     /** Tests: the touch pager of the equipment tab's over-capacity boxes turns. */
     fun diagnosticTurnOverPage() = equipmentPanel.touchTurnOverPage()
 
-    /** Tests: the buttons made again for the current layout (TouchMode.enabled) and drawn once, which places them. */
     /**
      * For the checks (InfoStack): the equipment tab's info column for [item] as if it were hovered or picked: the
      * boxes (InfoPanel.drawnBoxes) and "floor y" where the touch layout's over-capacity box begins under them.
@@ -1120,6 +1118,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         "{\"info\":[${infoPanel.drawnBoxes.joinToString(",") { ftl.browser.BrowserDebug.quote(it) }}]," +
             "\"infoScroll\":[${infoPanel.descScroll.offset},${infoPanel.tipScroll.offset}]}"
 
+    /** Tests: the buttons made again for the current layout (TouchMode.enabled) and drawn once, which places them. */
     fun diagnosticRelayout(g: Graphics) {
         updateButtons()
         equipmentPanel.diagnosticRelayout()
@@ -1538,7 +1537,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
             return
         }
 
-        // Deliberately NO tap-to-arm here (user decision): upgrades are
+        // Deliberately NO tap-to-arm here: upgrades are
         // single-click on touch too - the UNDO button is the safety net.
         super.mouseClick(button, x, y)
 
@@ -1881,12 +1880,6 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         /** TabbedWindow::names of the three tabs the original has (CustomTabbedWindow's icons are named by them). */
         private val HS_BUILTIN_TABS = arrayOf("upgrades", "crew", "equipment")
 
-        /**
-         * Equipment::SetPosition (0x00539430; Hyperspace's CustomEquipment::SetPosition keeps it): the item InfoBox at the
-         * equipment's x + 600, y - 25, 25 above the upgrades tab's, and an item box is 10 narrower than the levels box
-         * (oracle overcap oc-hs 04 and info-button ib-mv-eq: top 134, 323 wide in plain Hyperspace and Multiverse). The
-         * store's sell tab is the same Equipment. Desktop layout only.
-         */
         /** For the checks (tests/window-places.mjs): where the levels box of a hovered system was last placed, x,y,width. */
         @JvmStatic
         var diagnosticSystemInfo = ""
@@ -1895,6 +1888,12 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         @JvmStatic
         var diagnosticEquipmentInfo = ""
 
+        /**
+         * Equipment::SetPosition (0x00539430; Hyperspace's CustomEquipment::SetPosition keeps it): the item InfoBox at the
+         * equipment's x + 600, y - 25, 25 above the upgrades tab's, and an item box is 10 narrower than the levels box
+         * (in the original: top 134, 323 wide in plain Hyperspace and Multiverse). The
+         * store's sell tab is the same Equipment. Desktop layout only.
+         */
         @JvmStatic
         fun drawEquipmentInfo(infoPanel: InfoPanel, equipment: ShipEquipmentPanel) {
             if (TouchMode.enabled || PlatformSpecific.INSTANCE.isTouchUi) {

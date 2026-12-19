@@ -20,7 +20,7 @@ class LuaShipGeom(@JvmField val ship: Ship) : LuaTyped { override val luaType ge
 
 /**
  * Hand-written adapters from Hyperspace's Lua API (ids in [LuaApi]) onto engine objects. Members without an adapter
- * raise "not available" and are recorded in HS.capability. Other workstreams add their features' members through
+ * raise "not available" and are recorded in HS.capability. Other files add their features' members through
  * [LuaReg] in their own packages (see docs/HS_LUA.md).
  */
 object LuaAdapters {
@@ -56,7 +56,7 @@ object LuaAdapters {
      */
     @JvmField var startingGame: InGameState? = null
 
-    /** Global::GetShipManager: player 0, the current enemy 1, null outside a run (hangar ship: not modelled yet). */
+    /** Global::GetShipManager: player 0, the current enemy 1, null outside a run (the hangar's ship is not modelled). */
     @JvmStatic fun shipManager(id: Int): Ship? {
         val s = inGame() ?: return null
         return when (id) { 0 -> s.player; 1 -> s.browserRetainedEnemy ?: escaped(s); else -> null }
@@ -65,7 +65,7 @@ object LuaAdapters {
     /**
      * The enemy that escaped at this beacon. WorldManager keeps playerShip->enemyShip until the location changes, so
      * Global::GetShipManager(1) still answers with it, but no longer loops it; its crew are gone (KillEveryone) and
-     * bDestroyed and bJumping are set (oracle ps-m1-ev esc and loop rows). The engine drops the ship; only Lua sees it.
+     * bDestroyed and bJumping are set (as in the original). The engine drops the ship; only Lua sees it.
      */
     private var escapedEnemy: Ship? = null
     private var escapedAt: Any? = null

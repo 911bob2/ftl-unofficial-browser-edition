@@ -17,7 +17,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Round 3 combat fixes: the flagship's artillery power (ShipManager::AddSystem 0x4a8370, ShipAI 0x6259b0), the cloak
+ * Combat rules: the flagship's artillery power (ShipManager::AddSystem 0x4a8370, ShipAI 0x6259b0), the cloak
  * timer rescale (CloakingSystem::OnLoop 0x62f280), manning anywhere in the room (crew loop 0x47b190), the crew laser's
  * damage on arrival (0x481de0 / 0x4881c0), the Rock's 1 s throw, and the door route (ShipGraph 0x463880).
  */
@@ -150,8 +150,7 @@ internal object GameplayParityCombat3Checks {
 
     /**
      * A Rock shooting from another cell throws a rock (RockAnimation::FireShot 0x478870, frame 3 of its looping 1 s
-     * strip) once a second. (Round 3 read a bogus ZHL address for this FireShot and had Rocks strike without a
-     * projectile; round 7 corrected it.)
+     * strip) once a second.
      */
     private fun rockStrike(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -223,9 +222,9 @@ internal object GameplayParityCombat3Checks {
     }
 
     /**
-     * The flagship's route (StarMap Dijkstra 0x5f81d0) on two native last-stand maps that have two equally short
-     * routes each: location lists and connection orders as dumped from the original (FS0 and FS2 runs). The native
-     * paths were 20-17-13-8 and 19-14-17-12; a plain breadth-first search gives 20-16-12-8 and 19-14-13-12.
+     * The flagship's route (StarMap Dijkstra 0x5f81d0) on two fixed last-stand maps that have two equally short
+     * routes each (given location lists and connection orders). The native
+     * paths are 20-17-13-8 and 19-14-17-12; a plain breadth-first search gives 20-16-12-8 and 19-14-13-12.
      */
     private fun bossPathTieBreak(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -254,9 +253,9 @@ internal object GameplayParityCombat3Checks {
     }
 
     /**
-     * ShipSystem::SetBonusPower (0x63b180): a Zoltan's bar comes on top of the reactor power while it fits (native
-     * RC-energy run: shields at 2 reactor bars of 8 with the Zoltan in the room had bonus 1 and still 2 reactor bars),
-     * and only displaces a reactor bar when the system would go over its capacity.
+     * ShipSystem::SetBonusPower (0x63b180): a Zoltan's bar comes on top of the reactor power while it fits
+     * (a recorded run of the original: shields at 2 reactor bars of 8 with the Zoltan in the room have bonus 1 and
+     * still 2 reactor bars), and only displaces a reactor bar when the system would go over its capacity.
      */
     private fun zoltanBonus(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -301,7 +300,7 @@ internal object GameplayParityCombat3Checks {
     /**
      * Stage 3 flagship: ShipAI::OnInit counts the crew the stage spawned (invasion: 3/4 go, the rest stay), and on the
      * fight's first frame the crew already on the teleporter go at once (0x6257d0 before ShipAI::OnLoop), locking it
-     * for 3 units at power 2. Native c5-FS3d: one boarder at the start, the next pair 15 s later.
+     * for 3 units at power 2. Natively: one boarder at the start, the next pair 15 s later.
      */
     private fun flagshipOpeningBoarder(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -316,7 +315,7 @@ internal object GameplayParityCombat3Checks {
             "Flagship AI counts ${flagship.crewAI.initialCrewCount} initial crew of ${flagship.crew.size}"
         }
         val teleporter = flagship.teleporter!!
-        // Built at full power (native c5-FS3d: the stage-3 teleporter at 2 of 2 from the first sample).
+        // Built at full power (natively the stage-3 teleporter is at 2 of 2 from the start).
         for (system in flagship.mainSystems) {
             if (system is xyz.znix.xftl.systems.Weapons || system is xyz.znix.xftl.systems.Drones) continue
             check(system.powerSelected == system.energyLevels || flagship.powerAvailable == 0) {
@@ -339,7 +338,7 @@ internal object GameplayParityCombat3Checks {
     /**
      * ShipSystem ctor (0x642370): an AI ship's systems are powered as they are built, before its AI's first frame:
      * each reactor system climbs to its level at that moment while the reactor allows, the weapons and drones stay
-     * off, and a level the generator adds afterwards is not powered. Native c5-PW (ZOLTAN_FIGHTER_P during the event
+     * off, and a level the generator adds afterwards is not powered. Natively (ZOLTAN_FIGHTER_P during the event
      * text): oxygen 1, shields 2, engines 1 of 2, weapons 0. The opening boarding send then locks the teleporter by
      * that power (InitiateTeleport 0x648570), not by its level.
      */
@@ -410,7 +409,7 @@ internal object GameplayParityCombat3Checks {
      * A stunned space drone (SpaceDrone::Ionize 0x427b30: five seconds per ion point, counted down after Drone::OnLoop
      * in SpaceDrone::OnLoop 0x421250) spins and does nothing, and Drone::OnLoop (0x462220) rolls rand%20 < 3 each time
      * its stun passes a whole second from two on: at 2, 3, 4 and 5 s for a one-point ion hit, else it recovers. An
-     * explosion is an ordinary destruction (BlowUp, ten second rebuild). An unpowered drone never rolls. Native c5-DDz:
+     * explosion is an ordinary destruction (BlowUp, ten second rebuild). An unpowered drone never rolls. Natively:
      * 28 stuns of 5 s, 13 exploded at 2.0/3.0/4.0/5.0 s, 15 recovered at 5.0 s.
      */
     private fun droneStunExplosion(main: MainGame, container: GameContainer): String {
@@ -486,7 +485,7 @@ internal object GameplayParityCombat3Checks {
      * previous one, the player's first. A miss flies to (-400, rand % 800) and on. A hit on the player homes on a room;
      * one on the enemy leaves on a 135-225 degree heading and enters the enemy's space. The shot grows with the
      * distance flown (scale 1 + 7 * ratio, speed 3 * scale + 20, both measured from the player-space start). At its
-     * target it hits with forceHit (no dodge, no shields), then flies on. It never collides. Native c5-ASB-0/1: every
+     * target it hits with forceHit (no dodge, no shields), then flies on. It never collides. Natively: every
      * shot starts at (640, 307) at 23.1 x16 px/s; hits do 3 hull at 44; the enemy's shot enters 600 px from (200, 200).
      */
     private fun asbVolley(main: MainGame, container: GameContainer): String {
@@ -565,7 +564,7 @@ internal object GameplayParityCombat3Checks {
         val missFlight = fly(missShot)
         check(missFlight.hullAt.isEmpty() && missShot !in player.projectiles && missShot.showsMiss) { "ASB miss flight" }
         check(missShot.position.xf < -800f || missShot.position.yf > 800f || missShot.position.yf < -800f) { "ASB miss exit ${missShot.position}" }
-        // UpdatePDSFire's Initialize("PDS_SHOT") leaves its speed of 20 for the first frame (native 1.6.14 capture).
+        // UpdatePDSFire's Initialize("PDS_SHOT") leaves its speed of 20 for the first frame (as in native 1.6.14).
         check(missFlight.firstSpeed == 320) { "ASB start speed ${missFlight.firstSpeed}" }
 
         // A hit on the player: shields and the Zoltan shield don't stop it, 3 hull, a breach, then it flies on.

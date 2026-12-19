@@ -40,7 +40,7 @@ object HsVictories {
     /** `shipVictoryFilters`: the types the ship list shows on each card (set by `<filter/>`, then by clicks). */
     @JvmField val shipFilters = ArrayList<String>()
 
-    /** `CustomShipSelect::selectedVictoryFilter` is UI state: see [HsHangar]. */
+    // `CustomShipSelect::selectedVictoryFilter` is UI state: `selected` in xyz.znix.xftl.hs.render.HsListUi.
 
     fun load(config: HsConfig?) {
         types.clear(); victories.clear(); shipFilters.clear()

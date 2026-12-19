@@ -47,7 +47,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         get() = luaMainText ?: ((if (textlessBox) "" else currentEvent?.text ?: "") + extraText)
         set(v) { luaMainText = v }
 
-    /** The never-shown box of an event without text is being made: its text is empty, not the parent box's (oracle ps-w2-ops). */
+    /** The never-shown box of an event without text is being made: its text is empty, not the parent box's (as in the original). */
     private var textlessBox = false
 
     /** Hyperspace Lua: ChoiceBox.mainText as a script wrote it, replacing the text drawn; reset with each box. */
@@ -101,7 +101,6 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
     // Touch ergonomics: bigger option text/targets. 1.3x (783x490) fits
     // the canvas; nudged left+up so it sits a little clearer of the touch
     // HUD (top-bar buttons to the right, scaled systems strip below).
-    // Both values are by-eye tuning points.
     override val renderScale = if (PlatformSpecific.INSTANCE.isTouchUi) 1.3f else 1f
     // Desktop: ChoiceBox frames its text at (334,147) (NativeChoiceBox), 150px
     // further left while an enemy ship is present.
@@ -137,7 +136,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
 
     // Layout offsets from the font (ChoiceBox::OnRender): a choice's baseline sits 10px plus the baseline below its
     // top, the next choice 12px below its last line, the choices 30px (gap_size) below the text. With font 12
-    // these are the values the layout was measured with.
+    // these give the original's layout.
     private val fontHeight get() = textBaseline - 1
     private val optionTopOffset get() = textBaseline + 3
     private val optionBottomMargin get() = textLineHeight - textBaseline + 9
@@ -190,7 +189,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
 
     /**
      * Hyperspace: the choice whose next event waits for the synthetic events its resources raised. The original
-     * shows AUGMENT_FULL as an event box before it builds the next one (the oracle's box and resource order).
+     * shows AUGMENT_FULL as an event box before it builds the next one (the original's box and resource order).
      */
     private var hsPendingChoice: EvaluatedEvent? = null
 
@@ -298,7 +297,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
 
         // Vanilla WorldManager::CreateStore (1.6.14 0x613010) precedes the ship's reseed.
         // HS 1b05a07 CustomStore.cpp rewrites CreateLocation/UpdateLocation (priority 9999):
-        // CreateShip precedes CreateStore. Keep each version's order, including vanilla stores under HS.
+        // CreateShip precedes CreateStore. Each version's order is kept, vanilla stores under HS included.
         if (event.event.isStore) {
             game.currentBeacon.hasStore = true
             if (!xyz.znix.xftl.hs.HS.active) game.currentBeacon.createStore(game, event.created)
@@ -349,12 +348,12 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
                 InGameState.QuestAddResult.NEXT_SECTOR -> "added_quest_sector"
                 InGameState.QuestAddResult.TOO_LATE -> "no_time"
             }
-            // (the original's text holds a space before the break: Hyperspace Lua reads it so)
+            // (under Hyperspace the original's text holds a space before the break)
             extraText += (if (xyz.znix.xftl.hs.HS.active) " \n\n" else "\n\n") + game.translator[messageId]
         }
 
         // WorldManager 1.6.14 0x61b080: a ship this unlocks adds its unlock line (none when the ship was unlocked
-        // already, native capture ps-s1-unlock u-zq); its popup plays the unlock sound (AchievementTracker::OnLoop).
+        // already, as in native 1.6.14); its popup plays the unlock sound (AchievementTracker::OnLoop).
         val unlockShip = event.event.unlockShip
         if (unlockShip != null) {
             val family = game.content.shipFamilies.families.firstOrNull { it.unlockId == unlockShip }
@@ -386,7 +385,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
             // CreateChoiceBox's POST_CREATE_CHOICEBOX (after its ModifyResources), then the diagnostics listener.
             if (game.eventManager.hs != null) {
                 // the box CreateChoiceBox makes for it (never shown) holds the implicit Continue, not the parent box's
-                // choices (oracle ps-w2-ops: REPAIR_STATION's "Ignore" event gives "Continue..." to the callback)
+                // choices (so REPAIR_STATION's "Ignore" event holds "Continue...")
                 if (event.created!!.choices.isEmpty()) {
                     options = listOf(continueEvent)
                     hsTypes = intArrayOf(0)
@@ -430,8 +429,8 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
                 options = listOf(continueEvent) + options
                 hsTypes = intArrayOf(0) + box.map { it.type }.toIntArray()
             }
-            // the box of an event without choices holds its "Continue..." choice by POST_CREATE_CHOICEBOX (oracle
-            // sweep-world-y1 y-scrap: one choice, scrap 0)
+            // the box of an event without choices holds its "Continue..." choice by POST_CREATE_CHOICEBOX (in the
+            // original: one choice, scrap 0)
             if (options.isEmpty()) {
                 options = listOf(continueEvent)
                 hsTypes = intArrayOf(0)
@@ -485,8 +484,8 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
     }
 
     override fun draw(g: Graphics) {
-        // A box left open with neither an event nor a synthetic box (every known path closes it in checkClosed; a
-        // 2.2.3 Android report drew one and stopped in drawContent): it closes here instead, and says what it held.
+        // A box left open with neither an event nor a synthetic box (every known path closes it in checkClosed;
+        // should one stay open anyway, drawContent would stop on it): it closes here instead, and says what it held.
         if (currentEvent == null && syntheticEvents.isEmpty() && hsDepth == 0) {
             ftl.browser.BrowserDebug.record("event", "box.empty", "{\"state\":" + ftl.browser.BrowserDebug.quote(diagnosticState()) + "}")
             checkClosed()
@@ -999,7 +998,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         return OutcomeLayout(max(cx, firstRowWidth), rowHeight + firstRowHeight, firstRowWidth, firstRowHeight)
     }
 
-    /** For the parity checks: the outcome box's measured contents (drawn 5px wider). */
+    /** For diagnostics: the outcome box's measured contents (drawn 5px wider). */
     internal fun diagnosticOutcomeSize(set: ResourceSet): IPoint =
         layoutOutcome(null, set, 0, 0, null).let { ConstPoint(it.width, it.height) }
 
@@ -1133,7 +1132,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         }
 
         if (resourceSet.hasIntruders) {
-            // Measured against the original: the box is 59px wider than the text's advance.
+            // As in the original: the box is 59px wider than the text's advance.
             val message = game.translator["intruder_alert"]
             width = max(width, 32 + resourceNumFont.getAdvanceWidth(message) + 27)
             height += 32
@@ -1533,16 +1532,15 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         game.shipUI.showPauseWindow()
     }
 
-    /** Diagnostics: the HS name of the event whose box is open (a synthetic event's [SyntheticEvent.hsName] while one shows). */
     /** Diagnostics: the resources choice [index] previews (as the box draws them). */
     fun diagnosticChoiceResources(index: Int): ResourceSet? = options.getOrNull(index)?.takeIf { !it.isContinue }?.choiceResources
 
     /** Diagnostics: the resources of the open event, as shown and applied (picks the crew it kills if not yet). */
     val diagnosticResources: ResourceSet? get() = if (syntheticEvents.isEmpty()) currentEvent?.takeIf { !it.isContinue }?.resources else null
 
+    /** Diagnostics: the HS name of the event whose box is open (a synthetic event's [SyntheticEvent.hsName] while one shows). */
     val hsOpenEvent: String? get() = if (syntheticEvents.isEmpty()) currentEvent?.created?.template?.let { it.hsName ?: it.debugId } else syntheticEvents.first().hsName
 
-    /** Diagnostics (hs-fullrun reload): the box's internal state. */
     /**
      * Diagnostics: each option as the box lists it: its text, whether it can be picked, and its event's scrap.
      */
@@ -1550,6 +1548,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         Triple(o.choiceText, isConditionsSatisfied(o), o.created?.scrap ?: 0)
     }
 
+    /** Diagnostics: the box's internal state. */
     fun diagnosticState(): String = "event=${currentEvent?.created?.template?.debugId} cont=${currentEvent?.isContinue} synthetic=${syntheticEvents.size} " +
         "pending=${hsPendingChoice != null} depth=$hsDepth types=${hsTypes?.toList()} options=" +
         options.map { "${if (it.isContinue) "continue" else it.created?.template?.debugId}:${isConditionsSatisfied(it)}" }
@@ -1626,16 +1625,11 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
     }
 
     /**
-     * The event's status effects, applied when the event is loaded (CreateLocation / UpdateLocation check them
-     * before the choice box), not when its box closes: the native last-stand capture shows the flagship's sensors
-     * limit with its arrival box open.
-     */
-    /**
      * StatusEffect::GetNebulaEffect (1.6.9 0x5eba80: {limit, system 7 = sensors, amount 0, target 2 = both ships}),
      * which the original appends to an event whose environment is a nebula or an ion storm (EventGenerator::
      * CreateEvent 0x5b8940) and to a beacon's event the map turns into a nebula location (StarMap::GenerateNebulas
      * 0x5d17e0, TurnIntoFleetLocation 0x5d0940, SetupNoFuel 0x5d0250). Both ships' sensors are capped at 0 there, so
-     * their boxes show the capped bars and the unpowered icon (native 1.6.14 capture ps-b1-van b1v-neb). The storm's
+     * their boxes show the capped bars and the unpowered icon (as in native 1.6.14). The storm's
      * own effect (reactor divided by 2) is the environment's here (ReactorEnergySource), not a status.
      */
     private fun nebulaStatus(event: EvaluatedEvent): List<EventStatus> {
@@ -1661,6 +1655,11 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         }
     }
 
+    /**
+     * The event's status effects, applied when the event is loaded (CreateLocation / UpdateLocation check them
+     * before the choice box), not when its box closes: native 1.6.14's last stand shows the flagship's sensors
+     * limit with its arrival box open.
+     */
     private fun applyStatuses(event: EvaluatedEvent) {
         // WorldManager 0x613a10 / 0x613760 apply each entry to the player's ship when its
         // target is the player or both, then to every enemy ship when it is the enemy or both. The ship system keeps
@@ -1733,7 +1732,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
 
     private fun addResourcesOriginal(event: EvaluatedEvent) {
         // ModifyResources (1.6.14 0x615930) kills the crew CreateChoiceBox picked for the box (the event's crew
-        // blueprint, LocationEvent +0x4a0; no second pick, native vr-crew-close). An event without text is applied
+        // blueprint, LocationEvent +0x4a0; no second pick, as in native 1.6.14). An event without text is applied
         // by CreateChoiceBox before it picks (0x616680 calls ModifyResources first): ModifyResources picks the crew it
         // kills itself, and the box's pick follows on the shorter crew list.
         val boxPickPending = event.event.removedCrew.isNotEmpty() && !event.resourcesEvaluated
@@ -1804,7 +1803,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
     /**
      * CreateChoiceBox gathers the choices' system warnings, each after [SYSTEM_WARNING_SEPARATOR] but the first, and
      * adds them to the box's own text after one more (1.6.9 0x5f0f70: the event's TextString gets the separator and
-     * the warnings; the oracle's ChoiceText.text keeps none, ps-w2-ops).
+     * the warnings; the original's ChoiceText.text keeps none).
      */
     private fun systemWarningsText(): String {
         val warnings = options.mapNotNull { systemChoiceWarning(it)?.first }
@@ -2017,8 +2016,9 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
      * Represents an event that doesn't appear in XML, but is inserted by
      * code when something happens. This includes breaking down duplicate
      * augments, and the crew clone success/failure messages.
+     *
+     * [hsName]: the event the text came from (AUGMENT_FULL, EQUIP_FULL), for diagnostics.
      */
-    /** [hsName]: the event the text came from (AUGMENT_FULL, EQUIP_FULL), for the diagnostics probe. */
     class SyntheticEvent @JvmOverloads constructor(val text: String, val hsName: String? = null) {
         val resources = ResourceSet()
     }
@@ -2098,7 +2098,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         /** StatusEffect::GetNebulaEffect: the sensors of both ships limited to 0 (see [nebulaStatus]). */
         private val NEBULA_STATUS = EventStatus("sensors", EventStatus.Operation.LIMIT, EventStatus.Target.BOTH, 0)
 
-        /** Diagnostics (hs-events probe): called with the event name and text when a named synthetic event is added. */
+        /** Diagnostics: called with the event name and text when a named synthetic event is added. */
         @JvmField var syntheticListener: ((String, String) -> Unit)? = null
 
         /** Diagnostics: an event's resources (and HS's ModifyResources hooks) were applied. */

@@ -20,7 +20,7 @@ import xyz.znix.xftl.weapons.BeamBlueprint
 import xyz.znix.xftl.weapons.IRoomTargetingWeapon
 
 /**
- * Ship sweep (r27): every ship blueprint of the loaded game, exercised on its own and compared with the original.
+ * Ship sweep: every ship blueprint of the loaded game, exercised on its own and compared with the original.
  *
  * Cases (`shipSweepCount/Name/Probe`, web/diagnostics.mjs mode `ship-sweep`, `?shipsweep=<from>,<count>` runs a slice):
  * first every ship blueprint as an enemy (sorted by name), then every hangar layout as the player's ship.
@@ -34,8 +34,8 @@ import xyz.znix.xftl.weapons.IRoomTargetingWeapon
  * repairs, with Hyperspace a new engine error inside a Lua call, and on an invalid value (NaN or a negative health,
  * a system in no room or above its maximum, crew in no room, an unknown blueprint, an empty name).
  *
- * `shipSweepDump(name, sector, seed)` is the comparison with the original (tools/hs-oracle probe r27-ships.lua): the
- * blueprint built by ShipGenerator.buildShip with that seed, in the oracle's `r27s` row layout.
+ * `shipSweepDump(name, sector, seed)` is the comparison with the original: the
+ * blueprint built by ShipGenerator.buildShip with that seed, in the reference row layout.
  *
  * Diagnostics only: nothing here changes game logic.
  */
@@ -50,7 +50,7 @@ object BrowserShipSweepDiagnostics {
 
     // ---- Cases ------------------------------------------------------------------------------------------------------
 
-    /** Every ship blueprint, sorted (the oracle probe's R27S_NAMES has the same order). */
+    /** Every ship blueprint, sorted (the reference rows use the same order). */
     fun blueprints(main: MainGame): List<String> = main.gameContent.blueprintManager.blueprints.values
         .filterIsInstance<LazyShipBlueprint>().map { it.name }.sorted()
 
@@ -440,9 +440,9 @@ end
     // ---- The comparison with the original ---------------------------------------------------------------------------
 
     /**
-     * The oracle probe's row for [name] built at [sector] with [seed] (r27-ships.lua: ShipGenerator::CreateShip with
-     * the stream reseeded at GENERATOR_CREATE_SHIP): the ship from ShipGenerator.buildShip with that seed, in the
-     * tracer's ship_full layout (rooms and doors in the ship's pixels, systems with their power and level).
+     * The row for [name] built at [sector] with [seed] (the original's ShipGenerator::CreateShip from
+     * that seed): the ship from ShipGenerator.buildShip with that seed, in the
+     * reference row layout (rooms and doors in the ship's pixels, systems with their power and level).
      */
     fun dump(main: MainGame, container: GameContainer, name: String, sector: Int, seed: Int): String {
         val rng = BrowserRandom.snapshot()
@@ -464,8 +464,8 @@ end
 
     /**
      * [dump]'s build of [name] with every draw of the generator's stream recorded: each reseed and each value with the JS
-     * stack that took it (minified; tools/hs-fullrun/sourcemap.py names the frames), for the comparison with the
-     * oracle's random32 call trace (session r27s-rng, make-trace-exe.py's ring).
+     * stack that took it (minified), for the comparison with the
+     * original's draws in a recorded run.
      */
     private fun rngTrace(main: MainGame, container: GameContainer, name: String, sector: Int, seed: Int): String {
         val values = ArrayList<Int>()
@@ -502,7 +502,7 @@ end
         return s
     }
 
-    /** The ship in the tracer's ship_full layout (tools/hs-oracle/tracer/data/hs_oracle/tracer.lua). */
+    /** The ship in the reference row layout. */
     fun shipJson(ship: Ship): String {
         val b = StringBuilder("{")
         /** A JSON value written as it is (an object or a list built here), not quoted. */
@@ -555,7 +555,7 @@ end
     private fun doorJson(d: xyz.znix.xftl.layout.Door): String =
         "{\"r1\":${d.left?.id ?: -1},\"r2\":${d.right?.id ?: -1},\"tx\":${d.position.x},\"ty\":${d.position.y},\"vertical\":${d.isVertical}}"
 
-    /** The start of [name] as the player's ship, in the same layout as the oracle's hangar starts (tools/hs-oracle ships). */
+    /** The start of [name] as the player's ship, in the same layout as the reference hangar starts. */
     fun startDump(main: MainGame, container: GameContainer, name: String, frames: Int = 0): String {
         val rng = BrowserRandom.snapshot()
         val nativeRng = NativeRandom.snapshot()
@@ -563,7 +563,7 @@ end
             run = null
             main.startDiagnosticGame(name, Difficulty.NORMAL)
             main.update(container, 0f)
-            // [frames] engine steps after the start (the oracle reads its hangar starts a second into the run)
+            // [frames] engine steps after the start (a hangar start is compared one second into the run)
             repeat(frames) { BrowserEngine.step(DT) }
             val s = main.currentState as InGameState
             return "{\"name\":${q(name)},\"ship\":${shipJson(s.player)}}"
@@ -595,7 +595,7 @@ end
     }
 
     /**
-     * Systems as the original builds them, from its r27-ships probe (sector, seed, system in its room, level, power):
+     * Reference systems as the original builds them (sector, seed, system in its room, level, power):
      * Hyperspace's AddSystem hook raises a system above the systemBlueprint's maximum after the original powered it,
      * so those bars stay unpowered (BOSS_1_HARD_DLC, MT_BOSS_MANTIS_EXTREME); the generator's upgrades take no power
      * either (FED_SCOUT shields, MU_AUG_DESTROYER_RUINS medbay).
@@ -612,7 +612,7 @@ end
     )
 
     /**
-     * The original's weapons or drones where a list is cut short (the r27-ships probe): the weapon loop stops at
+     * The original's weapons or drones where a list is cut short: the weapon loop stops at
      * `<weaponList count>` (MT_BOSS_TUCO_CHALLENGE: count 3, four listed); DroneSystem::AddDrone drops a drone once
      * the slots are full (MTS_BOSS_OSMIAN_CHAOS: three slots, four listed); a blueprint list in the list picks where
      * its weapon or drone is added.
@@ -634,14 +634,14 @@ end
         // the drone picked after a hull-repair drone, whose constructor draws its lifespan (1.6.9 0x4246c0)
         listOf("MU_MV_COLONIZER", 4, 47893, "drones", "SHIP_REPAIR_ENEMY,BATTLETOG_DEFEND"),
         // each member's blueprint.male, M or F: every race takes its drawn name's sex (GetCrewBlueprint 0x5e9690),
-        // a <crew> member with a name the random32() % 2 argument (AddCrewMemberFromString 0x4a3ee0)
+        // a <crew> member with a name gets its sex from the random32() % 2 argument (AddCrewMemberFromString 0x4a3ee0)
         listOf("MU_FED_SCOUT_ELITE", 4, 47627, "crewMale", "FFFFM"),
         listOf("MU_DUSK_GUARD_ELITE", 4, 47524, "crewMale", "MFFFFFM"),
         listOf("MTS_BOSS_SYLVAN_CHAOS", 4, 47140, "crewMale", "FFMFFMF"),
         listOf("MU_GB_VINZ_STASH", 0, 27667, "crewMale", "FFFFMMMFM"),
     )
 
-    /** [name] built as the oracle row was (sector, seed), the random streams as they were before. */
+    /** [name] built at its reference row's sector and seed, the random streams as they were before. */
     private fun build(main: MainGame, container: GameContainer, name: String, sector: Int, seed: Int): Ship {
         val rng = BrowserRandom.snapshot()
         val nativeRng = NativeRandom.snapshot()
@@ -657,10 +657,11 @@ end
 
     /** `shipSweepDump("checks")`: throws when a ship differs from [oracleSystems] or [oracleLists] (only with the mod loaded). */
     private fun oracleChecks(main: MainGame, container: GameContainer): String {
-        if (!xyz.znix.xftl.hs.HS.active) return "PASS oracle checks skipped: no Hyperspace"
+        if (!xyz.znix.xftl.hs.HS.active) return "PASS comparisons with the original skipped: no Hyperspace"
         val known = main.gameContent.blueprintManager.blueprints
-        // the rows are Multiverse 5.5.1 recordings (its hidden FOR_MULTIVERSE augment marks the mod, as in the C4 checks)
-        if (known["FOR_MULTIVERSE"] == null) return "PASS oracle checks skipped: no Multiverse"
+        // the reference rows are for Multiverse 5.5.1 (its hidden FOR_MULTIVERSE augment marks the mod, as in
+        // GameplayParityPsC4Checks)
+        if (known["FOR_MULTIVERSE"] == null) return "PASS comparisons with the original skipped: no Multiverse"
         val bad = ArrayList<String>()
         for (c in oracleSystems) {
             val name = c[0] as String; val sys = c[3] as String; val room = c[4] as Int; val level = c[5] as Int; val power = c[6] as Int

@@ -37,8 +37,8 @@ object HsCrewRender {
 
     /**
      * The crew are drawn 3 px below their positions (AbstractCrew.screenY): CrewMember::OnRender's and OnRenderHealth's
-     * animations translate by the crew member's x, y inside that (oracle sw5-pow: the free mantis's pheromones_f 3 px
-     * under x, y - 16 at the same frame; sw4-skill's level-up icon).
+     * animations translate by the crew member's x, y inside that (in the original, the free mantis's pheromones_f 3 px
+     * under x, y - 16 at the same frame; the level-up icon too).
      */
     private const val RENDER_DY = 3f
 

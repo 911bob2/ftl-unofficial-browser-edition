@@ -76,7 +76,7 @@ object LuaAdaptersWritesPictures {
         p.values[A.A_Pointf_x] = x; p.values[A.A_Pointf_y] = y
     }
 
-    /** Animations the native frame writes again: a script's value lasts until the frame ends (oracle hw-g-wa, hw-g-sp). */
+    /** Animations the native frame writes again: a script's value lasts until the frame ends (as in the original). */
     private fun recomputed() {
         fun cachedAnim(a: Int, name: String?, x: Double, y: Double, frame: Double = 0.0) {
             LuaReg.objGet[a] = ObjGet { o ->
@@ -103,7 +103,7 @@ object LuaAdaptersWritesPictures {
         }
     }
 
-    /** Values a fight reads (oracle hw-g-*): what the native objects hold from the start. */
+    /** Values a fight reads: what the native objects hold from the start. */
     private fun fights() {
         LuaReg.objGet[A.A_WeaponSystem_repowerList] = ObjGet { o ->
             LuaViews.cached(o!!, A.A_WeaponSystem_repowerList) { ListView(A.T_vector_bool, 0, ArrayList<Any?>(List(4) { false })) }

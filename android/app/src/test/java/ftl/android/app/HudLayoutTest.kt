@@ -31,7 +31,7 @@ class HudLayoutTest {
         assertEquals(1365, ScreenFit().canvasWidth(2400, 1080))
         assertEquals(1707, ScreenFit(layout = Layout.WIDE).canvasWidth(2400, 1080))
         assertEquals(2400 to 1080, ScreenFit(layout = Layout.WIDE).viewSize(2400, 1080))
-        // the S23 Ultra (3088 x 1440, 19.3:9) and a tablet
+        // a 19.3:9 phone (3088 x 1440) and a tablet
         assertEquals(1647, ScreenFit(layout = Layout.CUSTOM).canvasWidth(3088, 1440))
         assertEquals(1024, ScreenFit(layout = Layout.WIDE).canvasWidth(2048, 1536))
         // Stretch belongs to Original's picture: Wide draws the screen's own shape, no stretching

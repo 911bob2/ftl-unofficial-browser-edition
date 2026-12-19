@@ -6,13 +6,13 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.hs.lua.HsLua
 
 /**
- * r27-powers sweep, oracle twin (`BrowserEngine.r27PowersLua`): the oracle session `r27-powers.json` replayed here. A new
- * PLAYER_SHIP_MVKESTREL run, the start-beacon chain answered with [keys], the tracer's authored events and blueprints
- * ([append], `<probe><blueprints>..</blueprints><events>..</events></probe>`) loaded into the run, then the item lists
- * ([lists], generated outside Git) and the driver ([code], tools/hs-oracle/tracer/data/hs_oracle/r27-powers.lua):
- * `R27.setup()` opens the R27P_FIGHT box, key 1 closes it, [pre] (a slice: `R27.from=..`) and `R27.run(parts)` run,
- * stepping 1/60 s frames until `r27_done` (or [maxFrames]). Returns the driver's `R27J` lines and the Lua errors.
- * [reloadAt]: scenario mark tags (`<scenario>:<tag>`) after whose dump the run is saved and loaded again; the driver
+ * Crew powers scenario (`BrowserEngine.r27PowersLua`, [luaRun]): an authored Lua driver, compared with a recorded run
+ * of the original. A new PLAYER_SHIP_MVKESTREL run, the start-beacon chain answered with `keys`, the run's authored
+ * events and blueprints (`append`, `<probe><blueprints>..</blueprints><events>..</events></probe>`) loaded into the
+ * run, then the item lists (`lists`) and the driver script (`code`):
+ * `R27.setup()` opens the R27P_FIGHT box, key 1 closes it, `pre` (a slice: `R27.from=..`) and `R27.run(parts)` run,
+ * stepping 1/60 s frames until `r27_done` (or `maxFrames`). Returns the driver's `R27J` lines and the Lua errors.
+ * `reloadAt`: scenario mark tags (`<scenario>:<tag>`) after whose dump the run is saved and loaded again; the driver
  * then dumps `<tag>:presave` and `<tag>:reloaded`.
  */
 object BrowserR27PowersDiagnostics {

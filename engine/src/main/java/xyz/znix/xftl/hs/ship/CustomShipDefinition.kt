@@ -6,7 +6,7 @@ import org.jdom2.Element
 // CrewPlacementDefinition, ShipButtonDefinition, CustomUnlockArrow) and src/game/Ship/Room_Extend.h (RoomAnimDef).
 // This engine is AGPL-3.0-or-later.
 
-/** `RoomAnimDef`: one `<roomAnim>` of a `<rooms><room id>` entry (drawn by the render workstream). */
+/** `RoomAnimDef`: one `<roomAnim>` of a `<rooms><room id>` entry (drawn by the render code). */
 class RoomAnimDef(
     @JvmField val renderLayer: Int,
     /** 0 DEFAULT, 1 STRETCH, 2 CENTER, 3 RANDOM_POSITION. */
@@ -71,7 +71,7 @@ class CustomShipDefinition {
     @JvmField var shipGenerator = ""
     @JvmField var artilleryRoomImages = ArrayList<String>()
     @JvmField var hasExclusivityOverride = false
-    /** `exclusivityOverride`: the `<exclusivityGroup>` system name lists, in order (systems workstream applies them). */
+    /** `exclusivityOverride`: the `<exclusivityGroup>` system name lists, in order (the system code applies them). */
     @JvmField var exclusivityGroups = ArrayList<List<String>>()
 
     fun copy(): CustomShipDefinition {

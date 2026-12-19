@@ -5,7 +5,7 @@
 // Checks: a quick tap on a box selects (no reorder); a finger held 1 s on a box and lifted there selects too, and the
 // order stays; a finger held 1 s on the first box then slid to the third moves that crew member to the third place, the
 // other two up one (CrewMemberFactory::MoveCrewMemberToSpot), and selects nobody; a slide that starts at once paints the
-// selection as before and does not reorder.
+// selection as usual and does not reorder.
 import { Device, sleep } from './device.mjs';
 
 const arg = (name, dflt) => {

@@ -12,7 +12,7 @@ import xyz.znix.xftl.hs.stat.CrewStat
  * `<crewSlots>0.5</crewSlots>`), the noSlot crew that take none and are left out of the crew counts, the manifest and
  * the event crew picks (NO_SLOT), and ESSENTIAL for the event crew-loss order. [install] connects them to the ship
  * rules ([xyz.znix.xftl.hs.ship.HsShipState]) and the event picks ([xyz.znix.xftl.hs.events.HsCrew]) once the races are
- * parsed; without it every crew member counted one slot and none were noSlot or essential.
+ * parsed; without it every crew member counts one slot and none is noSlot or essential.
  */
 object HsCrewSlots {
     /**

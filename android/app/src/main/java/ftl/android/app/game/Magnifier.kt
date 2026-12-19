@@ -5,7 +5,7 @@ import android.content.Context
 /**
  * Settings > Magnifier (off by default, a device setting): while a finger is held on the game, a square shows what is under
  * it at twice its size, where the hand does not cover it, with the touch point marked. It only looks: every touch goes to
- * the game exactly as without it, so a slide and lift does what it always did (onto a button that takes a finger sliding
+ * the game exactly as without it, so a slide and lift works as usual (onto a button that takes a finger sliding
  * onto it, it presses that button), and the power drags, the beam, crew selection and the held finger's hover all stay.
  *
  * Neither FTL on iPad nor on Windows has one. It follows the third-party ftl-android runner's magnifier in behaviour (its

@@ -65,7 +65,7 @@ class CrewShot(
         if (!landed) {
             // Projectile::OnUpdate (0x458460): a step of speed * SpeedFactor towards the target, stopping on it; the
             // death animation starts (startedDeath) once the target is within one step, squared distances compared -
-            // a frame before the body would reach it (native 1.6.14 bodies capture, crew laser rows).
+            // a frame before the body would reach it (as in the original).
             val step = SPEED * dt
             travelled = minOf(totalDist, travelled + step)
             val left = totalDist - travelled
@@ -80,7 +80,7 @@ class CrewShot(
         return !puff.isStopped
     }
 
-    /** The flight position (ship pixels), for the native replay. */
+    /** The flight position (ship pixels), for diagnostics compared with a recorded 1.6.14 run. */
     internal val diagnosticPosition: xyz.znix.xftl.math.ConstFPoint
         get() = xyz.znix.xftl.math.ConstFPoint(startX + distX * progress(), startY + distY * progress())
 
@@ -137,7 +137,7 @@ class CrewLaserBody private constructor() : xyz.znix.xftl.weapons.AbstractProjec
     override val collisionsEnabled: Boolean get() = false
     override val serialisationType: String get() = "browserCrewLaser"
     // CrewLaser constructor +0xf8: death_animation.fScale 0.5, set after the base constructor (and so after HS's
-    // CONSTRUCT_PROJECTILE, which still reads 1).
+    // CONSTRUCT_PROJECTILE, where it is still 1).
     private var constructed = false
     override val deathAnimationScale: Float get() = if (constructed) CrewShot.IMPACT_SCALE else 1f
     override fun renderPreTranslated(g: Graphics) {}

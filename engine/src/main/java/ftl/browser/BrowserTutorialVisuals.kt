@@ -2,7 +2,7 @@ package ftl.browser
 
 import kotlin.math.abs
 
-/** Cosmetic session state. Native GetAlphaLevel (005bc000) is a triangular
+/** Cosmetic session state. Native AnimationTracker::GetAlphaLevel (0x5bc000) is a triangular
  * pulse on a looping 0.75-second tracker, independent of player pause/RNG. */
 class BrowserTutorialVisuals(private val controller: BrowserTutorialController) {
     private var arrowTime = 0f

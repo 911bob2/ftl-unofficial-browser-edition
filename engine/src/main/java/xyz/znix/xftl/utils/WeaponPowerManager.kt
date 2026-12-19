@@ -229,8 +229,8 @@ class WeaponPowerManager(
         // Purely Zoltan-powered, can't disable manually. Except where the item's own crew drone body gives part of the
         // cover: DroneSystem::DePowerDrone (1.6.9 0x611630) always succeeds and UpdateBonusPower (0x612f80) powers
         // again only a drone the bonus still fully covers, and the body's bonus ends with its drone (Functional), so the
-        // original's off switch holds for a drone powered by its own body (oracle r27u-d2a: Multiverse DIRECTOR
-        // depowered, powered 0; r27u-drones1: MANNING_ENEMY off on DeselectArmament).
+        // original's off switch holds for a drone powered by its own body (Multiverse's DIRECTOR and MANNING_ENEMY
+        // stay off).
         val nonZoltanPower = powerDraw - forcedPower[slot]
         if (!newPower && nonZoltanPower == 0 && items.getOwnBonusPower(slot) == 0)
             return false
@@ -313,8 +313,8 @@ class WeaponPowerManager(
     /**
      * WeaponSystem::ShipDestroyed (1.6.9 0x60f670: every ProjectileFactory::SetPowered(false)) and
      * DroneSystem::ShipDestroyed (0x611590: every drone's powered flag cleared, a deployed one stays out), which
-     * ShipManager::OnLoop (0x4a05b0) calls every frame the hull is below 1: each item goes off but the system keeps
-     * its bars (powerState.first), so the enemy window still shows them (HS oracle ps-b3-wk and ps-b3-flag: the
+     * ShipManager::OnLoop (1.6.9 0x4a05b0) calls every frame the hull is below 1: each item goes off but the system keeps
+     * its bars (powerState.first), so the enemy window still shows them (as in Hyperspace: the
      * weapons' and drones' bars kept, every weapon and drone unpowered).
      */
     fun shipDestroyed() {

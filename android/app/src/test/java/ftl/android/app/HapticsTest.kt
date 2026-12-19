@@ -94,7 +94,7 @@ class HapticsTest {
     private fun full(master: Strength = Strength.STRONG) = Settings(master, Preset.FULL.levels)
     private fun tick(master: Strength, kind: Kind, count: Int) = Haptics.planFor(TouchHaptics.POWER, count, touchOnly(master), kind, kind != Kind.ON_OFF)
 
-    // ---- the touch ticks play what they always played ----
+    // ---- the touch ticks play as in 2.2.0 ----
 
     @Test
     fun whatAStrengthPlaysOnEachKindOfVibrator() {
@@ -167,7 +167,7 @@ class HapticsTest {
             assertEquals(s, Settings.fromStored(s.stored()))
             assertEquals(s.preset, Settings.fromStored(s.stored()).preset)
         }
-        // Everything is a string under its own name; the overall strength keeps the name it always had.
+        // Everything is a string under its own name; the overall strength keeps its 2.2.0 name.
         val stored = custom.stored()
         assertEquals("LIGHT", stored["strength"])
         assertEquals("OFF", stored["level-hull-hit"])
@@ -313,7 +313,7 @@ class HapticsTest {
     @Test
     fun theCatalogueOfKinds() {
         assertTrue(Pattern.entries.size in 12..16)
-        // The names they are saved under: never change one.
+        // The names they are saved under: saves keep them, so a renamed one loses the player's choice.
         assertEquals(listOf("tick", "double", "triple", "soft", "rise", "thud", "double-knock", "heavy", "heartbeat", "buzz", "hum", "long", "rumble", "swell", "fade", "long-swell"),
             Pattern.entries.map { it.key })
         for (name in listOf<(Pattern) -> String>({ it.key }, { it.title }, { it.text })) assertEquals(Pattern.entries.size, Pattern.entries.map(name).toSet().size)
@@ -902,7 +902,7 @@ class HapticsTest {
         assertEquals(-1L, busy.offer(300, turn(Moment.FIRE_LASER, picked)))
         assertEquals(-1L, busy.offer(300, hit))
         assertEquals(0L, busy.offer(640 + Haptics.GATE_GAP_MS, hit))
-        // A heavier moment that starts while the warning waits keeps the warning out, as it always did.
+        // A heavier moment that starts while the warning waits keeps the warning out.
         val end = Haptics.Gate()
         assertEquals(0L, end.offer(0, hit))
         assertEquals(93L, end.offer(2, warning))

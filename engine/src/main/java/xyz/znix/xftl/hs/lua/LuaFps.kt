@@ -39,10 +39,10 @@ object LuaFps : LuaTyped {
     }
 
     /**
-     * Diagnostics (the twin probe, BrowserHsWp5CrewDiagnostics): the clock as if the game had run steadily at [fps]
+     * Diagnostics (BrowserHsWp5CrewDiagnostics): the clock as if the game had run steadily at [fps]
      * up to now and no game time had passed: RunningTime 0, the times 0, the last frame's SpeedFactor and last
-     * second's frame count those of that rate. Otherwise a probe starts from whatever the page's real frames before
-     * it left (their wall-clock length and count, the previous probe's RunningTime), which Lua reads in its first,
+     * second's frame count those of that rate. Otherwise a diagnostics run starts from whatever the page's real frames before
+     * it left (their wall-clock length and count, the previous run's RunningTime), which Lua reads in its first,
      * zero-time phases. speedLevel/speedEnabled stay as scripts set them.
      */
     fun steady(dt: Float, fps: Double) {
@@ -57,7 +57,7 @@ object LuaFps : LuaTyped {
     @JvmStatic
     fun onLoop(dt: Float): Float {
         // CApp::OnLoop calls OnLoopUnpaused only for a running, unpaused game; the arrival's hidden event box pauses it
-        // from the location switch (oracle sw2-jump: RunningTime stays put through the fly-in)
+        // from the location switch (as in the original, RunningTime stays put through the fly-in)
         val st = HsLua.game?.currentState as? xyz.znix.xftl.game.InGameState
         val paused = st == null || st.isPaused || st.isArrivalHold
         now += dt * 1000.0

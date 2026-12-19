@@ -52,7 +52,7 @@ open class NativeDrone(val type: DroneBlueprint, instance: AbstractDrone? = null
     @JvmField var hsSelfId: Int = presetSelfId ?: if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.weapons.HsWeapons.nextSpaceId() else -1
 
     /**
-     * BoarderPodDrone's constructor makes its boarding CrewDrone right after the SpaceDrone base (oracle: the next
+     * BoarderPodDrone's constructor makes its boarding CrewDrone right after the SpaceDrone base (in the original the next
      * space id goes to it), returned by GetBoardingDrone before the pod has landed.
      */
     @JvmField val boarderCrewSelfId: Int =
@@ -113,7 +113,7 @@ open class NativeDrone(val type: DroneBlueprint, instance: AbstractDrone? = null
     /** SpaceDrone::currentLocation of an undeployed drone (the constructor's -FLT_MAX until something sets it). */
     val storedLocation = MutFPoint(-Float.MAX_VALUE, -Float.MAX_VALUE)
 
-    /** Members the engine does not model (pause, beamSpeed, hackAngle, ...): native constructor values, then Lua writes. */
+    /** Members by Lua attribute id with no live engine value: the constructor's value, a script's write, or the live value kept when the actor left play (LuaAdaptersDrones). */
     val fields = HashMap<Int, Double>()
     val points = HashMap<Int, MutFPoint>()
 
@@ -124,32 +124,25 @@ open class NativeDrone(val type: DroneBlueprint, instance: AbstractDrone? = null
 
     val deployed: Boolean get() = deployedRaw
 
-    /** The actor left play (AbstractDrone.removeInstance). */
     /** SpaceDrone::currentSpace as the last deployment left it (null: never deployed, the own ship's). */
     var storedCurrentSpace: Int? = null
 
     /** SpaceDrone::bFire as the last deployment left it (see [deployActor]). */
     var storedFire = false
 
+    /** The actor left play (AbstractDrone.removeInstance). */
     fun actorRemoved(actor: AbstractDrone, keepDeployed: Boolean = false) {
         if (instance !== actor) return
         onActorRemoved?.invoke(this)
         // SpaceDrone::lifespan lives on the native object: the passes left outlast the deployment.
         (actor as? CombatDrone)?.browserPassesLeft?.let { storedLifespan = it }
         (actor as? DefenceDrone)?.let { storedFire = it.fireReady }
-        // SpaceDrone::currentSpace is not reset by an undeploy (oracle wp4-drone-fight-system: a recalled combat drone
-        // still reads the enemy's space).
+        // SpaceDrone::currentSpace is not reset by an undeploy (a recalled combat drone stays in the enemy's space).
         storedCurrentSpace = luaCurrentSpace
         instance = null
         if (!keepDeployed) deployedRaw = false
     }
 
-    /**
-     * Drone::SetDeployed for this body: deploying builds the engine actor (the drone flies or lands from its
-     * deployment point; SpaceDrone::SetDeployed resets ionStun and randomizes the starting position), undeploying
-     * takes the actor out of play. A combat drone of a drone system flies at the current enemy; a drone made by
-     * CreateSpaceDrone flies around its movement target.
-     */
     /**
      * Hyperspace: a crew drone's CrewDrone (repair, anti-personnel), made by ShipManager::CreateCrewDrone
      * when the drone joins the ship and kept until it leaves: it is in vCrewList from then on (room -1 while not
@@ -208,13 +201,19 @@ open class NativeDrone(val type: DroneBlueprint, instance: AbstractDrone? = null
         if (actor is CombatDrone && storedLifespan != Int.MAX_VALUE) actor.browserPassesLeft = storedLifespan
         // SpaceDrone::bFire (+0x15e) is not touched by SpaceDrone/DefenseDrone::SetDeployed (0x421af0/0x4272e0) or
         // Drone::SetDestroyed: a redeployed defence drone that was ready still is, and fires at its first target
-        // without the 1 s deploy cooldown. Measured: native 1.6.14 drone-order probe 2 (bFire 1 before the destroy,
-        // through the rebuild and on the first loop after the redeploy) and HS oracle wp4-drone-body.
+        // without the 1 s deploy cooldown. As in the original and Hyperspace: the drone stays ready to fire through the
+        // destroy, the rebuild and the first loop after the redeploy.
         if (actor is DefenceDrone && storedFire) actor.fireReady = true
         if (storedPowered) actor.isPowered = true
         return actor
     }
 
+    /**
+     * Drone::SetDeployed for this body: deploying builds the engine actor (the drone flies or lands from its
+     * deployment point; SpaceDrone::SetDeployed resets ionStun and randomizes the starting position), undeploying
+     * takes the actor out of play. A combat drone of a drone system flies at the current enemy; a drone made by
+     * CreateSpaceDrone flies around its movement target.
+     */
     fun setDeployed(value: Boolean) {
         if (value) {
             if (instance == null) { val owner = ownerShip ?: return; deployActor(owner) }
@@ -232,7 +231,7 @@ open class NativeDrone(val type: DroneBlueprint, instance: AbstractDrone? = null
         if (target == null || instance != null) return
         if (type.type == DroneBlueprint.DroneType.SHIP_REPAIR) {
             // CombatDrone::SetMovementTarget (ShipRepairDrone derives from CombatDrone): a start point and a first
-            // destination on the far sides of the target (oracle: both set); the weapon target is the ship too.
+            // destination on the far sides of the target (the original sets both); the weapon target is the ship too.
             weaponTarget = target
             val half = target.shieldHalfSize
             val a = Math.toRadians(nativeAngle.toDouble())
@@ -365,7 +364,7 @@ open class NativeDrone(val type: DroneBlueprint, instance: AbstractDrone? = null
 
         val NONE: FPoint = ConstFPoint(-1f, -1f)
 
-        /** The constructor's unset location: -FLT_MAX in both coordinates (DAT_008771bc). */
+        /** The constructor's unset location: -FLT_MAX in both coordinates (the global at 0x008771bc). */
         val NONE_LOCATION: FPoint = ConstFPoint(-Float.MAX_VALUE, -Float.MAX_VALUE)
     }
 }

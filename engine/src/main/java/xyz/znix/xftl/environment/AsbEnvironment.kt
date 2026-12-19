@@ -84,7 +84,7 @@ class AsbEnvironment(game: InGameState, beacon: Beacon, private var targetMode: 
     }
 
     /**
-     * Native 1.6.14 replay (BrowserWp4BodiesDiagnostics, the bodies capture's UpdatePDSFire call): the timer at
+     * Diagnostics compared with a recorded 1.6.14 run: the timer at
      * [elapsed] of [goal], the volley due, then one frame of [dt].
      */
     internal fun diagnosticFire(elapsed: Float, goal: Float, dt: Float) {
@@ -93,7 +93,7 @@ class AsbEnvironment(game: InGameState, beacon: Beacon, private var targetMode: 
         update(dt)
     }
 
-    /** The volley timer (SpaceManager +0x2a8), for the replay. */
+    /** The volley timer (SpaceManager +0x2a8), for that diagnostic. */
     internal val diagnosticVolleyTimer: Float get() = volleyTimer
 
     override fun update(dt: Float) {
@@ -143,8 +143,8 @@ class AsbEnvironment(game: InGameState, beacon: Beacon, private var targetMode: 
                 game.sounds.getSampleOrWarn(if (hit) "fleetFireHeavy" else "fleetFireLight")?.play()
                 xyz.znix.xftl.game.GameHaptics.moment(xyz.znix.xftl.game.GameHaptics.DEFENCE_FIRE)
             }
-            // The volley pops its shots from the back, and the player's leaves first natively (c5-ASB-0: the
-            // player's shot at 23.82 s, the enemy's at 24.30 s), so the enemy's is queued first.
+            // The volley pops its shots from the back, and the player's leaves first natively, half a second
+            // before the enemy's, so the enemy's is queued first.
             if (targetMode != 0) game.enemy?.let { addShot(it) }
             if (targetMode != 1) addShot(game.player)
             if (queue.isEmpty())
@@ -168,17 +168,17 @@ class AsbEnvironment(game: InGameState, beacon: Beacon, private var targetMode: 
      * the one InGameState.render uses for the player ship.
      */
     private fun playerSpaceOrigin(): ConstPoint {
-        // Without a planet image (only a test setup), the origin the native capture used.
+        // Without a planet image (only a test setup): (640, 307), about where the original's shots start.
         val origin = shotOrigin() ?: return ConstPoint(640, 307)
         val enemy = game.enemy
         val offsetX = if (enemy == null) 350 else if (enemy.isUsingBossUI) 150 else 200
         return ConstPoint(origin.x - offsetX, origin.y - 170)
     }
 
-    /** The shot origin in the player ship's space, for the parity checks. */
+    /** The shot origin in the player ship's space, for diagnostics. */
     val diagnosticOrigin: ConstPoint get() = playerSpaceOrigin()
 
-    /** The timer's elapsed time and goal (SpaceManager +0x2c0 / +0x2c4), for the parity checks. */
+    /** The timer's elapsed time and goal (SpaceManager +0x2c0 / +0x2c4), for diagnostics. */
     val diagnosticTimer: FloatArray get() = floatArrayOf(time, fireAt)
 
     /** The shots of the current volley still to leave, the next one last. */
@@ -248,7 +248,10 @@ class AsbProjectile private constructor(
     override var spinSpeed = 0f
     override var movingTarget: Any? = null
     var pdsPassedTarget = false
-    /** The constructor's heading draw, random32() % 90 + 135 (PDSFire +0x2c), kept for the native replay. */
+    /**
+     * The constructor's heading draw, random32() % 90 + 135 (PDSFire +0x2c), kept for diagnostics compared with a
+     * recorded 1.6.14 run.
+     */
     internal var drawnHeading = 0
     override fun nativeForceRenderLayer(): Int = if (pdsPassedTarget) 1 else 2
     /** PDSFire::startPoint, writable from Lua. */
@@ -264,10 +267,6 @@ class AsbProjectile private constructor(
             return 1f + 7f * hypot(pos.xf - start.xf, pos.yf - start.yf) / total
         }
 
-    /**
-     * PDSFire +0x20 (a float): UpdatePDSFire's Initialize("PDS_SHOT") leaves the blueprint speed (20) for the first
-     * frame; every OnUpdate (0x456c60) then sets 3 * scale + 20 after its motion (native 1.6.14 capture).
-     */
     /** The blueprint Initialize took (PDS_SHOT for UpdatePDSFire, the script's weapon for HS CreatePDSFire). */
     var weapon: AbstractWeaponBlueprint? = targetShip.sys.blueprintManager.getOrNull("PDS_SHOT") as? AbstractWeaponBlueprint
         private set
@@ -324,6 +323,10 @@ class AsbProjectile private constructor(
     override val deathAnimationName: String get() = weapon?.explosion ?: "explosion_missile1"
     // The PDSFire constructor's speed is 60; Initialize keeps it for a blueprint speed of 0.
     private val shotSpeed: Float get() = weapon?.speed?.takeIf { it != 0 }?.toFloat() ?: 60f
+    /**
+     * PDSFire +0x20 (a float): UpdatePDSFire's Initialize("PDS_SHOT") leaves the blueprint speed (20) for the first
+     * frame; every OnUpdate (0x456c60) then sets 3 * scale + 20 after its motion (as in native 1.6.14).
+     */
     val pdsSpeed: Float
         get() = if (pos.xf == startPoint.xf && pos.yf == startPoint.yf) shotSpeed else 3f * scale + 20f
     override val nativeSpeedPerSecond: Float get() = pdsSpeed * 16f
@@ -342,7 +345,7 @@ class AsbProjectile private constructor(
         if (pdsPassedTarget) return
         if (xyz.znix.xftl.hs.HS.active) {
             // ShipManager::DamageArea(target, damage, forceHit) on the destination ship, with HS's DAMAGE_AREA and
-            // DAMAGE_AREA_HIT hooks; a point in no room is false without a roll (the HS oracle's CreatePDSFire miss).
+            // DAMAGE_AREA_HIT hooks; a point in no room is false without a roll (Hyperspace's CreatePDSFire miss).
             pdsPassedTarget = true
             val receiver = targetShip ?: return
             val damage = hsExt?.damage?.copy() ?: weapon?.let { Damage(it) } ?: return
@@ -459,8 +462,8 @@ class AsbProjectile private constructor(
                     origin.x + (cos(heading) * HEADING_DISTANCE).roundToInt(),
                     origin.y + (sin(heading) * HEADING_DISTANCE).roundToInt()))
             }
-            // The PDSFire part then sets ownerId -1 (0x45d360: +0x30 = -1; CONSTRUCT_PROJECTILE, fired by the base
-            // constructor, still reads 0), so no ship is its owner and the hit lands on the player too.
+            // The PDSFire part then sets ownerId -1 (0x45d360: +0x30 = -1; at CONSTRUCT_PROJECTILE, fired by the base
+            // constructor, it is still 0), so no ship is its owner and the hit lands on the player too.
             projectile.hsOwnerId = -1
             if (weapon != null) { projectile.weapon = weapon; projectile.hsInitialize(weapon, 60) }
             return projectile
@@ -476,8 +479,8 @@ class AsbProjectile private constructor(
         }
 
         /**
-         * Native 1.6.14 replay: a hit flying from [start] to an exact [aim] (the capture's room centre). [constructed]:
-         * as the probe's PDSFire(start, 0, aim) + Initialize("PDS_SHOT"): the heading draw, the explosionAnimation
+         * Diagnostics compared with a recorded 1.6.14 run: a hit flying from [start] to an exact [aim] (the room centre). [constructed]:
+         * as PDSFire(start, 0, aim) then Initialize("PDS_SHOT") build it: the heading draw, the explosionAnimation
          * pick, ownerId -1, then Initialize's draws.
          */
         internal fun probe(room: Room, start: ConstFPoint, aim: ConstFPoint, constructed: Boolean = false): AsbProjectile {

@@ -16,7 +16,7 @@ import xyz.znix.xftl.layout.Room
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * r27-units (Multiverse unit sweep) rules with a known answer, run by the gameplay parity suite in vanilla and with
+ * Unit rules with a known answer, run by the gameplay parity suite in vanilla and with
  * mods.
  */
 internal object GameplayR27UnitsChecks {
@@ -24,7 +24,7 @@ internal object GameplayR27UnitsChecks {
         val rng = BrowserRandom.snapshot()
         val nativeRng = NativeRandom.snapshot()
         try {
-            // Every check runs, so one run without the fixes names each one that fails.
+            // Every check runs, so one run names each one that fails.
             val checks = listOf<() -> String>({ combatTaskIgnoresCanFight(main, container) }, { noStationWithoutCanMan(main, container) },
                 { rockThrowEveryPass(main, container) }, { killNoCloneStaysDead(main, container) },
                 { podFliesAtBlueprintSpeed(main, container) }, { managerDronePowersItsRoom(main, container) }, { cloneQueueBoarderLoads(main, container) },
@@ -60,8 +60,8 @@ internal object GameplayR27UnitsChecks {
 
     /**
      * HS's CrewAI::PrioritizeTask hook (CustomCrew.cpp) prices manning at 1001 for a crew member whose CanMan is false,
-     * so it never takes a station: neither the one of its own room nor an unmanned one elsewhere (HS oracle r27u-late
-     * pony_engi_nano: the uncontrollable player crew member stays in room 0; ours walked to room 8 to man it).
+     * so it never takes a station: neither the one of its own room nor an unmanned one elsewhere (in HS,
+     * pony_engi_nano: the uncontrollable player crew member stays in room 0).
      */
     private fun noStationWithoutCanMan(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -93,8 +93,7 @@ internal object GameplayR27UnitsChecks {
      * intruder (GetIntruder) nor a drone (IsDrone) nor player controlled; neither it nor PrioritizeTask (0x602ab0, HS
      * hook CustomCrew.cpp: only manning wants CanMan and repairs CanRepair) asks CanFight. So an idle crew member that
      * cannot fight, standing with the boarders, takes their problem before a crew member at a station elsewhere is
-     * sent (HS oracle r27p-powers1 hologram: the enemy's hologram takes it and the crew member in room 2 stays; ours
-     * sent that one to the boarders' room, and every later scenario started from a different crew).
+     * sent (in HS the enemy's hologram takes it and the crew member in room 2 stays).
      */
     private fun combatTaskIgnoresCanFight(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -134,8 +133,8 @@ internal object GameplayR27UnitsChecks {
      * Animation::Update (1.6.9 0x59bd50): a looping strip's clock stops on its end for one update before the next pass
      * starts from 0, so a rock's throwing frame (frame 3 of its shoot strip, RockAnimation::FireShot) comes once per
      * pass whatever the frame time. Updates of half the strip's time: frames 0, 2, 3, 2, 3... (a throw every second
-     * update); the modulo clock showed 0, 2, 0, 2 and never threw (HS oracle r27u-fight: Multiverse's
-     * unique_jerry_pony, a 0.05 s strip, kills its boarder within 2 s; ours never threw at 60 fps).
+     *     update); a modulo clock would show 0, 2, 0, 2 and never throw (in HS, Multiverse's
+     * unique_jerry_pony, a 0.05 s strip, kills its boarder within 2 s).
      */
     private fun rockThrowEveryPass(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -168,8 +167,8 @@ internal object GameplayR27UnitsChecks {
 
     /**
      * CrewMember::Kill(noClone) (1.6.9 0x4701c0) clears clone_ready when noClone is set, so a crew member a script kills
-     * with Kill(true) is never queued in the clone bay (HS oracle r27p-powers1 human_technician: the enemy keeps its
-     * crew count after each scenario's Kill(true); ours cloned the killed human, one crew member more). Hyperspace only
+     * with Kill(true) is never queued in the clone bay (Hyperspace's Kill(true) leaves the enemy's
+     * crew count as it was). Hyperspace only
      * (the Lua binding); vanilla has no script kill.
      */
     private fun killNoCloneStaysDead(main: MainGame, container: GameContainer): String {
@@ -190,9 +189,9 @@ internal object GameplayR27UnitsChecks {
     }
 
     /**
-     * A boarding pod flies at its blueprint's `<speed>` (16 px per second each), as every space drone: HS oracle r27u-pod,
+     * A boarding pod flies at its blueprint's `<speed>` (16 px per second each), as every space drone: in HS
      * the pods of Multiverse BOARDER (18), A55_BOARDER (20) and GANA_BOARDER (50) move 4.8, 5.3 and 13.3 px a 1/60 s
-     * frame, SPAWN_BOARDER (999) lands within 10 frames; ours flew every pod at the vanilla 18. A pod blueprint of speed
+     * frame, SPAWN_BOARDER (999) lands within 10 frames. A pod blueprint of speed
      * 50 (built here, so vanilla runs it too) launched by a generated enemy's drone system.
      */
     private fun podFliesAtBlueprintSpeed(main: MainGame, container: GameContainer): String {
@@ -213,10 +212,10 @@ internal object GameplayR27UnitsChecks {
 
     /**
      * Hyperspace ShipManager::OnLoop (CustomCrew.cpp) counts the BONUS_POWER of every crew list member in a system's
-     * room, crew drones included: HS oracle r27u-drones1, Multiverse's MANNING (power 0, race `manning` bonusPower 1)
-     * deployed in the drone room gives the drone system an effective power of 1, ours 0 (the Manager Drone powered no
-     * system). The enemy's MANNING_ENEMY (power 1) is deployed and its body, powered in the drone room, adds one bar.
-     * Multiverse data only (F3).
+     * room, crew drones included: in HS Multiverse's MANNING (power 0, race `manning` bonusPower 1)
+     * deployed in the drone room gives the drone system an effective power of 1.
+     * The enemy's MANNING_ENEMY (power 1) is deployed and its body, powered in the drone room, adds one bar.
+     * Multiverse data only.
      */
     private fun managerDronePowersItsRoom(main: MainGame, container: GameContainer): String {
         if (!xyz.znix.xftl.hs.HS.active) return "manager drone (no Hyperspace)"
@@ -242,9 +241,9 @@ internal object GameplayR27UnitsChecks {
     /**
      * A drone whose power its own crew drone body covers can be switched off: DroneSystem::DePowerDrone (1.6.9 0x611630)
      * succeeds and UpdateBonusPower (0x612f80) powers again only a drone the bonus still covers, and the body's bonus
-     * ends with its drone (Functional). HS oracle r27u-drones1: the enemy's MANNING_ENEMY (power 1, its body's bonus 1)
-     * goes off on DeselectArmament; r27u-d2a: the player's DIRECTOR depowered, powered 0. Ours kept such a drone on as
-     * "purely Zoltan-powered". Multiverse data only (F3).
+     * ends with its drone (Functional). So the enemy's MANNING_ENEMY (power 1, covered by its body's bonus bar)
+     * goes off on DeselectArmament, and the player's DIRECTOR switches off when depowered.
+     * Multiverse data only.
      */
     private fun bodyPoweredDroneSwitchesOff(main: MainGame, container: GameContainer): String {
         if (!xyz.znix.xftl.hs.HS.active) return "body-powered drone off (no Hyperspace)"
@@ -291,9 +290,9 @@ internal object GameplayR27UnitsChecks {
 
     /**
      * A boarder that dies breaking a door aboard the other ship waits in its own ship's clone bay; the save keeps no door
-     * for it, and a load takes a saved door number past the clone bay ship's doors as none (unit sweep F3 case 19, the
-     * die step: an enemy intruder killed at the player's door, queued in the Free Mantis clone bay, and the load read
-     * the player's door number among the enemy's doors, IndexOutOfBoundsException). Here the player's crew member on
+     * for it, and a load takes a saved door number past the clone bay ship's doors as none (the unit sweep's
+     * die step: an enemy intruder killed at the player's door, queued in the Free Mantis clone bay, whose load must not read
+     * the player's door number among the enemy's doors). Here the player's crew member on
      * the enemy ship, queued in the player's clone bay.
      */
     private fun cloneQueueBoarderLoads(main: MainGame, container: GameContainer): String {
@@ -333,7 +332,7 @@ internal object GameplayR27UnitsChecks {
         crew.dealDamage(xyz.znix.xftl.crew.FireDamage(10_000f))
         var frames = 0
         // Its own loop plays the death and queues it (onFinishedDying): the enemy's intruder AI, which would give the
-        // dying boarder another room to walk to (and so no door), stays out, as in the unit sweep's case 19.
+        // dying boarder another room to walk to (and so no door), stays out, as in the clone-bay case.
         while (crew !in bay.queue && frames++ < 400) crew.update(1f / 32)
         check(crew in bay.queue && crew.browserDoorToAttack != null) {
             "GameplayR27UnitsChecks.kt:339 Fixture: the boarder is not queued with its door (queued ${crew in bay.queue}, door ${crew.browserDoorToAttack != null}, $frames updates)"
@@ -347,7 +346,7 @@ internal object GameplayR27UnitsChecks {
         check(queued[0].getChild("doorToAttack") == null) {
             "GameplayR27UnitsChecks.kt:348 the save keeps the queued boarder's door (number ${queued[0].getChild("doorToAttack")?.getAttributeValue("id")} of the enemy's)"
         }
-        // As an earlier build saved it: a door number past the clone bay ship's doors.
+        // A save with a door number past the clone bay ship's doors.
         queued[0].addContent(org.jdom2.Element("doorToAttack").setAttribute("id", (player.doors.size + enemy.doors.size).toString())
             .setAttribute("standX", "0").setAttribute("standY", "0"))
         try {

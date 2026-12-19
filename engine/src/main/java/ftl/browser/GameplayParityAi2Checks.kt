@@ -26,7 +26,7 @@ import xyz.znix.xftl.game.FlagshipBoss
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Round two of the enemy AI port (BRIEF "Round 2", ai2): the residues of ShipAI::OnLoop (0x625c50), CombatAI
+ * Enemy AI rules: the parts of ShipAI::OnLoop (0x625c50), CombatAI
  * (0x62b200 targeting) and CrewAI (0x629d80) that have a known answer without playing a fight.
  *
  * The burst hand-out, the hack pulse gate and the mind control pool are checked through the pure helpers the AI
@@ -59,7 +59,7 @@ internal object GameplayParityAi2Checks {
     /**
      * The first frame of a fight: CrewAI::OnLoop runs before ShipAI::OnLoop asks for boarders, so nobody is sent yet and
      * crew take on their room's system (CrewAI::UpdateCrewMember). The next frame the boarders come from whoever has
-     * the least important station (oracle hw-bro, hw-vb).
+     * the least important station (as in the original).
      */
     private fun boardersFromStations(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -88,7 +88,7 @@ internal object GameplayParityAi2Checks {
 
     /**
      * The Hard-mode candidate list: Functioning (0x63a960) goes through Powered, and the shields override of that
-     * (0x630850) wants two bars; the oxygen test rounds the percentage (FUN_0049f420 / FUN_007458d0), so it flips
+     * (0x630850) wants two bars; the oxygen test rounds the percentage (0x0049f420 / 0x007458d0), so it flips
      * at 49.5% not 50%; the clonebay entry needs the clone to be progressing (CloneSystem::GetTimeToClone 0x644e20).
      */
     private fun targeting(main: MainGame, container: GameContainer): String {
@@ -295,7 +295,7 @@ internal object GameplayParityAi2Checks {
     }
 
     /**
-     * The weapon pre-aim hands the targets out back to front (SetTargets 0x40d9a0 reverses the aim list, the weapon
+     * The weapon pre-aim hands the targets out back to front (ProjectileFactory::Fire 0x40d9a0 reverses the aim list, the weapon
      * fires its last target first); the hack pulse (0x62d710) needs an intact target system and a powered hacking
      * system; the mind control candidates (CrewMemberFactory 0x467250) are everyone aboard the target ship, or
      * aboard the AI's own ship while the system is hacked.

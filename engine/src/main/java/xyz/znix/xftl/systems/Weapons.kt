@@ -116,7 +116,7 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
     /**
      * The height of a weapon box's charge bar when full, out of [full] pixels. The box frame (WeaponBox, 1.6.14
-     * FUN_00507590; the iPad box draws the same frame) is `full * cooldown.second / the longest cooldown.second of the
+     * 0x00507590; the iPad box draws the same frame) is `full * cooldown.second / the longest cooldown.second of the
      * ship's weapons * cooldownModifier`, at least 1, where cooldown.second is the charge time scaled by the
      * modifier (ProjectileFactory::SetCooldownModifier). So a quicker weapon's frame, and its full bar, is shorter.
      */
@@ -328,7 +328,7 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             beam.weapon.asWeaponInstance().hsLastAim = beam
         }
 
-        /** Also ClearAiming: the weapon's lastTargets go too (HS oracle hs-gaps aim2: a manual shot leaves none). */
+        /** Also ClearAiming: the weapon's lastTargets go too (in the original a manual shot leaves none). */
         fun unTarget(weaponId: Int) {
             targets.remove(weaponId)?.weapon?.asWeaponInstance()?.hsLastAim = null
         }
@@ -364,8 +364,8 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             // Un-target all unpowered weapons
             // WeaponControl::OnLoop (1.6.14 0x56c1a0, 1.6.9 0x553da0) clears an aim at a ship that is jumping away or
             // not hostile only when the weapon box's check (vtable +8) fails, which a powered weapon passes: it keeps
-            // its aim at an escaping ship through the jump and fires at it (oracle ps-w4-ai: jump at 6.0 s, still
-            // aimed until its volley at 7.5 s).
+            // its aim at an escaping ship through the jump and fires at it (as in the original, a weapon that
+            // charges after the jump started still fires its volley at the ship).
             val enemy = ship.sys.getEnemyOf(ship)
             selectedTargets.targets.values.removeIf {
                 val drop = !it.weapon.isPowered || (it.targetShip !== ship && it.targetShip !== enemy)

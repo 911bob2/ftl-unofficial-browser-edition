@@ -444,7 +444,7 @@ object StatCrewLua {
         LuaReg.str(A.A_CrewMember_species, StrGet { (it as AbstractCrew).codename })
         LuaReg.num(A.A_CrewMember_currentShipId, NumGet { HsCrew.currentShipId(it as AbstractCrew).toDouble() })
         LuaReg.bool(A.A_CrewMember_intruder, { HsCrew.ex(it as AbstractCrew).intruder })
-        // CrewMember::bDead: still false while the death animation plays (oracle, statcrew-powers teleport:3); the
+        // CrewMember::bDead: still false while the death animation plays (as in the original); the
         // crew member leaves the ship's list once it is set, so only a stale reference can read it true here.
         LuaReg.bool(A.A_CrewMember_bDead, { c -> (c as AbstractCrew).let { it.health <= 0f && it !in it.room.ship.crew } })
         // CrewMember::bSuffocating: the crew loop's suffocation (room at or below 5% oxygen, a race that suffocates)
@@ -491,7 +491,7 @@ object StatCrewLua {
             val door = o as xyz.znix.xftl.layout.Door
             val t = LuaViews.cached(door, A.A_Door_lockedDown) { LuaStruct(A.T_AnimationTracker) }
             val left = door.lockdownTimer
-            // the native tracker does not advance with the lockdown (oracle: time - current_time stays 12)
+            // the native tracker does not advance with the lockdown
             t.values[A.A_AnimationTracker_time] = LOCKDOWN_TIME
             t.values[A.A_AnimationTracker_current_time] = 0.0
             t.values[A.A_AnimationTracker_running] = left > 0f

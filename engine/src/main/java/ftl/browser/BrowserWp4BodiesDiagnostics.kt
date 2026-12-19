@@ -12,10 +12,10 @@ import xyz.znix.xftl.weapons.BombProjectile
 import xyz.znix.xftl.weapons.LaserBlastProjectile
 
 /**
- * WP4 projectiles: the browser half of the native 1.6.14 bodies capture (.build/wp4-proj/native-bodies). The same
- * inputs as the authored probe, with the gameplay stream drawing from [NativeRandom] seeded like random32, so a
- * native draw order replays exactly: LaserBlast SetSpin/OnUpdate, the Asteroid constructor/OnUpdate, the bomb's
- * arrival and fuse, a PDSFire flight from (-100, 300) to the capture's room centre and Projectile::CollisionCheck at
+ * Projectiles: the authored test script's inputs, run in the browser engine and compared with a recorded 1.6.14 run
+ * of the original, with the gameplay stream drawing from [NativeRandom] seeded like random32, so the draw order
+ * matches the original's exactly: LaserBlast SetSpin/OnUpdate, the Asteroid constructor/OnUpdate, the bomb's
+ * arrival and fuse, a PDSFire flight from (-100, 300) to a given room centre and Projectile::CollisionCheck at
  * the target (room / no room). Positions that depend on the native ship's layout are compared by rule, not value.
  * Argument: "<pdsTargetX> <pdsTargetY>".
  */
@@ -81,7 +81,7 @@ internal object BrowserWp4BodiesDiagnostics {
             }
             out.append("]},")
 
-            // 4. PDSFire from (-100, 300) to the capture's room centre, at SpeedFactor .5: srand(4567), the room-centre
+            // 4. PDSFire from (-100, 300) to a given room centre, at SpeedFactor .5: srand(4567), the room-centre
             // draw, the constructor (heading, explosionAnimation pick), Initialize("PDS_SHOT") (death_animation pick).
             val aim = ConstFPoint(parts[0].toFloat(), parts[1].toFloat())
             NativeRandom.seed(4567); NativeRandom.next31()
@@ -156,7 +156,7 @@ internal object BrowserWp4BodiesDiagnostics {
             }
             out.append("]},")
 
-            // 8. OnRenderProjectiles' layer choice for the capture's eight bodies and calls (0,2), (0,1), (1,2), (1,1):
+            // 8. OnRenderProjectiles' layer choice for eight fixed bodies and calls (0,2), (0,1), (1,2), (1,1):
             // the native rule, and the browser's own rendersInLayer for the unforced bodies in their current space.
             val bodies = listOf(intArrayOf(0, 1, 0, -1), intArrayOf(0, 1, 1, -1), intArrayOf(1, 0, 0, -1), intArrayOf(1, 0, 1, -1),
                 intArrayOf(0, 0, 0, -1), intArrayOf(-1, 0, 0, -1), intArrayOf(0, 1, 0, 2), intArrayOf(1, 0, 0, 1))
@@ -178,8 +178,8 @@ internal object BrowserWp4BodiesDiagnostics {
             out.append("],")
 
             // 9. UpdatePDSFire, player-only, the volley due, SpeedFactor 1: live after srand(7000), idle after srand(7100).
-            // The native ship's pilot and engines give it a dodge factor, so GetDodged draws its roll (95 here, no
-            // dodge); the diagnostic ship stands in with one of 5.
+            // The native ship's pilot and engines give it a dodge factor, so GetDodged draws a roll; the diagnostic
+            // ship stands in with one of 5.
             player.browserDiagnosticDodge = 5
             val asb = xyz.znix.xftl.environment.AsbEnvironment(game, game.currentBeacon, 0)
             out.append("\"asb\":{\"evasion\":${player.evasion},")

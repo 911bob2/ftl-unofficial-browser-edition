@@ -1,5 +1,5 @@
 import {hangMs} from './lib/hang.mjs';
-// WP3 crew UI check: boot the real launch path (vanilla assets, or the Multiverse session from the loader's preload),
+// Hyperspace crew UI check: boot the real launch path (vanilla assets, or the Multiverse session from the loader's preload),
 // then run hsCrewUiProbe's parts: move (right-click orders, tile movement, door right click), tooltip (crew hover
 // text), clone (enhancedCloneUI queue, HS only) and lua (CONSTRUCT_CREWMEMBER, CREW_CLONE, CREW_MEMBER_HEALTH, HS
 // Lua only). Test-only.

@@ -34,7 +34,7 @@ object StatBoostManager {
     @JvmField val roomBoosts = xyz.znix.xftl.hs.lua.HsRunMaps.run(HashMap<Room, ArrayList<RoomStatBoost>>())
 
     /**
-     * Augment stat boosts of a ship (CustomAugmentManager, ships workstream): (definitions, stack count) for every
+     * Augment stat boosts of a ship (CustomAugmentManager, ship code): (definitions, stack count) for every
      * augment the ship has, in HS's map order. Default: none.
      */
     @JvmField var augmentBoosts: (Ship) -> List<Pair<List<StatBoostDefinition>, Int>> = { emptyList() }
@@ -187,7 +187,7 @@ object StatBoostManager {
     /**
      * HS `crew->bDead`: set when the dying animation has finished (the ship's loop then drops or queues the crew member,
      * so ours no longer lists it) or at once by a script's Kill. A dying crew member keeps giving its boosts until then
-     * (oracle ps-c6-pw dc: a rock_crusader's REPLACE_POWER still holds 0.5 s after its health ran out).
+     * (as in the original, a boost still holds while the dying animation plays).
      */
     private fun isDead(c: AbstractCrew) = c.hsKilled
 

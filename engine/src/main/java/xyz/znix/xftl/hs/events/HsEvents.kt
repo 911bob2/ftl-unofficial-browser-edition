@@ -14,7 +14,7 @@ import xyz.znix.xftl.sector.GameMap
  * Hyperspace's event run state (the CustomEvents.cpp globals) and the profile's meta variables. Plain Kotlin data,
  * read by the Lua bridge as `Hyperspace.playerVariables` / `Hyperspace.metaVariables`.
  *
- * Saved with [writeRun]/[readRun] and [writeProfile]/[readProfile] (to be registered with hscore's HsSave).
+ * Saved with [writeRun]/[readRun] and [writeProfile]/[readProfile] (registered with HsSave).
  */
 object HsEvents {
     /** `playerVariables` (run). */
@@ -118,15 +118,15 @@ object HsEvents {
     /**
      * ShipManager_Extend::Initialize (CustomShips.cpp): the player ship's `<customShip><hiddenAug>` entries become
      * "HIDDEN name" augments (counted per name). The original creates the ship before StarMap::NewGame, so they hold
-     * for the first sector's requirements. Read from the raw `<ships>` nodes here until hs.ship owns the
-     * ship's augment list (ships workstream); then this moves there.
+     * for the first sector's requirements. Read through [shipDefinition]: hs.ship's definitions once they are
+     * built, else the raw `<ships>` nodes.
      */
     private fun shipHiddenAugs(ship: String) {
         val def = shipDefinition(ship) ?: return
         for ((name, n) in def.hiddenAugs) hiddenAugs["HIDDEN $name"] = n
     }
 
-    /** The parts of CustomShipDefinition the event code needs until hs.ship owns the definitions. */
+    /** The parts of CustomShipDefinition the event code needs (from hs.ship once its definitions are built). */
     class ShipDef {
         @JvmField val hiddenAugs = LinkedHashMap<String, Int>()
         @JvmField var startingFuel = -1
@@ -244,7 +244,7 @@ object HsEvents {
         }
     }
 
-    /** CustomAchievementTracker::UpdateVariableAchievements (set by the achievements code when it exists). */
+    /** CustomAchievementTracker::UpdateVariableAchievements (set by HsShips to HsAchievements.updateVariableAchievements). */
     @JvmField var onVariableChanged: ((String, Int) -> Unit)? = null
 
     /** The profile was wiped (or is new): the initial meta variables, with a throwaway quest seed as HS does. */
@@ -280,7 +280,7 @@ object HsEvents {
 
     // ------------------------------------------------------------------ persistence
 
-    /** Where the save blocks go: hscore's `HsSave.register(key, scope, writer, reader)` with `run` as the scope. */
+    /** Where the save blocks go: `HsSave.register(key, scope, writer, reader)` with `run` as the scope. */
     fun interface SaveRegistrar {
         fun register(key: String, run: Boolean, writer: (Element) -> Unit, reader: (Element?) -> Unit)
     }
@@ -364,8 +364,8 @@ object HsEvents {
         elem.getChild("seeds")?.let { HsSeeds.load(it) }
     }
 
-    // TODO(events, from hscore): metaVariables/playerVariables are HashMaps, so a profile re-saved after loading can list
-    // the <v> elements in another order (hsCoreProbe notes it); a sorted or insertion-ordered map would keep saves stable.
+    // metaVariables/playerVariables are HashMaps, so a profile re-saved after loading can list the <v> elements
+    // in another order (diagnostics note it).
     /** The profile block: meta variables (LoadMetaVars/SaveMetaVars). */
     fun writeProfile(elem: Element) {
         for ((k, v) in metaVariables.toSortedMap()) elem.addContent(Element("v").setAttribute("n", k).setAttribute("x", v.toString()))

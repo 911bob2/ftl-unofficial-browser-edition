@@ -69,7 +69,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
     private val beaconShadow = game.getImg("img/map/map_icon_diamond_shadow.png")
     private val beaconEnvironmentHazard = mapImg("map_icon_hazard.png")
 
-    // Nebula puffs (GitHub issue #74): vanilla envelopes each nebula beacon
+    // Nebula puffs: vanilla envelopes each nebula beacon
     // on the map in one of these soft clouds, making the sector's nebula
     // areas visible at a glance. The variant is picked per-beacon, so it's
     // stable between map openings.
@@ -166,7 +166,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
      * Where the ship marker's art goes from its beacon, which it turns about: the 64 x 64 art at (-10, -32)
      * (StarMap's constructor 0x5cc560), its ship in the middle, so beside the beacon with its nose along the circle.
      * The touch layout's smaller art is that ship alone and goes where that ship is, as on the iPad: 9 px right of
-     * the beacon, centred on its height. (It stood above the beacon, nose pointing away from it.)
+     * the beacon, centred on its height.
      */
     private fun markerOffset(icon: Image): ConstPoint =
         if (TouchMode.enabled && icon.height < 64) ConstPoint(9, -(icon.height / 2)) else ConstPoint(-10, -32)
@@ -253,9 +253,6 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         }
     }
 
-    /**
-     * Draw the insides of the window. This must be done with a stencil.
-     */
     /** Diagnostics: when set, the map's layers in the order [drawMapContent] draws them (clouds, hover-lines, lines, beacons). */
     internal var browserLayers: MutableList<String>? = null
     /** Diagnostics: the markers drawn this frame with their angles ("ship:<deg>", "boss:<deg>"). */
@@ -263,6 +260,9 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
     /** Diagnostics: when set, the connections drawn this frame, in order ("<from index>-<to index>:<r>,<g>,<b>"). */
     internal var browserLines: MutableList<String>? = null
 
+    /**
+     * Draw the insides of the window. This must be done with a stencil.
+     */
     private fun drawMapContent(g: Graphics) {
         // Draw the background image, offset 4px to account for the line wall of the window.
         // Hyperspace: a script may replace StarMap::mapsBottom[worldLevel % 3]
@@ -529,7 +529,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         }
 
         // Out of fuel or waiting: the map is tinted black and the text drawn on top. A wait keeps both until it ends,
-        // even when a script gave fuel meanwhile; the labels then come on top of them (oracle hg-wait).
+        // even when a script gave fuel meanwhile; the labels then come on top of them (as in the original).
         if (outOfFuel || isWaiting) {
             g.colour = Constants.JUMP_NO_FUEL_TINT
             g.fillRect(position.x, position.y, size.x, size.y)
@@ -839,7 +839,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         drawCutout(position.x + nameX, position.y + size.y - 1, nameWidth, sectorName)
 
         // Hyperspace FTL_JUMPER_GOOD (StarMap::OnRender hook): the hovered beacon's fuel cost, font 0 centred at (173, 83)
-        // of the screen, under the fuel counter (oracle hg-nav)
+        // of the screen, under the fuel counter (as in the original)
         if (!outOfFuel) xyz.znix.xftl.hs.ship.HsNavAugments.costText(game.player)?.let { text ->
             val red = xyz.znix.xftl.hs.ship.HsNavAugments.fuelReq > game.player.fuelCount
             hsCostFont.printCenter(if (TouchMode.enabled) TouchMode.hudX + 173f else 173f, 83f, text, if (red) Colour(253, 84, 70) else Colour(243, 255, 230))
@@ -877,7 +877,6 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         if (game.eventManager.hs != null) xyz.znix.xftl.hs.sector.HsStarMap.renderGrid(game, g, false)
     }
 
-    /** The Jump button in the frame the out-of-fuel controls use at the same spot. */
     private fun drawTouchJump(g: Graphics, button: Button) {
         val rightX = position.x + size.x
         val imgY = position.y + size.y - 67
@@ -1017,11 +1016,11 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
                 if (moving) sector.dangerZoneCentre.x = waitStartX
                 // StarMap::UpdateDangerZone: the wait itself only follows when the ship is still out of fuel (a
                 // script can refill it while the tracker runs); otherwise the map stays open and only the fleet moved
-                // (oracle hg-wait).
+                // (as in the original).
                 if (outOfFuel || !moving) waitOutOfFuel() else game.advanceFleet()
             } else if (moving) {
-                // StarMap::UpdateDangerZone while waiting: the zone's centre moves with the tracker's progress (oracle
-                // hg-wait: one pixel at a time over the 2 s), and every beacon it reaches on the way is overtaken then.
+                // StarMap::UpdateDangerZone while waiting: the zone's centre moves with the tracker's progress (in the
+                // original: one pixel at a time over the 2 s), and every beacon it reaches on the way is overtaken then.
                 val progress = (WAIT_TIME - waitingTimer) / WAIT_TIME
                 sector.dangerZoneCentre.x = (progress * sector.getFleetAdvanceFor(game.currentBeacon) + waitStartX).toInt()
                 sector.overtakeReached(game)
@@ -1180,7 +1179,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
 
         // Advance the fleet pursuit *before* changing the beacon, since
         // if we're in a nebula that slows down the fleet pursuit. The scene of the beacon being left stays as
-        // it is through the jump-out, even when this jump hands the beacon to the fleet (OvertakeLocation).
+        // it is through the jump-out, even when this jump hands the beacon to the fleet.
         val departing = game.currentBeacon
         val scene = departing.getEnvironment(game)
         sector.hsJumpTarget = hovered
@@ -1339,7 +1338,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         if (outOfFuel)
             return
         // The label pass comes after the map's tint and message: a wait refuelled by a script shows its labels over
-        // "Waiting..." (oracle hg-wait).
+        // "Waiting..." (as in the original).
         if (isWaiting && !drawingDeferredLabels) {
             deferredLabels += { drawBeaconLabel(images, colour, pos, text, boxFilter) }
             return
@@ -1421,8 +1420,8 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
 
     private fun cancelClicked() {
         // StarMap::MouseClick (1.6.9 0x5ca380): CANCEL does nothing on a map generated for the tutorial
-        // (bTutorialGenerated); the tutorial's map closes only by jumping (native capture ps-u5 u5-full, STAR_MAP_1).
-        // The iPad game does the same: its CANCEL takes no pointer while the map is the tutorial's, so touch keeps it too.
+        // (bTutorialGenerated); the tutorial's map closes only by jumping (native 1.6.14, STAR_MAP_1).
+        // Touch keeps that too: its CANCEL takes no pointer while the map is the tutorial's.
         if (game.mainGame?.isTutorialRunning == true)
             return
         jump(null)

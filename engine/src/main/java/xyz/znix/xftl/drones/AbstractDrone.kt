@@ -148,10 +148,8 @@ abstract class AbstractDrone(val type: DroneBlueprint) {
     }
 
     open fun update(dt: Float) {
-        // Drone::OnLoop (0x462220) only counts for a powered drone: an
-        // unpowered one starts its stun count again from zero. (Measured live against native, 35bcf09. The
-        // decompiled 0x462220/SpaceDrone::GetStunned 0x756a10 test no power; the power dependence comes from
-        // elsewhere in the native loop and is kept as measured.)
+        // The stun count only runs for a powered drone: an unpowered one
+        // starts its stun count again from zero, as in the original.
         if (isStunned && isPowered) {
             // Drone::OnLoop (0x462220): a stunned drone (hacking pulse or
             // ion) rolls rand%20 < 3 each time its stun timer passes a

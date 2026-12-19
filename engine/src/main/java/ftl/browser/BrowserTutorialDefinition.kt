@@ -4,7 +4,7 @@ import xyz.znix.xftl.Datafile
 import xyz.znix.xftl.GameText
 import xyz.znix.xftl.getGameTextChild
 
-/** Reads the official desktop script; instruction text remains in the private DAT. */
+/** Reads the official desktop script; instruction text stays in the player's game data. */
 class BrowserTutorialDefinition(datafile: Datafile) {
     enum class Anchor { SCREEN, UPGRADES, TARGET_BOX, ENEMY }
     data class Arrow(val x: Int, val y: Int, val angle: Int, val anchor: Anchor)

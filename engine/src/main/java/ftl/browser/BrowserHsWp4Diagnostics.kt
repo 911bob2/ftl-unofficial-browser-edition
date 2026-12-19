@@ -9,9 +9,9 @@ import xyz.znix.xftl.hs.weapons.HsShieldDrones
 import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.weapons.DroneBlueprint
 
-/** Replay authored shield blueprints and the oracle's exact input states/dt; diagnostic entry point only. */
+/** Replay authored shield blueprints with fixed input states and dt; diagnostic entry point only. */
 object BrowserHsWp4Diagnostics {
-    /** Replay only the receiver operation; the oracle obtains its inputs from actual BeamWeapon calls. */
+    /** Replay only the receiver operation, from fixed inputs (in the game, BeamWeapon calls supply them). */
     fun beamRays(main: MainGame, container: GameContainer, xml: String): String {
         check(HS.luaActive)
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
@@ -46,7 +46,7 @@ object BrowserHsWp4Diagnostics {
                 try { shields.activeShields = 2 } finally { shields.hsSilent = false }
                 ship.superShield = f("super").toInt()
                 if (sourceBody) {
-                    // The native case and its body operations are shared Lua. WP5's direct power/health writes
+                    // The case and its body operations are the probe's Lua; its direct power/health writes
                     // are replaced only by the equivalent real receiver setup above.
                     run("WP4RAY.case({" + BrowserDebug.quote(mode) + ",${f("sx")},${f("sy")},${f("fx")},${f("fy")},${f("super")},${f("ion")}})")
                     continue
@@ -68,7 +68,7 @@ object BrowserHsWp4Diagnostics {
         }
     }
 
-    /** Actual native14 BeamWeapon inputs, including final_end retained between scripted target changes. */
+    /** Fixed BeamWeapon inputs, including final_end retained between target changes. */
     fun nativeBeam(main: MainGame, container: GameContainer, xml: String): String {
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
         try {
@@ -79,7 +79,7 @@ object BrowserHsWp4Diagnostics {
         val context = xyz.znix.xftl.hs.weapons.HsProjectileConstruction.Context(
             xyz.znix.xftl.math.ConstFPoint(20f, 30f), xyz.znix.xftl.math.ConstFPoint(100f, 120f), game.player, 0, 0, 0)
         val actor = xyz.znix.xftl.hs.weapons.HsProjectileConstruction.with(context) {
-            // The capture calls the raw native constructor with a null Targetable, not CreateBeam.
+            // The raw constructor gets a null Targetable, not CreateBeam.
             xyz.znix.xftl.weapons.BeamProjectile(game, null, xyz.znix.xftl.math.ConstFPoint(200f, 120f), 100, 0f)
         }
         val body = actor.motion; val tip = body.tip
@@ -107,7 +107,7 @@ object BrowserHsWp4Diagnostics {
         } finally { BrowserRandom.restore(random); NativeRandom.restore(native); main.switchToMainMenu() }
     }
 
-    /** Native14's zero-factor GetDodged capture checks that the combat generator is untouched. */
+    /** A zero-factor GetDodged call, compared with a recorded run of the original: it leaves the combat generator untouched. */
     fun nativeDodge(main: MainGame, container: GameContainer): String {
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
         try {
@@ -125,7 +125,7 @@ object BrowserHsWp4Diagnostics {
         } finally { BrowserRandom.restore(random); NativeRandom.restore(native); main.switchToMainMenu() }
     }
 
-    /** Real native14 receiver inputs; horizontal points are rebased to this fixture ship's shield edge. */
+    /** Fixed receiver inputs; horizontal points are rebased to this fixture ship's shield edge. */
     fun nativeShields(main: MainGame, container: GameContainer, xml: String): String {
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
         try {
@@ -166,7 +166,7 @@ object BrowserHsWp4Diagnostics {
         } finally { BrowserRandom.restore(random); NativeRandom.restore(native); main.switchToMainMenu() }
     }
 
-    /** Native real-flight inputs, replayed through the same shield operation that world simulation uses. */
+    /** Real-flight inputs, replayed through the same shield operation that world simulation uses. */
     fun shieldCollisions(main: MainGame, container: GameContainer, xml: String): String {
         check(HS.luaActive)
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
@@ -181,7 +181,7 @@ object BrowserHsWp4Diagnostics {
             val game = main.currentState as InGameState
             game.shipUI.diagnosticCloseWindow()
             val ship = game.player; val shields = ship.shields!!
-            // The oracle hits after startup flight finishes; GetDodged unconditionally rejects a jumping ship.
+            // The cases hit after the arrival flight is over; GetDodged unconditionally rejects a jumping ship.
             ship.browserJumping = false
             for (system in ship.systems.filterIsInstance<xyz.znix.xftl.systems.MainSystem>())
                 repeat(12) { system.decreasePower() }
@@ -242,7 +242,7 @@ object BrowserHsWp4Diagnostics {
         }
     }
 
-    /** Oracle inputs replayed through real boarding launches and HackingSystem's owned flight body. */
+    /** The probe's authored `case` inputs run through real boarding launches and HackingSystem's owned flight body. */
     fun podCollisions(main: MainGame, container: GameContainer, xml: String): String {
         check(HS.luaActive)
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
@@ -320,7 +320,7 @@ object BrowserHsWp4Diagnostics {
         }
     }
 
-    /** Same callback Lua and recorded inputs as native CollisionMoving, against actual deployed drone bodies. */
+    /** The CollisionMoving case (authored callback Lua and `case` inputs), against actual deployed drone bodies. */
     fun droneCollisions(main: MainGame, container: GameContainer, xml: String): String {
         check(HS.luaActive)
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
@@ -409,7 +409,7 @@ object BrowserHsWp4Diagnostics {
         } finally { BrowserRandom.restore(random); NativeRandom.restore(native); main.switchToMainMenu() }
     }
 
-    /** Replay the inputs of actual 1.6.14 Projectile::OnUpdate and CollisionMoving calls. */
+    /** Replay fixed Projectile::OnUpdate and CollisionMoving inputs. */
     fun nativeProjectiles(main: MainGame, container: GameContainer, xml: String): String {
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
         try {
@@ -466,7 +466,10 @@ object BrowserHsWp4Diagnostics {
         } finally { BrowserRandom.restore(random); NativeRandom.restore(native); main.switchToMainMenu() }
     }
 
-    /** Same Lua body and recorded counter/FPS input as the native lifecycle probe. Diagnostic starts skip hangar. */
+    /**
+     * A fixed Lua body and counter/FPS input, compared with a recorded run of the original.
+     * Diagnostic starts skip hangar.
+     */
     fun projectileHooks(main: MainGame, container: GameContainer, xml: String): String {
         check(HS.luaActive)
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
@@ -488,7 +491,7 @@ object BrowserHsWp4Diagnostics {
             xyz.znix.xftl.hs.crew.HsCrew.resetIds(fixture.getAttributeValue("selfId").toInt() - 1)
             xyz.znix.xftl.hs.lua.LuaFps.speedFactor = fixture.getAttributeValue("dt").toFloat() * 16f
             if (bodyKind == "cross-body") xyz.znix.xftl.weapons.BeamProjectile.restoreEntryIndex(0)
-            // The oracle's ship finished its arrival long ago; a fresh diagnostic game is still in its jump-in
+            // In these cases the ship's arrival is long over; a fresh diagnostic game is still in its jump-in
             // (ShipManager::bJumping), which makes every DamageArea roll and miss.
             if (bodyKind == "families") game.player.browserJumping = false
             lua.sink = { kind, text ->
@@ -500,7 +503,7 @@ object BrowserHsWp4Diagnostics {
                 "elseif kind=='wp4_ray_source' then print('WP4_P:ray-source|'..v.mode..'|'..tostring(v.checked)..'|'..tostring(v.pierced)..'|'..v.lastDamage..'|'..v.shieldX..'|'..v.shieldY) " +
                 "elseif kind=='wp4_beam_cross' then print('WP4_P:cross-meta|'..v.index..'|'..v.x..'|'..v.y..'|'..v.endX..'|'..v.endY..'|'..v.current..'|'..v.destination..'|'..v.owner..'|'..v.movingId..'|'..tostring(v.noTarget)..'|'..v.r..'|'..v.g..'|'..v.b..'|'..v.a) end end}")
             run(fixture.getChildText("script"))
-            // Shapes' full mutable Lua surface belongs to WP5. Supply this independent receiver setup from
+            // Shapes' full mutable Lua surface is not used here. Supply this independent receiver setup from
             // the actual ship geometry; the probe still creates and updates the real Lua BeamWeapon body.
             val argument = if (bodyKind == "ray-body") "{center={x=${game.player.shieldOrigin.x},y=${game.player.shieldOrigin.y}}," +
                 "a=${game.player.shieldHalfSize.x},b=${game.player.shieldHalfSize.y}}" else ""
@@ -534,7 +537,7 @@ object BrowserHsWp4Diagnostics {
         }
     }
 
-    /** Run the oracle's authored callbacks in the real Lua VM, driving the corresponding gameplay operations. */
+    /** Run the authored callbacks in the real Lua VM, driving the corresponding gameplay operations. */
     fun weaponHooks(main: MainGame, container: GameContainer, script: String): String {
         check(HS.luaActive)
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
@@ -577,7 +580,10 @@ object BrowserHsWp4Diagnostics {
         }
     }
 
-    /** Replay the three native 1.6.14 actors' recorded initial slots, then the same away-save and station swap. */
+    /**
+     * The three actors at their initial slots, then the slots after an away-save and a station swap, compared with a
+     * recorded run of the original.
+     */
     fun crewStations(main: MainGame, container: GameContainer, xml: String): String {
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
         try {
@@ -595,7 +601,7 @@ object BrowserHsWp4Diagnostics {
             check(initial.size == 3)
             for (i in crew.indices) crew[i].jumpTo(initial[i])
             player.saveCrewPositions()
-            // The native instrumented SaveCrewPositions marks the third actor away for its ClearPosition branch.
+            // SaveCrewPositions in the original marks the third actor away for its ClearPosition branch.
             val away = xyz.znix.xftl.Ship(player.type, game, null, null, null)
             player.crew.remove(crew[2]); away.crew.add(crew[2]); crew[2].jumpTo(away.rooms[0], away.rooms[0].slotToPoint(0))
             player.saveCrewPositions()
@@ -615,7 +621,7 @@ object BrowserHsWp4Diagnostics {
         }
     }
 
-    /** Same paused input sequence as wp4-controls.json; configuration/blueprints are the oracle's fixture XML. */
+    /** A fixed paused input sequence, compared with a recorded run of the original; configuration/blueprints are its fixture XML. */
     fun droneControls(main: MainGame, container: GameContainer): String {
         check(HS.active)
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()

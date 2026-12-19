@@ -12,7 +12,7 @@ import xyz.znix.xftl.rendering.Graphics
 
 /**
  * Room animations of custom ships (`<rooms><room id><roomAnim renderLayer>`; the data model is the ships
- * workstream's [RoomAnimDef]). Each is made when the ship is set up (ShipManager_Extend::Initialize, room by room):
+ * code's [RoomAnimDef]). Each is made when the ship is set up (ShipManager_Extend::Initialize, room by room):
  * `anim` at the room corner (DEFAULT), stretched to the room less `animBorder` (STRETCH), centred (CENTER) or at
  * `room + border + random32() % (free space + 1)` (RANDOM_POSITION, a [ftl.browser.NativeRandom] draw; a loaded ship
  * uses a presentation draw instead, HS restores the saved position), one `tileAnim` per room cell, and `wallAnim`

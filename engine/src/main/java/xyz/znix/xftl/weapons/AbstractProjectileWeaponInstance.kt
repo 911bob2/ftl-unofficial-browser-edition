@@ -145,8 +145,8 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
         }
 
         // The fire frame set WeaponAnimation::bFireShot last frame; ShipManager drains the factory (GetProjectile until
-        // it returns nothing: one shot, a burst's pieces or a simultaneousFire volley) on the frame after it, as the
-        // HS oracle shows (wp4-queue: first shot one frame after the browser's fire frame, every family).
+        // it returns nothing: one shot, a burst's pieces or a simultaneousFire volley) on the frame after it, as
+        // in Hyperspace (the first shot leaves one frame after the fire frame, in every weapon family).
         if (hsFireShot && hsPreparedShotAllowed) hsDrain()
 
         // Hyperspace ProjectileFactory::Update: the volley is built, the launcher's WeaponAnimation::Update runs (not
@@ -193,7 +193,7 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
             } else {
                 shotsFired++
                 // WeaponAnimation::Update (0x4609e0) runs one continuous tracker over the charge segments: the next
-                // segment starts where this one overshot (HS oracle wp4-queue, LASER_CHARGEGUN anim.tracker times).
+                // segment starts where this one overshot (as in Hyperspace).
                 val overshoot = firingAnimationTimer - shotFireTime
                 primeShot()
                 firingAnimationTimer = overshoot
@@ -311,11 +311,10 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
         return projectile
     }
 
-    /** ShipManager's loop over the factory: every projectile GetProjectile hands out enters its owner's space. */
     /**
      * WeaponSystem::GetPreparedProjectile (1.6.14 0x636a10, 1.6.9 0x610980) asks the factories for a shot only while the
      * weapon system is Functioning (vtable +0x2c, 0x63a960 / 0x6153d0: powered, which a system holding only weapons of
-     * power 0 is not). HS oracle ps-b3-arm: PSB3_W_LASER (no `<power>`) charges and fires with the system at 0 bars,
+     * power 0 is not). In Hyperspace a weapon without `<power>` charges and fires with the system at 0 bars,
      * but its shot leaves only once the system gets a bar; an enemy's never leaves.
      */
     private val hsPreparedShotAllowed: Boolean
@@ -325,6 +324,7 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
             return weapons.powerSupplied > 0
         }
 
+    /** ShipManager's loop over the factory: every projectile GetProjectile hands out enters its owner's space. */
     private fun hsDrain() {
         while (true) {
             val projectile = hsGetProjectile() ?: break
@@ -416,7 +416,7 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
         // (we need the pre-firing value, as it determines the projectile damage)
         firingChainCount = chainCount
 
-        // Hyperspace ProjectileFactory::Fire: currentEntryAngle = random32() % 360 degrees (oracle wp4-queue).
+        // Hyperspace ProjectileFactory::Fire: currentEntryAngle = random32() % 360 degrees.
         entryAngle = if (hsQueueMode) Math.toRadians((xyz.znix.xftl.hs.weapons.HsWeapons.r32() % 360).toDouble()).toFloat()
             else (ftl.browser.BrowserRandom.nextDouble() * Math.PI * 2).toFloat()
         if (hsSimultaneousFire && maxTotalCharges > 1) hsAnimChargeOffset = totalReadyCharges - 1
@@ -431,7 +431,7 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
         // We don't have any way of doing more than that.
 
         // SpaceDrone::GetNextProjectile (0x429ee0) builds the shot at Point((int)x, (int)y) of the drone: whole pixels,
-        // cut toward zero (native 1.6.14 drone-order probe 5), as the defence drone's laser.
+        // cut toward zero (as in native 1.6.14), as the defence drone's laser.
         val position = drone.flightController.position
         val start = xyz.znix.xftl.math.ConstFPoint(position.xf.toInt().toFloat(), position.yf.toInt().toFloat())
         val projectile = if (xyz.znix.xftl.hs.HS.active) {
@@ -461,7 +461,7 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
     /**
      * Artillery.loadSystem: the mount the artillery fires from, which the save does not hold. The original asks the mount
      * for the fire location on every shot (ProjectileFactory::Update 0x40dc80, WeaponAnimation::GetFireLocation), so a
-     * burst saved between two shots goes on from it after Continue; without it the next shot had no spawn position.
+     * burst saved between two shots goes on from it after Continue; without it the next shot would have no spawn position.
      */
     fun restoreArtilleryOrigin(origin: IPoint) {
         artilleryOrigin = origin
@@ -515,8 +515,7 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
     override fun onJump() {
         super.onJump()
 
-        // Whatever we were firing at was left behind at the previous beacon
-        // (GitHub issue #55).
+        // Whatever we were firing at was left behind at the previous beacon.
         stopFiring()
         waitingToFireAt = null
     }

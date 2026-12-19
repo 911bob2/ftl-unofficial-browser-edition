@@ -6,7 +6,7 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.hs.HS
 import xyz.znix.xftl.sys.GameContainer
 
-/** WP4 beam slice diagnostics (authored probes replayed in the real engine); diagnostic entry points only. */
+/** Beam diagnostics (authored test scripts run in the real engine, compared with recorded runs of the original). */
 object BrowserHsWp4BeamDiagnostics {
     val commands = setOf("beam-damage", "beam-damage-native", "armament-surface", "beam-render", "factory-queue", "beam-frame",
         "beam-frame-vanilla", "power-save")
@@ -143,8 +143,8 @@ object BrowserHsWp4BeamDiagnostics {
     }
 
     /**
-     * The vanilla counterpart of the frame probe's BEAM_1 case, matching the native 1.6.14 capture
-     * (.build make-native-beam-frame.py): on the vanilla start ship, 120 frames after the start, the beam HS's
+     * The vanilla counterpart of the frame probe's BEAM_1 case, matching the original's 1.6.14 frame:
+     * on the vanilla start ship, 120 frames after the start, the beam HS's
      * CreateBeam would make (BEAM_1 from (40,640) at (300,220)..(700,220), owner 1, length 400, heading 0) runs
      * [argument] frames in the player's space, then is taken out of the loop (frozen) and drawn alone on black at the
      * identity transform. Returns the beam's points and the pixels that are not black ([x, y, r, g, b]).
@@ -203,9 +203,10 @@ object BrowserHsWp4BeamDiagnostics {
     }
 
     /**
-     * The oracle's authored beam frame probe (wp4-beam-frame.lua) on the MV start ship: each beam is advanced frame
-     * by frame until the probe freezes it, then drawn alone on black at the identity transform through the same Lua
-     * OnRenderSpecific(0). Returns the probe rows and, per beam, the pixels that are not black ([x, y, r, g, b]).
+     * The authored beam frame test script, compared with a recorded run of the original, on the MV start ship: each
+     * beam is advanced frame by frame until the script freezes it, then drawn alone on black at the identity transform
+     * through the same Lua OnRenderSpecific(0). Returns the probe rows and, per beam, the pixels that are not black
+     * ([x, y, r, g, b]).
      */
     private fun beamFrame(main: MainGame, container: GameContainer, script: String): String {
         check(HS.luaActive)
@@ -229,7 +230,7 @@ object BrowserHsWp4BeamDiagnostics {
             run(script)
             run("WP4BF.setup()")
             val frames = StringBuilder()
-            // The probe's cases in its session order: shields up (30 frames), then shields held at 0 (40 frames).
+            // The cases in order: shields up (30 frames), then shields held at 0 (40 frames).
             for ((name, call) in listOf("BEAM_1" to "'BEAM_1',30", "DRONE_BEAM" to "'DRONE_BEAM',30",
                 "BEAM_1#pierced" to "'BEAM_1',40,true", "DRONE_BEAM#pierced" to "'DRONE_BEAM',40,true")) {
                 run("WP4BF.beam($call)")
@@ -267,8 +268,8 @@ object BrowserHsWp4BeamDiagnostics {
     }
 
     /**
-     * The oracle's authored factory-queue probe (wp4-queue.lua) in the real Lua VM against a spawned enemy. The oracle
-     * session presses the weapon's power hotkey after each `case` row; here the slot is powered the same second.
+     * The authored factory-queue probe in the real Lua VM against a spawned enemy. The slot is powered 60 frames
+     * after each `case` row.
      */
     private fun factoryQueue(main: MainGame, container: GameContainer, script: String): String {
         check(HS.luaActive)
@@ -313,7 +314,7 @@ object BrowserHsWp4BeamDiagnostics {
         }
     }
 
-    /** The oracle's authored launcher-surface probe (wp4-armament.lua) on the MV start ship, in the real Lua VM. */
+    /** The authored launcher-surface probe on the MV start ship, in the real Lua VM. */
     private fun armamentSurface(main: MainGame, container: GameContainer, script: String): String {
         check(HS.luaActive)
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
@@ -324,7 +325,7 @@ object BrowserHsWp4BeamDiagnostics {
             main.update(container, 0f)
             val game = main.currentState as InGameState
             game.shipUI.diagnosticCloseWindow()
-            // The native probe runs at the MV start beacon with every weapon unpowered and slid in.
+            // At the MV start beacon, with every weapon unpowered and slid in.
             for (hp in game.player.hardpoints) hp.weapon?.let {
                 if (it.isPowered) game.player.weapons!!.setWeaponPower(it, false)
                 it.slide = 0f
@@ -338,7 +339,7 @@ object BrowserHsWp4BeamDiagnostics {
             run(script)
             run("WP4ARM.run()")
             check(rows.isNotEmpty())
-            // Browser-only exercise of the stateful members (not in the native probe): every call must succeed.
+            // Browser-only exercise of the stateful members (not in the recorded run of the original): every call must succeed.
             run("""
                 local ship=Hyperspace.ships.player; local sys=ship.weaponSystem; local w=sys.weapons[0]
                 local v=w.weaponVisual
@@ -368,9 +369,9 @@ object BrowserHsWp4BeamDiagnostics {
     }
 
     /**
-     * The oracle's authored direct ShipManager:DamageBeam probe (wp4-beam-damage.lua) in the real Lua VM. The room
-     * geometry argument is the same vRoomList choice the native probe makes (the first room larger than one tile and
-     * the following room), read from the engine because Ship.vRoomList belongs to WP5.
+     * The authored direct ShipManager:DamageBeam probe in the real Lua VM. The room
+     * geometry argument is the probe's vRoomList choice (the first room larger than one tile and
+     * the following room), read from the engine rather than Ship.vRoomList.
      */
     private fun beamDamage(main: MainGame, container: GameContainer, script: String): String {
         check(HS.luaActive)
@@ -383,7 +384,7 @@ object BrowserHsWp4BeamDiagnostics {
             val game = main.currentState as InGameState
             game.shipUI.diagnosticCloseWindow()
             val ship = game.player
-            ship.browserJumping = false // the native probe runs at a beacon, not during the start jump
+            ship.browserJumping = false // the cases are at a beacon, not during the start jump
             // MV's fix-pro-hull-beam.lua indexes the (nil) projectile of a direct call; native HS logs the same
             // callback error for every unpreempted DAMAGE_BEAM chain and continues. Any other error is fatal.
             var mvErrors = 0
@@ -409,9 +410,9 @@ object BrowserHsWp4BeamDiagnostics {
         }
     }
     /**
-     * Replays the native 1.6.14 DamageBeam fixture's cases (make-native-dbeam.py: name, current, last, iDamage,
-     * iSystemDamage, bHullBuster, special) on the player ship through the shared BeamDamageRules operation. The
-     * first row is the engine's room geometry, which the comparator checks against the native ShipGraph dump.
+     * Runs fixed DamageBeam cases (name, current, last, iDamage, iSystemDamage, bHullBuster, special) on the
+     * player ship through the shared BeamDamageRules operation. The first row is the engine's room geometry, which is
+     * compared with the ShipGraph of a recorded run of the original.
      */
     private fun nativeDamageBeam(main: MainGame, container: GameContainer, xml: String): String {
         val random = BrowserRandom.snapshot(); val native = NativeRandom.snapshot()
@@ -434,12 +435,12 @@ object BrowserHsWp4BeamDiagnostics {
                 damage.hullDamage = num("damage").toInt(); damage.pureSysDamage = num("system").toInt()
                 damage.emptyRoomBonus = num("buster").toInt(); damage.hsOwnerId = 1; damage.hsSelfId = 7000 + index
                 val special = node.getAttributeValue("special")
-                // The player's Targetable.hostile is not a separate engine state: the fixture forces it off natively.
+                // The player's Targetable.hostile is not a separate engine state; the `peace` case has it off.
                 if (special == "peace") { rows += "$name|skipped"; continue }
                 ship.health = 20; ship.nativeLastDamage = 0xdeadbeef.toInt()
                 val system = if (name.startsWith("buster-system") || name.startsWith("system"))
                     xyz.znix.xftl.weapons.BeamDamageRules.roomAt(ship, current)?.system else null
-                // The fixture restores healthState.first = second before each system case.
+                // Each system case starts undamaged (healthState.first = second).
                 system?.damagedEnergyLevels = 0
                 val before = system?.let { it.energyLevels - it.damagedEnergyLevels } ?: 0
                 if (special == "jump") ship.browserJumping = true

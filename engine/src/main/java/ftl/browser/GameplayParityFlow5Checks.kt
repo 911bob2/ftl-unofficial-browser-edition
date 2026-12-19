@@ -9,7 +9,7 @@ import xyz.znix.xftl.game.ResourceSet
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Round-5b flow residues: the starting anaerobic crew empty their rooms' oxygen (ShipManager::AddCrewMember 0x4a24a0
+ * Flow rules: the starting anaerobic crew empty their rooms' oxygen (ShipManager::AddCrewMemberFromBlueprint 0x4a24a0
  * with the starting flag, OxygenSystem::EmptyOxygen 0x62cbe0), event rewards floor the counts at zero (0x615930,
  * ModifyScrapCount 0x49ba70, ModifyMissileCount 0x49fa70, ModifyDroneCount 0x49f2c0), and augment rewards: a
  * duplicate becomes the AUGMENT_FULL message with 25 scrap, a fourth goes to the overflow augment slot.
@@ -32,7 +32,7 @@ internal object GameplayParityFlow5Checks {
 
     /**
      * Lanius A: the rooms the two Lanius start in are empty of air and the other 14 full, so the HUD reads 88% at the
-     * opening event, as the original (live: rooms 7 and 9 at 0, the rest at 100). A Lanius recruited later keeps the
+     * opening event, as the original (natively: rooms 7 and 9 at 0, the rest at 100). A Lanius recruited later keeps the
      * room's air.
      */
     private fun laniusStartOxygen(main: MainGame, container: GameContainer): String {
@@ -86,8 +86,8 @@ internal object GameplayParityFlow5Checks {
     }
 
     /**
-     * Round 5c: a new run's drive is empty under the opening event (the game is paused, nothing charges) and fills
-     * on the first frames after it closes, since nothing is hostile (WorldManager::OnLoop 0x61b930 -> 0x49b5b0). Live:
+     * A new run's drive is empty under the opening event (the game is paused, nothing charges) and fills
+     * on the first frames after it closes, since nothing is hostile (WorldManager::OnLoop 0x61b930 -> 0x49b5b0). Natively:
      * Kestrel A and Lanius A at 0.07/85 under the event, 85/85 0.1 s after it.
      */
     private fun startDrive(main: MainGame, container: GameContainer): String {

@@ -15,7 +15,7 @@ import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
 /**
- * Lua members of the ships workstream (lua.md adapter convention; installed from LuaAdaptersMore.install):
+ * Lua members of the ship code (the adapter convention of docs/HS_LUA.md; installed from LuaAdaptersMore.install):
  * `Hyperspace.CustomShipSelect.GetInstance()` with GetDefinition / GetDefaultDefinition and the definition's fields,
  * its `roomDefs` map (`std::unordered_map<int, RoomDefinition*>`), and `Hyperspace.App.menu.shipBuilder.bOpen`.
  */
@@ -44,7 +44,7 @@ object HsShipsLua {
         LuaReg.num(A.A_CustomShipDefinition_hpCap, NumGet { d(it).hpCap.toDouble() })
         LuaReg.num(A.A_CustomShipDefinition_startingFuel, NumGet { d(it).startingFuel.toDouble() })
         LuaReg.num(A.A_CustomShipDefinition_startingScrap, NumGet { d(it).startingScrap.toDouble() })
-        LuaReg.num(A.A_CustomShipDefinition_crewLimit, NumGet { d(it).crewLimit.toDouble() }, xyz.znix.xftl.hs.lua.NumSet { o, v -> d(o).crewLimit = v.toInt() }) // writable as in HS (round 14 UI)
+        LuaReg.num(A.A_CustomShipDefinition_crewLimit, NumGet { d(it).crewLimit.toDouble() }, xyz.znix.xftl.hs.lua.NumSet { o, v -> d(o).crewLimit = v.toInt() }) // writable as in HS
         LuaReg.num(A.A_CustomShipDefinition_systemLimit, NumGet { d(it).systemLimit.toDouble() })
         LuaReg.num(A.A_CustomShipDefinition_subsystemLimit, NumGet { d(it).subsystemLimit.toDouble() })
         LuaReg.num(A.A_CustomShipDefinition_maxReactorLevel, NumGet { d(it).maxReactorLevel.toDouble() })

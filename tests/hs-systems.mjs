@@ -1,5 +1,5 @@
 import {hangMs} from './lib/hang.mjs';
-// Hyperspace systems check (systems workstream): boot the real launch path with the Multiverse session, then run
+// Hyperspace systems check: boot the real launch path with the Multiverse session, then run
 // hsSystemsProbe's parts: units (customSystems tables, temporal manipulator incl. save/load, clonebay jump heal,
 // PowerManager statuses and Lua iTempPowerCap, Lua ShipSystem members, additionalPowerLoss, SET_BONUS_POWER,
 // SetHackingLevel). Test-only; needs window.ftlModSession from the loader's preload and the modded /assets.
@@ -38,8 +38,8 @@ try{
  assert.ok(session&&session.hyperspace,'needs a Hyperspace mod session');
  await page.waitForTimeout(3000);
  if(parts.includes('ships')){
-  // The systems of every ship layout the oracle dumped (PLAYER_, CREW_, ELITE_, VANILLA_SHIP_) at the start of a run (test-only mount /oracle-ships), written
-  // to /out/ships.jsonl for .build/hssystems/compare-ships.py.
+  // The systems of every ship layout in the recorded runs of the original (PLAYER_, CREW_, ELITE_, VANILLA_SHIP_) at the start of a run, written
+  // to /out/ships.jsonl.
   const {readdir}=await import('node:fs/promises');
   const names=(await readdir('/oracle-ships')).filter(f=>/^[A-Z]+_SHIP_.*\.json$/.test(f)).map(f=>f.slice(0,-5)).sort();
   let lines='';const t=Date.now();
@@ -50,7 +50,7 @@ try{
   console.log('PASS ships dumped '+names.length+' ('+(Date.now()-t)+' ms)');
  }
  for(const part of parts.filter(p=>p.startsWith('shot:'))){
-  // Screenshots for the oracle session systems-render (systems bar of the same ship); written to /out/<name>.png.
+  // Screenshots to set against the original's systems bar (of the same ship); written to /out/<name>.png.
   const probe=await page.evaluate(p=>window.hsSystemsProbe(p),part);console.log(probe);assert.ok(probe.startsWith('PASS'),probe);
   // Size the page so the game canvas is drawn at exactly 1280x720, then clip it.
   for(let i=0;i<3;i++){const b=await page.locator('#game').boundingBox(),v=page.viewportSize();

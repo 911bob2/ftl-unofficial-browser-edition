@@ -16,9 +16,7 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Round 33's report: "The boss beam comes from the center of the flagship instead of the actual beam weapon", "Same
- * artillery beam issue applies to the federation artillery ... coming from the center instead of the front" and "The
- * flak artillery always misses. Sometimes it doesn't even appear in the enemy ship box at all".
+ * Where artillery shots start and where the flak artillery's pieces go.
  * - An artillery's factory fires as a weapon's does (ArtillerySystem::OnLoop 1.6.9 0x60ef90 / 1.6.14 0x634f20 ->
  *   ProjectileFactory::Fire, Update): every shot and the beam start at WeaponAnimation::GetFireLocation +
  *   localPosition (Update 1.6.14 0x40dc80; Hyperspace's rewrite the same), the fire point of the launcher on the
@@ -87,7 +85,7 @@ internal object GameplayParityR33ArtyChecks {
         return Pair((hp.position.x + x).toFloat(), (hp.position.y + y).toFloat())
     }
 
-    /** The middle of the rooms' bounding box (where the beams started before). */
+    /** The middle of the rooms' bounding box (a wrong start point, named in the failure message). */
     private fun roomsCentre(ship: Ship): Pair<Float, Float> {
         val minX = ship.rooms.minOf { it.offsetX }; val minY = ship.rooms.minOf { it.offsetY }
         val maxX = ship.rooms.maxOf { it.offsetX + it.pixelWidth }; val maxY = ship.rooms.maxOf { it.offsetY + it.pixelHeight }
@@ -330,7 +328,7 @@ internal object GameplayParityR33ArtyChecks {
         return summary
     }
     /**
-     * Evidence probe (`r33-arty-shots`): frames of the Federation cruiser A's beam, the flagship's stage 1 beam and the
+     * Screenshot probe (`r33-arty-shots`): frames of the Federation cruiser A's beam, the flagship's stage 1 beam and the
      * cruiser C's flak volley in flight, in the touch phone canvas (Wide and Original) and the 1280x720 mouse frame,
      * each with the beam's start in its ship's space.
      */

@@ -39,8 +39,8 @@ object LuaAdaptersSweepLang {
             }
         })
         // float font_text_width(freetype::font_data &fontData, const char *str, float size): Hyperspace binds the
-        // executable's function by its signature (FTLGameWin32.cpp _func731); under HS 1.23.2 it returns 0 for every
-        // font, either ignoreLanguage, text and size the oracle probes (sweep-lang.lua: 1008 rows per language).
+        // executable's function by its signature (its font_text_width binding in FTLGameWin32.cpp); under HS 1.23.2 it returns 0 for every
+        // font, either ignoreLanguage, text and size, in every language.
         LuaReg.method(A.M_font_text_width, LuaMethod {
             arg.obj(1) as? LuaFontData ?: throw LuaError("font_text_width: expected font_data")
             ret.num(0)
@@ -52,7 +52,7 @@ object LuaAdaptersSweepLang {
             val lang = arg.str(3) ?: ""
             ret.str(tr?.getIn(lang, key) ?: key)
         })
-        // Settings::language: the chosen language ("en" until one is chosen, as the capture's settings.ini has it).
+        // Settings::language: the chosen language ("en" until one is chosen, as a fresh settings.ini has it).
         LuaReg.str(A.A_SettingValues_language, StrGet { HsLua.game?.profile?.language ?: "en" })
         // Settings::languageSet: whether a language has been chosen (settings.ini has `language=`).
         LuaReg.bool(A.A_SettingValues_languageSet, { HsLua.game?.profile?.let { xyz.znix.xftl.game.LanguageSelectState.languageSet(it) } ?: true })
@@ -66,7 +66,7 @@ object LuaAdaptersSweepLang {
         LuaReg.method(A.M_SettingValues_GetHotkeyName, LuaMethod {
             val tr = HsLua.game?.gameContent?.translator
             val key = boundKey(arg.str(2) ?: "")
-            // a printable key is SDL's name for it, its character (the backslash key "\\", not the engine's "# or \\"; oracle swm hotkey rows)
+            // a printable key is SDL's name for it, its character (the backslash key "\\", not the engine's "# or \\", as in the original)
             val sdl = key?.let { LuaEvents.sdlKey(it.keyID) } ?: 0
             ret.str(if (key == null) tr?.get("keycap_none") ?: "" else if (sdl in 33..126) sdl.toChar().uppercaseChar().toString()
                 else tr?.get(key.text)?.uppercase(java.util.Locale.ROOT) ?: "")

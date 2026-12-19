@@ -103,7 +103,7 @@ class Beacon(
     var forcedNebula: Boolean = false
 
     /**
-     * WorldManager::ClearEvent (0x6119f0) wiped the beacon's event: the hazard is gone (a nebula or ion storm
+     * LocationEvent::ClearEvent (0x6119f0) wiped the beacon's event: the hazard is gone (a nebula or ion storm
      * is left as a plain nebula), as are the store/reveal/distress/repair flags. The original does it when the
      * player jumps away (ClearLocation 0x614d00, via 0x619fc8) and on every load for visited beacons other
      * than the current one (StarMap::LoadGame 0x5fb9a0), and the flagship's step forces it at the current
@@ -147,7 +147,7 @@ class Beacon(
             actualEnvironment = null
         // ... then, with no ship saved in the event (+0x1d0 empty), a nebula or ion storm location (+0x604 3 or 4)
         // becomes a plain nebula and gets StatusEffect::GetNebulaEffect back (exe data 0x8848f0: limit, sensors, 0,
-        // both ships): the sensors stay capped on a return (native ps-w5-van w5-rev); any other hazard goes. With a
+        // both ships): the sensors stay capped on a return (as in native 1.6.14); any other hazard goes. With a
         // ship saved the environment stays: a nebula gets the nebula's effect, a storm the storm's (0x884900, which
         // the storm's environment applies here), anything else none.
         val type = nativeEnvironmentType
@@ -192,7 +192,7 @@ class Beacon(
     private val nativeEnvironmentType: EnvironmentType
         get() {
             var type = if (forcedNebula) EnvironmentType.NEBULA else event.environment ?: EnvironmentType.NORMAL
-            // StarMap::OvertakeLocation (0x5f4ca0) gave the beacon a fresh fleet event, never cleared since, whose own
+            // The fleet takeover (StarMap 0x5f4ca0) gave the beacon a fresh fleet event, never cleared since, whose own
             // environment is the hazard (WorldManager::CreateLocation 0x6183a0 -> ModifyEnvironment 0x613640): the ASB
             // for FLEET_EASY[_DLC], FLEET_EASY_BEACON_DLC and NO_FUEL_FLEET_DLC, an ion storm for FLEET_EASY_NEBULA,
             // none for the easy exit's FLEET_EASY_BEACON and NO_FUEL_FLEET, a nebula for an exit in a cloud (+0x604 = 3).
@@ -347,7 +347,7 @@ class Beacon(
     var browserFleetThreatened = false
 
     /**
-     * The event is the fleet encounter StarMap::OvertakeLocation (0x5f4ca0) created when the fleet took this
+     * The event is the fleet encounter that the fleet takeover (StarMap 0x5f4ca0) created when the fleet took this
      * beacon; arriving shows it. False for beacons overtaken in older saves, which build one on arrival.
      */
     var hasFleetEvent = false
@@ -392,8 +392,8 @@ class Beacon(
             return
 
         // Hyperspace Seeds.cpp Store::OnInit (1b05a07) calls the CRT srand(), not srandom32: random32 is the
-        // game's own generator (its rand() hooks are commented out), so it does not reseed the stores. The
-        // original shows it: two console stores at the same beacon differ (.build/hs/oracle/ships-store-start-101).
+        // game's own generator (its rand() hooks are commented out), so it does not reseed the stores: two
+        // stores made at the same beacon differ.
 
         // Hyperspace: an event's custom store replaces Store::OnInit (StoreComplete::OnInit).
         val hsDef = xyz.znix.xftl.hs.ship.HsStores.definitionFor(game, event)
@@ -477,7 +477,7 @@ class Beacon(
 
     /**
      * Put back the scene the ship is in after the fleet's step ([Sector.overtake] rebuilds a beacon's scene):
-     * StarMap::OvertakeLocation (0x5f4ca0) never touches the SpaceManager scene, so the location being left
+     * The fleet takeover (StarMap 0x5f4ca0) never touches the SpaceManager scene, so the location being left
      * keeps its ambience and hazard until ClearLocation (0x614d00) ends the jump-out.
      */
     fun restoreEnvironment(environment: AbstractEnvironment) {

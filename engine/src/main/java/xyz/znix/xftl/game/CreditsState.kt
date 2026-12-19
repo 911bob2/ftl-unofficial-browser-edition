@@ -37,7 +37,7 @@ class CreditsRoll(content: InGameState.GameContent, val victory: Victory? = null
     val endPosition get() = backers.size / 3 * 40 + if (touch) 4270f else 4266f
     val lineCount get() = lines.size
 
-    /** Each block's text, top to bottom, for the parity checks. */
+    /** Each block's text, top to bottom, for diagnostics. */
     internal val texts: List<String> get() = lines.map { it.text }
 
     /** Hyperspace's credits (altCreditSystem, hs.render.HsCredits) replace the roll. */

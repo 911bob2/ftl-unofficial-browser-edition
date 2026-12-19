@@ -45,7 +45,7 @@ object BrowserCrewRecordDiagnostics {
         repeat(400) { if (state.player.engines!!.damaged) engineer.update(.05f) }
         check(profile.crewRecord(CrewRecordKind.REPAIRS)?.let { it.value == 2 && it.name == "Renamed" && it.female == engineer.info.isFemale } == true) { "BrowserCrewRecordDiagnostics.kt:46" }
         // Ordinary breach/fire completion does not return the native system
-        // repair success flag. Do not award a system-bar record for either.
+        // repair success flag, so neither awards a system-bar record.
         engineer.room.spawnBreachAt(0)
         repeat(400) { engineer.update(.05f) }
         check(engineer.room.breaches.all { it == null } && engineer.info.browserCounters[CrewRecordKind.REPAIRS] == 2) { "Breach completion changed system repair record or did not finish" }

@@ -11,8 +11,8 @@ import xyz.znix.xftl.weapons.DroneBlueprint
  * The one debug console's commands (docs/CONSOLE.md): the port's development commands ([DebugCommands]) and Hyperspace's
  * command console (HS CommandConsole::RunCommand, then the original 1.6.14 CommandGui::RunCommand; [HsConsole]) in one
  * list. Names match whatever their case. A Hyperspace or original command gets the whole line, as RunCommand does, and
- * runs in vanilla too unless it [Spec.needsHs]. Where one of ours had a Hyperspace or original command's name, that
- * command keeps the name and ours took the [RENAMED] one; ours that did the same as that command went ([FOLDED]).
+ * runs in vanilla too unless it [Spec.needsHs]. A Hyperspace or original command keeps its name; ours with that name
+ * answers to its [RENAMED] name, and ours that does the same is [FOLDED] into it.
  */
 object ConsoleRegistry {
     /** A Hyperspace or original command: [name] is the first word RunCommand compares. */
@@ -94,19 +94,19 @@ object ConsoleRegistry {
         Spec("LANG", "<language>", "Switch the game's language (en, de, es, fr, it, pl, pt, ru, ja, zh-Hans or a mod's own) until the game restarts", group = Groups.DEV, examples = listOf("LANG de", "LANG en")),
     )
 
-    /** Ours that shared a Hyperspace or original command's name and behaved differently: old name to new name. */
+    /** Ours whose name is a Hyperspace or original command's and that behave differently: that name to the name ours answers to. */
     @JvmField
     val RENAMED: Map<String, String> = linkedMapOf(
         "rich" to "dev-rich", "poor" to "dev-poor", "weapon" to "dev-weapon", "drone" to "dev-drone", "aug" to "dev-aug",
         "store" to "dev-store", "event" to "dev-event", "kill" to "dev-kill", "skill" to "dev-skill", "load" to "dev-load",
     )
 
-    /** Ours that did what the Hyperspace or original command of the same name does: that one stays, with our completion. */
+    /** Ours that do what the Hyperspace or original command of the same name does: that one runs, with our completion. */
     @JvmField
     val FOLDED: List<String> = listOf("scrap", "fuel", "missiles", "drones", "crew")
 
     /**
-     * The new commands (docs/CONSOLE.md, "get and unlock"): by in-game name, a picker without one; each goes through an
+     * The featured commands (docs/CONSOLE.md, "get and unlock"): by in-game name, a picker without one; each goes through an
      * existing command ([ConsoleCheats]). They glow in rainbow colours in the console, its suggestions and help.
      */
     @JvmStatic
@@ -134,7 +134,7 @@ object ConsoleRegistry {
         ),
     )
 
-    /** Every command: the new ones, then ours, then Hyperspace's and the original's. */
+    /** Every command: the featured ones, then ours, then Hyperspace's and the original's. */
     @JvmStatic
     fun build(console: DebugConsole): List<DebugConsole.Cmd> = featured(console) + DebugCommands(console).commands + SPECS.map { spec ->
         DebugConsole.Cmd(

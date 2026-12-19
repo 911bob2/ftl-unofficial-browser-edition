@@ -8,19 +8,17 @@ import xyz.znix.xftl.hs.ship.HsAugments
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Round 27 powers, stat boosts and augments sweep (BrowserAbilitySweepDiagnostics and the r27-powers oracle driver
- * find them; these hold each one found, with Hyperspace):
+ * Powers, stat boosts and augments with Hyperspace (cases of the kind BrowserAbilitySweepDiagnostics looks for):
  *
  * - a removed augment keeps its key: ShipInfo::RemoveAugmentation (0x4637f0) only decrements `augList[name]`, and HS's
  *   UpdateAugments copies every key into augListWithHidden, so GetAugmentationValue's pick of the highest (lowest with
  *   `preferHigher="false"`) function value still sees the removed augment's value while HasAugmentation adds nothing
- *   for it (CustomAugments.cpp). Oracle r27p-smoke: after IMMUNE (SLUG_GEL 999) was added and removed, NANITE_GAS
- *   (SLUG_GEL 0.25) gives GetAugmentationValue("SLUG_GEL") 999 and HasAugmentation("SLUG_GEL") 1. Ours dropped the
- *   key and gave 0.25.
+ *   for it (CustomAugments.cpp). So after IMMUNE (SLUG_GEL 999) is added and removed, a ship with NANITE_GAS
+ *   (SLUG_GEL 0.25) still gets 999 as its SLUG_GEL value, and HasAugmentation counts NANITE_GAS alone.
  * - a save with a crew member at a console action (MANNING) standing in a room without a system loads (vanilla too):
- *   the load set the action before any update, and its animation read the room's system unchecked, so the whole run
- *   failed to load (RunLoadException: NullPointerException, ability sweep r27p-ab6..ab8 at unique_mafan and blobcrystal,
- *   a crew member moved off its console in the frame the save was written). The original's load restores the saved
+ *   the load sets the action before any update, and its animation must not read the room's system unchecked (a crew
+ *   member moved off its console in the frame the save was written).
+ *   The original's load restores the saved
  *   state without such a test (CrewMember::LoadState).
  */
 internal object GameplayR27PowersChecks {

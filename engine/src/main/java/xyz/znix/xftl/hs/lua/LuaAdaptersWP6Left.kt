@@ -6,7 +6,7 @@ import xyz.znix.xftl.hs.lua.LuaApi as A
 import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
-/** WorldManager methods WP6 left open: AddBoarders(BoardingEvent&) and ClearLocation(). Called by LuaAdaptersMore.install. */
+/** WorldManager methods the other adapters leave open: AddBoarders(BoardingEvent&) and ClearLocation(). Called by LuaAdaptersMore.install. */
 object LuaAdaptersWP6Left {
     fun install() {
         // Hyperspace.BoardingEvent(): a free-standing struct (type, min, max, amount, breach) a script fills in.

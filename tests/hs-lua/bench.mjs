@@ -1,5 +1,5 @@
 // Per-frame cost of an MV-sized Lua load through the real bridge (web/vendor/hs-lua.wasm) against a JS host that
-// answers like the engine adapters do. Model (same as .build/hs/bench/bench.mjs, written against HS's API):
+// answers like the engine adapters do. Model (written against HS's API):
 // 26 ON_TICK handlers reading Hyperspace.ships.player / App.world.bStartedGame and scanning 8 space drones,
 // 19 SHIP_LOOP handlers x 2 ships, 2 CREW_LOOP handlers x 32 crew (read + write), 16 render handlers x 5 draws.
 // Usage: node tests/hs-lua/bench.mjs [frames]

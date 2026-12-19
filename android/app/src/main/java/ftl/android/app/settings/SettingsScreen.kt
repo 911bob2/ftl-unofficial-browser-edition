@@ -360,7 +360,7 @@ private fun AppSection() {
 
 /**
  * What a player seldom needs and what can do harm, one level down: the debug log with its export (docs/ANDROID.md, "Debug
- * log"), the debug console (docs/CONSOLE.md) and "Disable Lua sandboxing (dangerous)" (sweep M1b, docs/HS_LUA.md: off by
+ * log"), the debug console (docs/CONSOLE.md) and "Disable Lua sandboxing (dangerous)" (docs/HS_LUA.md: off by
  * default, per device; on, mods the player lets run get real files in this app's storage and /system/bin/sh; turning it on
  * asks with the dangers, turning it off asks nothing). Closed at first; open when one of the three is on, so that what is
  * switched on is in sight.

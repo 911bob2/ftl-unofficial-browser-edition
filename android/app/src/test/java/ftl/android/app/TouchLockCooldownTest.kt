@@ -7,11 +7,10 @@ import xyz.znix.xftl.game.touchArtilleryBarLevel
 import xyz.znix.xftl.game.touchCooldownMaskTop
 
 /**
- * The touch system box's timer pieces (parity sweep B4, a player's report on 2.1.0):
+ * The touch system box's timer pieces:
  * - the cooldown bar (cloak, battery, hacking, mind control...) shows whole segments of the iPad's mask
  *   (`ipad/systemUI/bar_<n>_mask.png`, 20n + 21 rows high, five segments of three rows a level, the lowest ending at
- *   row 20n + 9): the mask from row 20n + 10 - 4k down, k whole segments. It used to stop five rows above the picture's
- *   bottom and start six rows low, cutting segments.
+ *   row 20n + 9): the mask from row 20n + 10 - 4k down, k whole segments.
  * - the lock ring's segments, the same for the desktop and touch boxes.
  */
 class TouchLockCooldownTest {

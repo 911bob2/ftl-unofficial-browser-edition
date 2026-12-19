@@ -6,7 +6,7 @@ import xyz.znix.xftl.game.ShieldSquares
 
 /**
  * The player's shield squares past four layers (ShieldSquares, drawn the same by the desktop and touch HUDs),
- * against the game's own drawing: tools/hs-oracle frames of a 16-bar shield, see docs/HS_UI.md.
+ * against the game's own drawing: frames of the original with a 16-bar shield, see docs/HS_UI.md.
  */
 class ShieldSquaresTest {
     private fun kinds(charged: Int, layers: Int, hacked: Boolean) =

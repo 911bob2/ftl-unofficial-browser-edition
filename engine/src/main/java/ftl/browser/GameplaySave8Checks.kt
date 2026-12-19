@@ -8,9 +8,9 @@ import xyz.znix.xftl.weapons.AbstractProjectileWeaponInstance
 import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 
 /**
- * Playtest crash (2026-10-21): the first shot of a Burst Laser destroyed the enemy, the reward window paused the
- * game with the rest of the volley queued, and every save then threw "Unregistered object" because the weapon and
- * its shots in flight still pointed at the removed ship. A save must drop what is aimed at a ship that is gone.
+ * The first shot of a Burst Laser destroys the enemy, the reward window pauses the
+ * game with the rest of the volley queued, and a save must not throw "Unregistered object" because the weapon and
+ * its shots in flight still point at the removed ship: a save must drop what is aimed at a ship that is gone.
  */
 internal object GameplaySave8Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -25,7 +25,7 @@ internal object GameplaySave8Checks {
         }
     }
 
-    /** The same crash with a beam: its aim still pointed at the removed ship (Hull Beam firing as the enemy went). */
+    /** The same case with a beam: its aim points at the removed ship (Hull Beam firing as the enemy goes). */
     private fun killMidBeam(main: MainGame, container: GameContainer): String {
         var state = BrowserGameplayParityDiagnostics.fresh(main, container)
         state.debugSpawnShip(state.eventManager.getShip("PIRATE"), Difficulty.NORMAL, 0, 71)

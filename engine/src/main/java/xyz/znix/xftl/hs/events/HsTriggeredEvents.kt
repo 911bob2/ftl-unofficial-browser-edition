@@ -56,7 +56,7 @@ class HsTriggeredEvent private constructor(@JvmField val def: TriggeredEventDefi
     @JvmField var reqLvl = 0
     @JvmField var triggered = false
 
-    /** WarningMessage: shown (the render workstream draws it) once the time left drops below [warningTime]. */
+    /** WarningMessage: shown (the render code draws it) once the time left drops below [warningTime]. */
     @JvmField var warningActive = false
     @JvmField var warningTime = -1f
 
@@ -276,7 +276,7 @@ class HsTriggeredEvent private constructor(@JvmField val def: TriggeredEventDefi
 object HsTriggeredEvents {
     @JvmField val eventList = HsGnuStringMap<HsTriggeredEvent>()
 
-    /** TriggeredEventGui::reset: the boxes are rebuilt (render workstream). */
+    /** TriggeredEventGui::reset: the boxes are rebuilt (render code). */
     @JvmField var guiReset = false
 
     /** TriggeredEvent::playerCloneCount, counted at the start of [updateAll]. */

@@ -5,8 +5,8 @@ import xyz.znix.xftl.f
 import kotlin.math.roundToInt
 
 /**
- * The desktop game's numeric font IDs, as registered by ResourceControl's font
- * loader (0x005c38d0) and read back from its live font map. IDs 6-8 resolve to
+ * The desktop game's numeric font IDs, as ResourceControl's font loader
+ * (0x005c38d0) registers them. IDs 6-8 resolve to
  * 9 and 11 to 12.
  *
  * freetype's printers (0x00596150) take the top of the first line: its baseline

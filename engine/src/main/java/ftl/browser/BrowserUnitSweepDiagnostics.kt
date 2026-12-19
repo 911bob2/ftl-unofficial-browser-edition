@@ -29,7 +29,7 @@ import xyz.znix.xftl.weapons.DroneBlueprint
 import kotlin.random.Random
 
 /**
- * Unit sweep (r27): every crew race and every drone blueprint of the loaded data (vanilla, Hyperspace or Multiverse)
+ * Unit sweep: every crew race and every drone blueprint of the loaded data (vanilla, Hyperspace or Multiverse)
  * spawned and put through what a race or drone can meet, with a save and a load of the run after every step, failing on
  * any exception (frame, drawing, save, load), a stuck state or an invalid value. Diagnostics only: nothing here changes
  * game logic. `unitSweepProbe(i)` runs case i (web/diagnostics.mjs `unit-sweep`, one record per case).
@@ -40,7 +40,7 @@ import kotlin.random.Random
  * suffocation, a fight with the intruders, a teleport to the enemy and back (and the teleporter's send), mind control
  * both ways, a transform to the next race and back (Hyperspace), death with the clone bay, death without, dismissal.
  *
- * Drone case (up to [dronesPerCase] blueprints): each drone in the player's drone slots and in the enemy's; deploy and
+ * Drone case (up to [Items.perDrone] blueprints): each drone in the player's drone slots and in the enemy's; deploy and
  * power against the other ship, an ion hit on the drone system, power back, destroyed, depowered, a jump away with the
  * drones out, a new enemy at the next beacon; its store tile and info box drawn.
  *

@@ -18,8 +18,8 @@ public sealed class StoredSession {
     public DateTime LastSeenUtc {get;set;}
     public DateTime ExpiresUtc {get;set;}
 }
-// Save model 1 (one account save, save slots, play lease): read-only since save model 2 (2026-10-29), kept for the
-// migration (SavesMigration) until a later release drops the tables.
+// Save model 1 (one account save, save slots, play lease): read-only under save model 2, kept for the
+// migration (SavesMigration).
 public sealed class PlayerSave {
     [Key] public string UserId {get;set;} = "";
     [ConcurrencyCheck] public long Revision {get;set;}
@@ -28,7 +28,7 @@ public sealed class PlayerSave {
     public string EngineBuild {get;set;} = "";
     public string AssetVersion {get;set;} = "";
     public DateTime UpdatedUtc {get;set;}
-    // The save slot whose run is in Run (2026-10-24); null means slot 1, the save every account had before slots.
+    // The save slot whose run is in Run; null means slot 1, the save every account had before slots.
     public int? ActiveSlot {get;set;}
 }
 // A save slot other than the active one keeps its run here ("parked"); the active slot's run stays in PlayerSave, so the
@@ -50,7 +50,7 @@ public sealed class SaveSnapshot {
     public long Revision {get;set;}
     public string Payload {get;set;} = "";
     public DateTime CreatedUtc {get;set;}
-    // "auto", "manual", "import" or "restore"; null for snapshots made before 2026-10-21.
+    // "auto", "manual", "import" or "restore"; null for snapshots made before the kind column existed.
     public string? Kind {get;set;}
     // Save slot of the run in Payload; null for slot 1 and snapshots made before save slots.
     public int? Slot {get;set;}
@@ -117,7 +117,7 @@ public sealed class LockOverride {
     public DateTime AtUtc {get;set;}
     public DateTime? AckUtc {get;set;}
 }
-// Save model 2's one profile per account and setup key: read only by the migration until a later release drops the table.
+// Save model 2's one profile per account and setup key: read only by the migration (SavesMigration).
 public sealed class SetupProfile {
     public string UserId {get;set;} = "";
     public string SetupKey {get;set;} = "";

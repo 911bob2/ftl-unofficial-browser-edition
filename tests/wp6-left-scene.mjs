@@ -1,8 +1,8 @@
 import {hangMs} from './lib/hang.mjs';
-// WP6 leftovers, vanilla: the backdrop, planet and background fleet the port picks for a seed, read from the debug
-// snapshot's "scene" next to a screenshot, to set against the native 1.6.14 captures (.build/wp6-left/native).
-// env REPLAYS="csv;csv" (a native start beacon's draws from the capture ring: backdrop pick, planet pick, x, y, turn) replays them instead (window.sceneReplay) and writes /out/replay-<n>.json/.png.
-// env SEEDS=<native layout seeds, from the capture ring> CLICKS="x,y;x,y" (map clicks of each seed's jumps, after the first open of the map).
+// Vanilla scene: the backdrop, planet and background fleet the port picks for a seed, read from the debug
+// snapshot's "scene" next to a screenshot, to set against recorded runs of the original 1.6.14.
+// env REPLAYS="csv;csv" (a start beacon's backdrop pick, planet pick, x, y, turn) draws those instead (window.sceneReplay) and writes /out/replay-<n>.json/.png.
+// env SEEDS=<layout seeds> CLICKS="x,y;x,y" (map clicks of each seed's jumps, after the first open of the map).
 // Output: /out/<seed>-<n>.json (snapshot) and /out/<seed>-<n>.png.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';

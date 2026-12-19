@@ -1,5 +1,5 @@
 // Native 1.6.9 Shields::CollisionTest/Real 60d840/60d980, ShipManager::CollisionMoving 499990;
-// shared rules checked in 1.6.14 Shields 6335b0/6336f0. HS GPL-3.0-or-later 1b05a07
+// shared rules as in 1.6.14 Shields 6335b0/6336f0. HS GPL-3.0-or-later 1b05a07
 // CustomDamage.cpp ShipManager::CollisionShield and ErosionEffect.cpp Shields::CollisionReal.
 package xyz.znix.xftl.weapons
 

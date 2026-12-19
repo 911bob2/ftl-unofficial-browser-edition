@@ -10,7 +10,7 @@ import xyz.znix.xftl.game.InGameState
 /**
  * ShipObject::HasEquipment as Hyperspace chains it, outermost first:
  *
- * - -1000: the Lua HAS_EQUIPMENT chain ([luaHasEquipment], set by the lua workstream), on advanced checks only;
+ * - -1000: the Lua HAS_EQUIPMENT chain ([luaHasEquipment], set by the Lua code), on advanced checks only;
  * - -100: the advanced names (ANY/ALL/SUM, SEC, SHIP, ACH, ITEM, difficulty, dlc, hull), `<req>` definitions, run and
  *   meta variables, on advanced checks only ([HsEvents.advancedCheck] non-zero);
  * - 0: cargo ([HsEvents.checkCargo]) and the highest artillery level;
@@ -26,7 +26,7 @@ object HsReq {
     /** CustomAugments.cpp HasEquipment (augment functions); hidden augments are counted here. Null until hs.ship sets it. */
     @JvmField var augmentHook: ((Ship, String) -> Int)? = null
 
-    /** CustomAchievementTracker::GetAchievementStatus for "ACH x" (-1 when locked); null until achievements exist. */
+    /** CustomAchievementTracker::GetAchievementStatus for "ACH x" (-1 when locked); null until HsShips installs HsAchievements. */
     @JvmField var achievementStatus: ((String) -> Int)? = null
 
     /** Diagnostics: each HasEquipment that reaches the HAS_EQUIPMENT hook (advanced checks): name, result. */

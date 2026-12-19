@@ -67,7 +67,7 @@ export function askSaveHyperspace(save) {
 
 /**
  * Hyperspace.ftl in this browser, asking before anything downloads: its size and source come from our server's catalogue
- * (Hyperspace may be hosted; Multiverse never is). tools: {catalogue(fresh), have(sha256), download(entry) -> true/false,
+ * (the server may offer Hyperspace, never Multiverse). tools: {catalogue(fresh), have(sha256), download(entry) -> true/false,
  * error(entry) -> message, signIn(), openMods()}. Resolves the catalogue entry once the file is here, or null.
  */
 export async function getHyperspace(tools) {

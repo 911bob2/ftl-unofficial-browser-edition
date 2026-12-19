@@ -54,7 +54,7 @@ object HsCrew {
         return eligible
     }
 
-    /** CrewStat::ESSENTIAL of a crew member (hs.crew/statcrew sets this; without it every crew member counts 0). */
+    /** CrewStat::ESSENTIAL of a crew member (the stat/crew code sets this; without it every crew member counts 0). */
     @JvmField var essential: ((LivingCrew) -> Float)? = null
 
     /**
@@ -115,8 +115,8 @@ object HsCrew {
 
     /**
      * The crew pick of a `<transformRace>` (CreateChoiceBox and ModifyResources hooks): lastSelectedCrewSeed (drawn
-     * if unset), the original SelectRandomCrew's draws, then HS's. The transformation itself is not ported yet
-     * (reported unsupported by the caller); the draws keep the stream as HS has it.
+     * if unset), the original SelectRandomCrew's draws, then HS's. ModifyResources' caller then transforms the crew
+     * member (HsCrewContent.eventTransformRace); the draws keep the stream as HS has it.
      */
     fun transformRacePick(game: InGameState, custom: CustomEvent): LivingCrew? {
         if (game.playerCrew.isEmpty()) return null

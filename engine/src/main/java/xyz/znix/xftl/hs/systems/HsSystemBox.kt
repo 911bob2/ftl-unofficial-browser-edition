@@ -53,7 +53,7 @@ class HsSystemBox private constructor(@JvmField val system: AbstractSystem, @Jvm
         fun of(system: AbstractSystem, powerPos: IPoint): HsSystemBox? {
             if (!HS.luaActive) return null
             // SystemControl::OnLoop rebuilds every box when ShipManager is set, and clears it:
-            // AddSystem sets it (oracle sweep-world-y1: one CONSTRUCT_SYSTEM_BOX round the frame after AddSystem, none
+            // AddSystem sets it (as in the original: one CONSTRUCT_SYSTEM_BOX round the frame after AddSystem, none
             // after a RemoveSystem, which rebuilds at once)
             val ship = system.room?.ship
             if (ship != null && ship.isPlayerShip && added.remove(ship) != null) rebuild(ship)
@@ -158,8 +158,8 @@ class HsSystemBox private constructor(@JvmField val system: AbstractSystem, @Jvm
 
         /**
          * CommandGui::LinkShip (SystemControl::CreateSystemBoxes) when a run's player ship comes into play: its boxes are
-         * made then, not when the bar is first drawn (oracle sweep-world-y1: no CONSTRUCT_SYSTEM_BOX for a handler
-         * registered later until the next AddSystem). Called every frame of the run.
+         * made then, not when the bar is first drawn (as in the original, a handler registered later gets no
+         * CONSTRUCT_SYSTEM_BOX until the next AddSystem). Called every frame of the run.
          */
         @JvmStatic
         fun playerFrame(game: xyz.znix.xftl.game.InGameState) {
@@ -179,7 +179,7 @@ class HsSystemBox private constructor(@JvmField val system: AbstractSystem, @Jvm
         fun endRun() { playerShip = null; enemyShip = null; enemyBoxes.clear() }
 
         /**
-         * The target's system boxes (SystemBox with bPlayerUI false, oracle sweep-world-y1): made when a new enemy ship is
+         * The target's system boxes (SystemBox with bPlayerUI false, as in the original): made when a new enemy ship is
          * in play, one per system in vSystemList order at (165 + 30 * i, 515), CONSTRUCT_SYSTEM_BOX for each. Called every
          * frame of the run.
          */

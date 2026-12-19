@@ -1,6 +1,5 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 (lua/modules/hyperspace.i and graphics.i members, the wiki's
-// Lua-Hyperspace-Module and Lua-Graphics-Module) and from FTL 1.6.14's own behaviour; verified against the oracle
-// rows of tools/hs-oracle/tracer/data/hs_oracle/sweep-ui.lua.
+// Lua-Hyperspace-Module and Lua-Graphics-Module) and from FTL 1.6.14's own behaviour.
 package xyz.znix.xftl.hs.lua
 
 import org.lwjgl.opengl.GL11
@@ -15,7 +14,7 @@ import xyz.znix.xftl.rendering.Colour
 class LuaButtonArray(val type: Int, val owner: LuaStruct) : LuaTyped { override val luaType get() = type }
 
 /**
- * Round 14 slice C (UI and drawing): the Lua members the earlier work packages left out. Buttons made with `new`
+ * UI and drawing Lua members not registered elsewhere. Buttons made with `new`
  * (GenericButton/Button/TextButton fields and the Button image/primitive arrays), the GL_* state calls of CSurface on
  * the WebGL layer, WindowFrame drawing, Settings hotkeys, SoundControl mixes, CApp exit, Animation strips and the
  * armed-weapon members of WeaponControl.
@@ -94,7 +93,7 @@ object LuaAdaptersSweepUi {
     }
 
     private fun buttons() {
-        // Button() (GenericButton's constructor): position at INT_MIN, an empty hit box (the oracle's TextButton() rows; Button() reads INT_MIN too)
+        // Button() (GenericButton's constructor): position at INT_MIN, an empty hit box (as the original's TextButton() and Button() constructors leave them)
         LuaReg.method(A.M_new_Button, LuaMethod {
             val b = LuaStructs.create(A.T_Button)
             LuaStructs.setFields(sub(b, A.A_GenericButton_position), Int.MIN_VALUE.toDouble(), Int.MIN_VALUE.toDouble())
@@ -226,14 +225,14 @@ object LuaAdaptersSweepUi {
     private const val TB_LABEL = -22
     private const val TB_FONT = -23
 
-    /**
-     * TextButton::OnInit(Point pos, Point size, int cornerInset, TextString *label, int font): the button at [pos] with the
-     * hit box of its size; OnRender draws the chamfered fill (inactive, selected or normal colour) and the centred label.
-     */
     private val TB_BLUE = Colour(58 / 255f, 127 / 255f, 1f, 1f)
     private val TB_DISABLED = Colour(160 / 255f, 163 / 255f, 171 / 255f, 0.8f)
     private val TB_TEXT = Colour(23 / 255f, 44 / 255f, 62 / 255f, 1f)
 
+    /**
+     * TextButton::OnInit(Point pos, Point size, int cornerInset, TextString *label, int font): the button at [pos] with the
+     * hit box of its size; OnRender draws the chamfered fill (inactive, selected or normal colour) and the centred label.
+     */
     private fun textButton() {
         val own = { o: Any? -> o is LuaStruct && o.luaType == A.T_TextButton }
         methodFor("TextButton.OnInit", own, LuaMethod {
@@ -253,7 +252,7 @@ object LuaAdaptersSweepUi {
             val p = LuaStructs.fields(sub(b, A.A_GenericButton_position))
             // TextButton::InitColors leaves a script's button white, blue (58,127,255) while hovered or selected, and a
             // translucent grey (the colour 160,163,171 at 0.8: over black 128,130,137, over white 179,181,188) when not active;
-            // the label is (23,44,62) (oracle tbutton, tbutton2)
+            // the label is (23,44,62) (as in the original)
             val colour = when {
                 !flag(b, A.A_GenericButton_bActive) -> TB_DISABLED
                 flag(b, A.A_GenericButton_bSelected) || flag(b, A.A_GenericButton_bHover) -> TB_BLUE
@@ -283,7 +282,7 @@ object LuaAdaptersSweepUi {
      * Draw(x, y, w, h, ref) makes a frame of that rectangle, draws it with Draw(ref) and frees it.
      */
     private fun windowFrame() {
-        // WindowFrame(x, y, w, h): the rect and the three primitives FTL builds (all triangle fans: oracle outline.type 6)
+        // WindowFrame(x, y, w, h): the rect and the three primitives FTL builds (all triangle fans: outline.type 6)
         LuaReg.method(A.M_new_WindowFrame, LuaMethod {
             val f = LuaStructs.create(A.T_WindowFrame)
             LuaStructs.setFields(sub(f, A.A_WindowFrame_rect), arg.int(1).toDouble(), arg.int(2).toDouble(), arg.int(3).toDouble(), arg.int(4).toDouble())
@@ -324,8 +323,8 @@ object LuaAdaptersSweepUi {
 
     /**
      * CSurface's GL state calls on WebGL. Every change first draws what is queued (batched rectangles, bulk renderers), so
-     * it applies to later draws only. The stencil mode and its (ref, mask) are remembered as FTL does (globals at
-     *..) for Push/PopStencilMode; scripts that leave a state set get it reset after the render event
+     * it applies to later draws only. The stencil mode and its (ref, mask) are remembered as FTL does (in globals)
+     * for Push/PopStencilMode; scripts that leave a state set get it reset after the render event
      * ([resetAfterEvent]), where FTL would carry it into the engine's next draw.
      */
     private class GlState {
@@ -490,7 +489,7 @@ object LuaAdaptersSweepUi {
         method("SettingValues.GetHotkey", LuaMethod { ret.num(binding(arg.str(2) ?: "")?.let { LuaEvents.sdlKey(it.keyID) } ?: 0) })
         method("SettingValues.GetHotkeyName", LuaMethod {
             val g = LuaAdapters.inGame()
-            // SDL's key name, upper case (a printable key is its character); "None" for a hotkey with no key or an unknown name (oracle rows)
+            // SDL's key name, upper case (a printable key is its character); "None" for a hotkey with no key or an unknown name (as in the original)
             ret.str(binding(arg.str(2) ?: "")?.let { b ->
                 val sdl = LuaEvents.sdlKey(b.keyID)
                 if (sdl in 33..126) sdl.toChar().uppercaseChar().toString() else g?.translator?.get(b.text)?.uppercase()
@@ -515,7 +514,7 @@ object LuaAdaptersSweepUi {
             val spec = (sample as? xyz.znix.xftl.game.FTLSound)
             if (spec == null) return@LuaMethod ret.num(0)
             // hyperspace.i passes the volume straight to PlaySoundMix (0x5d5160): above 0 it is the channel's volume, 0 or
-            // less (scripts pass -1, as HS's own calls do) the sound's own sounds.xml volume (FTLSound.playAt, U4)
+            // less (scripts pass -1, as HS's own calls do) the sound's own sounds.xml volume (FTLSound.playAt)
             val inst = try { sample.playAt(arg.float(3)) } catch (e: IllegalArgumentException) { null } // a looping sound has no one-shot play
             if (inst == null) return@LuaMethod ret.num(0)
             val ch = nextChannel++
@@ -535,7 +534,7 @@ object LuaAdaptersSweepUi {
             val bytes = df?.getOrNull(arg.str(2) ?: "")?.let { f -> df.read(f) }
             if (bytes == null) ret.str(null) else ret.str(String(bytes, Charsets.ISO_8859_1))
         })
-        // GetFontData returns a freetype::font_data: the freetype bindings belong to the language and font slice
+        // GetFontData returns a freetype::font_data: the freetype bindings belong to the language adapters
     }
 
     private fun animation() {
@@ -634,7 +633,7 @@ object LuaAdaptersSweepUi {
      * mind-control icons first), OnRenderPath the green destination box while a player crew member walks
      * (iShipId 0, away from its goal by half a pixel or more; HS also takes a mind-controlled enemy while the
      * player has MIND_ORDER), RenderSkillUpAnimation the skill-up icons (none run in the browser engine).
-     * Installed after slice A's adapters (LuaAdaptersMore).
+     * Installed after the crew adapters (LuaAdaptersMore).
      */
     @JvmStatic
     fun installCrewRender() {
@@ -642,7 +641,7 @@ object LuaAdaptersSweepUi {
         LuaReg.method(A.M_CrewMember_OnRender, LuaMethod {
             val c = crew(arg.obj(1)); val g = HsLua.graphics
             // outlineOnly: the selection outline alone, nothing for a crew member that is neither selected nor hovered
-            // (oracle sw3-crewr2 q0); false: outline and body, as the ship draws them
+            // (as in the original); false: outline and body, as the ship draws them
             val outlineOnly = arg.bool(2)
             if (c != null && g != null && (!outlineOnly || c.room.ship.sys.shipUI.isCrewHighlighted(c))) {
                 LuaGraphics.flushQuads()
@@ -682,8 +681,8 @@ object LuaAdaptersSweepUi {
         })
         LuaReg.num(A.A_CrewMember_lastLevelUp, NumGet { o -> ((o as? xyz.znix.xftl.crew.LivingCrew)?.lastLevelUp?.ordinal ?: 0).toDouble() },
             NumSet { o, v -> (o as? xyz.znix.xftl.crew.LivingCrew)?.lastLevelUp = xyz.znix.xftl.crew.Skill.values().getOrNull(v.toInt()) })
-        // vCrewList: the crew, then the crew drones not deployed yet (AbstractIndoorsDrone.hsIdlePawn); those read
-        // bDead, IsDead, no room, at 0,0 and not Functional (oracle sw4-cdrone d0-c3)
+        // vCrewList: the crew, then the crew drones not deployed yet (AbstractIndoorsDrone.hsIdlePawn); those count
+        // as dead, in no room, at 0,0 and not functional (as in the original)
         LuaReg.obj(A.A_ShipManager_vCrewList, ObjGet {
             LuaViews.cached(it!!, A.A_ShipManager_vCrewList) { o -> ListView(A.T_vector_CrewMember, A.T_CrewMember) { crewList(o as xyz.znix.xftl.Ship) } }
         })
@@ -797,13 +796,13 @@ object LuaAdaptersSweepUi {
     private fun weaponControl() {
         val slotAttr = A.A_WeaponControl_armedSlot
         LuaReg.num(slotAttr, NumGet { armedSlot().toDouble() }, NumSet { _, v -> slotOverride = v.toInt(); slotEngineAt = engineSlot() })
-        // armedWeapon and armedSlot are separate fields in FTL: writing one leaves the other as it was (oracle w-setweapon, w-setnil)
+        // armedWeapon and armedSlot are separate fields in FTL: writing one leaves the other as it was (as in the original)
         LuaReg.obj(A.A_WeaponControl_armedWeapon, ObjGet {
             if (weaponIsSet && engineSlot() == weaponEngineAt) weaponOverride
             else {
                 weaponIsSet = false
                 // an armed targetable artillery (ArtilleryBox, aim_artillery hotkeys) is armedWeapon with armedSlot -1
-                // (oracle sweep-world-y1 y-armed)
+                // (as in the original)
                 LuaAdapters.inGame()?.shipUI?.hsArmedArtillery()?.let { return@ObjGet it.hsWeapon }
                 val slot = engineSlot()
                 if (slot < 0) null else LuaAdapters.inGame()?.player?.hardpoints?.getOrNull(slot)?.weapon
@@ -819,7 +818,7 @@ object LuaAdaptersSweepUi {
         for (name in listOf("ArmamentControl.SelectArmament", "WeaponControl.SelectArmament")) methodFor(name, weapons, LuaMethod {
             LuaAdapters.inGame()?.shipUI?.weaponHotkeyPressed(arg.int(2), false); 0
         })
-        // ArmamentControl::SwapArmaments(a, b) is an empty virtual, but WeaponControl's swaps the two weapons (oracle w-order)
+        // ArmamentControl::SwapArmaments(a, b) is an empty virtual, but WeaponControl's swaps the two weapons (as in the original)
         for (name in listOf("ArmamentControl.SwapArmaments", "WeaponControl.SwapArmaments")) methodFor(name, weapons, LuaMethod {
             LuaAdapters.inGame()?.player?.weapons?.swapSlots(arg.int(2), arg.int(3)); 0
         })

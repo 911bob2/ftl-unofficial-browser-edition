@@ -17,14 +17,11 @@ import kotlin.math.atan2
 import kotlin.math.sqrt
 
 /**
- * Round 33 (a player's report: "the stage 3 power surge behaves very weird and not all of the lasers go towards the
- * ship", Hyperspace on Android): the flagship's power surges.
+ * The flagship's power surges.
  *
  * - ShipManager::PrepareSuperBarrage (1.6.14 0x4a6a90; Hyperspace's hook in CustomBoss.cpp) makes every shot with the
  *   ship's centre as its position, a random room centre of the target as its target and a random heading; the shot
  *   leaves on the heading and, entering the target's space, Projectile::EnterDestinationSpace turns it to that target.
- *   Under Hyperspace the surge's shots kept the far point of their outgoing heading as their target, so in the
- *   player's space each flew on in a random direction and passed the ship by (Multiverse's flak pieces too).
  */
 internal object GameplayParityR33SurgeChecks {
     private const val DT = 1f / 30f
@@ -286,9 +283,9 @@ internal object GameplayParityR33SurgeChecks {
     }
 
     /**
-     * Evidence (hsRuntimeProbe "r33-surge [stage] [layouts|all] [frames]"): the stage's fight in each layout, every surge
-     * over [frames] frames from a first surge 1 s away; JSON rows per layout, PNG frames 12 and 30 frames after each of
-     * the first two surges.
+     * Screenshots (`hsRuntimeProbe("r33-surge [stage] [layouts|all] [frames]")`): the stage's fight in each layout, every
+     * surge over the given number of frames (default 2700) from a first surge 1 s away; JSON rows per layout, PNG frames
+     * 12 and 30 frames after each of the first two surges.
      */
     fun trace(main: MainGame, container: GameContainer, graphics: Graphics, args: List<String>): String = keepingLayout(main) {
         val stage = args.getOrNull(0)?.toIntOrNull() ?: 3

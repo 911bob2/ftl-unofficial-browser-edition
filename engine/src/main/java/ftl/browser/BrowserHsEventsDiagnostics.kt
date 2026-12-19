@@ -13,26 +13,26 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
 
 /**
- * Events workstream check (`BrowserEngine.hsEventsProbe`): plays a seeded Hyperspace run the way an oracle session
- * does (tools/hs-oracle sessions: `pick EVENT n` presses the n-th shown choice of EVENT's box, `jump x,y` opens the
+ * Events check (`BrowserEngine.hsEventsProbe`): plays a seeded Hyperspace run by a fixed
+ * script (`pick EVENT n` presses the n-th shown choice of EVENT's box, `jump x,y` opens the
  * star map and jumps to that beacon, `sector` takes the upper next-sector node at an exit beacon; between boxes the
- * oracle autoplay's interventions run: a hostile enemy is destroyed (console DELETE, ShipManager::Blowup), boarders
- * on the player ship die (HS_ORACLE.repel), a store window closes) and returns one JSON line per choice box (event, shown choices and their types,
- * non-zero variables, resources, location), the same facts the oracle's tracer records, for
- * tools/hs-events/compare-oracle.py. Test-only; needs HS data. Leaves the engine at the main menu.
+ * autoplay interventions run: a hostile enemy is destroyed (console DELETE, ShipManager::Blowup), boarders
+ * on the player ship die, a store window closes) and returns one JSON line per choice box (event, shown choices and their types,
+ * non-zero variables, resources, location), compared with a recorded run of the original. Test-only; needs HS data.
+ * Leaves the engine at the main menu.
  */
 object BrowserHsEventsDiagnostics {
     private const val DT = 0.05f
 
     /**
-     * [script]: tab-separated lines; the first is `seed<TAB>ship<TAB>difficulty (0-2)[<TAB>autoplay][<TAB>rng=N]`
-     * (autoplay: the oracle autoplay's interventions run while waiting; rng: the simulation's random start, default the
+     * [scriptText]: tab-separated lines; the first is `seed<TAB>ship<TAB>difficulty (0-2)[<TAB>autoplay][<TAB>rng=N]`
+     * (autoplay: the autoplay interventions run while waiting; rng: the simulation's random start, default the
      * run seed), then `pick<TAB>EVENT<TAB>n`, `jump<TAB>x,y`, `sector`, `wait<TAB>seconds` or `lua<TAB>code`.
      *
      * The run seed fixes the map and the events, not the fights: combat draws from the simulation stream
-     * ([BrowserRandom]), which a page starts from its clock. Without a fixed start the same script played a fight
-     * differently on every run (the original does too: its two oracle recordings of mv-seed-12345 take different hull
-     * damage in the same fight), and a rare outcome (the crew lost while the script waits for the FTL drive) failed it.
+     * ([BrowserRandom]), which a page starts from its clock. Without a fixed start the same script plays a fight
+     * differently on every run (the original does too: two runs of one seed take different hull
+     * damage in the same fight), and a rare outcome (the crew lost while the script waits for the FTL drive) fails it.
      */
     fun run(main: MainGame, container: GameContainer, graphics: Graphics, scriptText: String): String {
         if (!HS.active) return "SKIP hs-events: Hyperspace is not active"
@@ -41,8 +41,8 @@ object BrowserHsEventsDiagnostics {
         val rng = BrowserRandom.snapshot()
         var boxes = 0
         var lastBox: String? = null
-        // The boxes made since the last press: an oracle autoplay record also lists boxes that closed by themselves
-        // (no text, nothing after them); its key press then went nowhere.
+        // The boxes made since the last press: a recorded run of the original also lists boxes that close by themselves
+        // (no text, nothing after them); a key press there goes nowhere.
         val madeSince = HashSet<String>()
         fun line(o: Obj) { out.append(o.toString()).append('\n') }
         try {
@@ -78,7 +78,7 @@ object BrowserHsEventsDiagnostics {
                 lastBox = name
                 madeSince.add(name)
             }
-            // A fixed start for the simulation's random streams (as the twin probe's `rng`): the same script plays the
+            // A fixed start for the simulation's random streams (as the `rng` option): the same script plays the
             // same on every run, whatever the page drew before.
             val rngSeed = lines[0].drop(3).firstOrNull { it.startsWith("rng=") }?.substring(4)?.toLong() ?: lines[0][0].toLong()
             BrowserRandom.restore((rngSeed xor 0x5DEECE66DL).toString())
@@ -103,7 +103,7 @@ object BrowserHsEventsDiagnostics {
                             if (closed > 40) break
                             if (++waited > 2400) return finish(out, "FAILED pick $event: open box is ${game.shipUI.diagnosticDialogue?.hsOpenEvent} (last made $lastBox)", boxes)
                         }
-                        // A few frames with the box open, as a player (and the oracle's key presses) takes: ON_TICK
+                        // A few frames with the box open, as a player's key press takes: ON_TICK
                         // callbacks (MV's on_new_game, value trackers) run between boxes in the original too.
                         if (closed > 40) {
                             line(Obj().put("k", "skip").put("event", event))
@@ -151,7 +151,7 @@ object BrowserHsEventsDiagnostics {
                             if (++waited > 6000) return finish(out, "FAILED sector: window=${game.shipUI.isWindowOpen} ftl=${game.player.isFtlReady} ${stuck(game)}", boxes)
                         }
                         val from = game.currentBeacon.sector
-                        // The oracle: the star map (StarMap::Open), NEXT SECTOR, then the upper of the next sectors.
+                        // The star map (StarMap::Open), NEXT SECTOR, then the upper of the next sectors.
                         game.shipUI.openJumpMap()
                         game.shipUI.tutorialJumpWindow ?: return finish(out, "FAILED sector: the map did not open", boxes)
                         main.render(container, graphics)
@@ -196,8 +196,8 @@ object BrowserHsEventsDiagnostics {
                     // Debugging aid: run a Lua chunk in the session's state (`lua<TAB>code`), record its error if any.
                     "lua" -> line(Obj().put("k", "lua").put("error", xyz.znix.xftl.hs.lua.HsLua.runString("hs-events", step[1])))
                     // Draw counts of EventGenerator::CreateEvent(name, level, ignoreUnique=true) from fixed seeds
-                    // (`createdraws<TAB>level<TAB>seed,seed..<TAB>name...`, names outer, seeds inner, in one frame), as the
-                    // oracle's Hyperspace.setRandomSeed + Hyperspace.Event:CreateEvent + random32 measures them. A level
+                    // (`createdraws<TAB>level<TAB>seed,seed..<TAB>name...`, names outer, seeds inner, in one frame), compared with
+                    // the original's draw counts for the same seeds and events. A level
                     // written `N:unique` passes ignoreUnique=false (unique events are used up, texts consumed).
                     "createdraws" -> {
                         val level = step[1].substringBefore(':').toInt()
@@ -302,9 +302,9 @@ object BrowserHsEventsDiagnostics {
     private var autoplay = false
 
     /**
-     * The oracle autoplay's interventions while no box is open (it waits for a quiet second first): a store window
+     * The autoplay interventions while no box is open (it waits for a quiet second first): a store window
      * closes, a hostile enemy blows up (console DELETE: ShipManager::Blowup of the current target), boarders aboard
-     * the player ship die (HS_ORACLE.repel: DirectModifyHealth(-9999) for each crew member with iShipId != 0).
+     * the player ship die (DirectModifyHealth(-9999) for each crew member with iShipId != 0).
      */
     private fun intervene(game: InGameState, line: (Obj) -> Unit) {
         if (!autoplay) return
@@ -313,7 +313,7 @@ object BrowserHsEventsDiagnostics {
         if (window is xyz.znix.xftl.game.DialogueWindow || game.isPlayerJumping) { idle = 0; return }
         if (++idle < 20) return
         if (window is xyz.znix.xftl.game.StoreWindow) {
-            // ships workstream: the store's contents, compared with the oracle's store screenshots.
+            // The store's contents, compared with store screenshots of the original.
             val st = window.store
             val contents = Obj()
             st.hs?.let { hs ->
@@ -344,7 +344,7 @@ object BrowserHsEventsDiagnostics {
         }
     }
 
-    /** The sector's beacons (position and event name) and its type, as the tracer's state.map.locs. */
+    /** The sector's beacons (position and event name) and its type, compared with a recorded run of the original. */
     private fun map(game: InGameState, o: Obj): Obj {
         val sector = game.currentBeacon.sector
         o.put("sectorType", xyz.znix.xftl.hs.events.HsEvents.descriptionType(sector.info))
@@ -376,7 +376,7 @@ object BrowserHsEventsDiagnostics {
             .put("scrap", p.scrap).put("hull", p.health).put("weapons", p.hardpoints.mapNotNull { it.weapon?.type?.name })
             .put("augs", p.augments.map { it.name }))
         o.put("questSeed", HsSeeds.questSeed)
-        // ships workstream: the current enemy, compared with the tracer's ship_gen lines (.build/ships/compare-enemies.py).
+        // The current enemy, compared with the ships a recorded run of the original meets.
         game.enemy?.let { e ->
             o.put("enemy", Obj().put("bp", e.type.name).put("hull", e.maxHealth).put("crew", e.crew.size).put("automated", e.isAutomated)
                 .put("systems", e.systems.map { "${it.blueprint.type}:${it.energyLevels}" }.sorted()))

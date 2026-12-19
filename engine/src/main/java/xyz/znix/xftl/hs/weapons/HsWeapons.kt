@@ -41,7 +41,7 @@ object HsWeapons {
      */
     @JvmStatic fun nextSpaceId(): Int = xyz.znix.xftl.hs.crew.HsCrew.nextSelfId()
 
-    /** The weapon tags and rules this workstream implements (taken off the capability report). */
+    /** The weapon tags and rules this package implements (taken off the capability report). */
     @JvmStatic
     fun registerImplemented() {
         HsCapability.implement(

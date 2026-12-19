@@ -16,12 +16,12 @@ class ProjectileNativeFields {
     var broadcastTarget = false
     /**
      * Projectile::flashTracker: the constructor (0x4598e0) makes it a 2 s tracker, SetLoop(true, 0) and Start(0)
-     * (the HS oracle reads time 2, loop and running on a fresh laser). Projectile::OnRender advances it natively;
+     * (in Hyperspace a fresh laser's tracker is 2 s, looping and running). Projectile::OnRender advances it natively;
      * here only a script's OnRender does.
      */
     val flashTracker = ProjectileDeathAnimation().also { it.time = 2f; it.loop = true; it.running = true; it.frameCount = 0 }
     /** Targetable::hostile / targeted. */
-    var hostile = true  // the HS oracle reads true for every family right after construction
+    var hostile = true  // true for every family right after construction
     var targeted = false
 }
 

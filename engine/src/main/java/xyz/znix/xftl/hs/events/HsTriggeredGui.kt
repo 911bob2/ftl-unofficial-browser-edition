@@ -18,7 +18,7 @@ import xyz.znix.xftl.rendering.StandardTooltip
  *
  * `TriggeredEventGui::CreateBoxes` lays the boxes out (rebuilt when [HsTriggeredEvents.guiReset] is set);
  * `ShipStatus::OnRender` draws the default, scrap and top-right boxes then every warning, and
- * `CombatControl::RenderTarget` the combat boxes translated by [normalBoxPos] / [bossBoxPos].
+ * `CombatControl::RenderTarget` the combat boxes translated by ([normalBoxX], [normalBoxY]) / ([bossBoxX], [bossBoxY]).
  */
 object HsTriggeredGui {
     /** TriggeredEventGui::normalBoxPos / bossBoxPos (`<combatTimerPosition>` / `<combatBossTimerPosition>` overrides). */
@@ -261,7 +261,7 @@ object HsTriggeredGui {
     private fun createWarning(game: InGameState, w: TriggeredEventWarningDefinition): WarningFlasher {
         val text = if (w.text.isLiteral) w.text.data else game.translator[w.text.data]
         // WarningMessage::InitText takes the colour in 0-255 units; the glow is the red one for HS's default colour
-        // (253, 84, 70) and the white one for any other (the oracle: a green, a blue and a pure red warning glow white).
+        // (253, 84, 70) and the white one for any other (in the original a green, a blue and a pure red warning glow white).
         val c = w.textColor
         val isDefault = c[0] == 253f && c[1] == 84f && c[2] == 70f
         val colour = if (isDefault) GlowColour.RED else GlowColour.WHITE

@@ -7,7 +7,7 @@ import ftl.browser.BrowserXml
 
 /**
  * Hyperspace/mod gate. Every Hyperspace call site checks [active] (or [luaActive]) first, so vanilla play reads
- * one static field and runs nothing else; see .build/hs/PLAN.md I2.
+ * one static field and runs nothing else.
  */
 object HS {
     /** Any mod archive is loaded (content mods included). */
@@ -89,7 +89,7 @@ object HS {
     /** Unsupported tags/APIs seen in the loaded mods: key "kind|where|name" -> count. */
     val capability = LinkedHashMap<String, Int>()
 
-    /** Record a Hyperspace feature the engine does not implement yet; logged once per key (debug log). */
+    /** Record a Hyperspace feature the engine does not implement; logged once per key (debug log). */
     @JvmStatic
     @JvmOverloads
     fun unsupported(kind: String, where: String, name: String, count: Int = 1) {

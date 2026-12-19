@@ -5,7 +5,7 @@ import ftl.browser.BrowserXml
 import org.jdom2.Document
 
 /**
- * Loading mod data the vanilla loaders would reject. Vanilla play takes exactly the old path (one [HS.modded] read);
+ * Loading mod data the vanilla loaders would reject. Vanilla play runs the loaders unchanged (one [HS.modded] read);
  * in a modded session a bad item is dropped and recorded (`HS.unsupported("parse", file, ...)`) instead of stopping the
  * engine, as FTL+HS skip or tolerate what they cannot use.
  */
@@ -39,7 +39,7 @@ object HsLoad {
     @JvmField
     var wrapped = 0
 
-    /** Files the up-front check missed: their strict parse failed first (and logged CSP errors). Should stay 0. */
+    /** Files the up-front check missed: their strict parse failed first (and logged CSP errors). Normally 0. */
     @JvmField
     var wrappedLate = 0
 
@@ -55,7 +55,7 @@ object HsLoad {
     }
 
     /**
-     * An element a vanilla loader rejects by name. Vanilla: false (the caller fails as before); modded: true after
+     * An element a vanilla loader rejects by name. Vanilla: false (the caller fails); modded: true after
      * recording it, and the caller skips it (FTL's parsers ignore names they do not read).
      */
     @JvmStatic

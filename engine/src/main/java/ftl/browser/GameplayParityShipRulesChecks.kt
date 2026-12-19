@@ -126,7 +126,7 @@ internal object GameplayParityShipRulesChecks {
         return "scrap"
     }
 
-    /** RandomAmount::Get: the range widens by one on every draw, an unset range returns its minimum. */
+    /** The RandomAmount roll: the range widens by one on every draw, an unset range returns its minimum. */
     private fun asteroidRanges(): String {
         val range = AsteroidEnvironment.Range(5, 10)
         repeat(50) {

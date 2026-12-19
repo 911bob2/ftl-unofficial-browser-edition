@@ -2,7 +2,7 @@
 // CombatDrone, BoarderPodDrone, HackingDrone, SuperShieldDrone, ShipRepairDrone, DroneSystem, DroneControl,
 // DroneBlueprint, HackingSystem::drone; ShipManager drone methods) and lua/LuaLibScript.cpp (pDroneTypes /
 // pSpaceDroneTypes). Member semantics follow FTL 1.6.14 (SpaceDrone constructor 0x426930, Drone::SetDestroyed
-// 0x462110, DroneSystem::OnLoop 0x639a50) and the HS oracle (wp4-drone-body).
+// 0x462110, DroneSystem::OnLoop 0x639a50) and Hyperspace as the original runs it.
 package xyz.znix.xftl.hs.lua
 
 import xyz.znix.xftl.Ship
@@ -22,7 +22,7 @@ object LuaAdaptersDrones {
     /** SpaceDrone::_targetable (a drone as something to aim at): Targetable's own fields live here. */
     class DroneTargetable(val drone: NativeDrone) : LuaTyped {
         override val luaType get() = A.T_Targetable
-        // Targetable::type: 3 for a space drone, 6 for the hacking and boarding pods (oracle wp4-drone-body).
+        // Targetable::type: 3 for a space drone, 6 for the hacking and boarding pods (as in the original).
         @JvmField var type = if (drone.type.type == DroneBlueprint.DroneType.HACKING || drone.type.type == DroneBlueprint.DroneType.BOARDER) 6.0 else 3.0
         @JvmField var hostile = true
         @JvmField var targeted = false
@@ -101,7 +101,7 @@ object LuaAdaptersDrones {
         }, ObjSet { o, v -> val p = pointArg(v); set(d(o), p.xf, p.yf) })
     }
 
-    /** A Pointf member the engine does not model: kept on the body with its constructor value. */
+    /** A Pointf member read from [live] where the engine has it, else kept on the body from its constructor value. */
     private fun storedPoint(id: Int, x: Float, y: Float, live: ((NativeDrone) -> FPoint?)? = null) =
         pointMember(id, { b -> live?.invoke(b) ?: b.points.getOrPut(id) { xyz.znix.xftl.math.MutFPoint(x, y) } },
             { b, px, py -> b.points.getOrPut(id) { xyz.znix.xftl.math.MutFPoint(x, y) }.set(px, py) })
@@ -229,7 +229,7 @@ object LuaAdaptersDrones {
         method(A.M_Drone_GetDeployed) { ret.bool(d(arg.obj(1)).luaDeployed) }
         method(A.M_Drone_NeedsRoom) { ret.bool(!d(arg.obj(1)).isSpaceDrone) }
         method(A.M_Drone_SetSlot) { 0 }
-        // CrewDrone::Destroyed is true while the crew drone is not out (oracle: an equipped, undeployed repair drone).
+        // CrewDrone::Destroyed is true while the crew drone is not out (as in the original).
         method(A.M_Drone_Destroyed, A.M_BoarderPodDrone_Destroyed) { val b = d(arg.obj(1)); ret.bool(b.bDead || (!b.isSpaceDrone && !b.luaDeployed)) }
         method(A.M_Drone_GetWorldLocation) {
             val b = d(arg.obj(1))
@@ -313,11 +313,10 @@ object LuaAdaptersDrones {
         }
     }
 
-    /** A weapon target counts while its ship is in play and not destroyed (oracle wp4-drone-fight: false once bDestroyed). */
     /**
-     * A target ship counts while it is in the fight, destroyed or not: oracle wp4-drone-fight-system reads
-     * HasTarget/CanBeDeployed true until the drone system recalls the drone 181 ticks after the hull reached 0
-     * (ShipManager.bDestroyed is set 2 ticks after it); the engine drops the ship from the fight at that point.
+     * A target ship counts while it is in the fight, destroyed or not: in the original
+     * HasTarget/CanBeDeployed stay true until the drone system recalls the drone, a few seconds after the
+     * hull reached 0; the engine drops the ship from the fight at that point.
      */
     private fun alive(s: Ship?): Boolean = s != null && s.sys.isShipPresent(s)
 
@@ -353,7 +352,7 @@ object LuaAdaptersDrones {
         LuaReg.obj(A.A_SpaceDrone_movementTarget, ObjGet { shipTargetable(d(it).movementTarget) }, ObjSet { o, v -> d(o).movementTarget = targetShip(v) })
         storedBool(A.A_SpaceDrone_poweredLastFrame, false) { b -> ext(b)?.poweredLastFrame }
         storedBool(A.A_SpaceDrone_deployedLastFrame, false) { b -> ext(b)?.deployedLastFrame }
-        // bFire and pause keep their last values once the drone is undeployed (oracle: a rebuilt defence drone).
+        // bFire and pause keep their last values once the drone is undeployed (in the original: a rebuilt defence drone).
         storedBool(A.A_SpaceDrone_bFire, false, keep = true) { b -> (b.instance as? DefenceDrone)?.fireReady }
         // A drone that never stops at a destination counts its pause down to zero on its first loop.
         storedNum(A.A_SpaceDrone_pause, { -1.0 }, { b -> if (b.instance !is CombatDrone && flown(b)) 0.0 else null }, keep = true)
@@ -390,7 +389,7 @@ object LuaAdaptersDrones {
         storedNum(A.A_SpaceDrone_desiredAimingAngle, { -1.0 }, { b -> (b.instance as? DefenceDrone)?.let { if (it.goalAngle < 0f) -1.0 else Math.toDegrees(it.goalAngle.toDouble()) }
             ?: (b.instance as? CombatDrone)?.nativeDesiredAimingAngle?.toDouble() }, keep = true)
         LuaReg.obj(A.A_SpaceDrone_message, ObjGet { null }, ObjSet { _, _ -> })
-        // A drone without a weapon has GetWeaponBlueprint("")'s default blueprint (oracle: non-nil, name '').
+        // A drone without a weapon has GetWeaponBlueprint("")'s default blueprint (as in the original: a blueprint with an empty name).
         LuaReg.obj(A.A_SpaceDrone_weaponBlueprint, ObjGet { d(it).type.weaponBlueprint ?: DefaultWeaponBlueprint })
         LuaReg.num(A.A_SpaceDrone_lifespan, NumGet { d(it).lifespan.toDouble() }, NumSet { o, v -> d(o).lifespan = v.toInt() })
         storedBool(A.A_SpaceDrone_bLoadedPosition, false)
@@ -593,7 +592,7 @@ object LuaAdaptersDrones {
             ret.bool(slot >= 0 && (!b.luaPowered || s.setDronePower(slot, false)))
         }
         method(A.M_DroneSystem_RemoveDrone) { ret.obj(ds(arg.obj(1)).luaRemoveDrone(arg.int(2)), A.T_Drone) }
-        // ShipSystem::ForceDecreasePower / ForceIncreasePower (WP5 owns ShipSystem; only while nothing registered them):
+        // ShipSystem::ForceDecreasePower / ForceIncreasePower (only while nothing else registered them):
         // the system gives up (takes) up to n bars of reactor power; true when any bar moved.
         fun forcePower(id: Int, up: Boolean) {
             if (LuaReg.methods[id] == null) method(id) {
@@ -618,7 +617,7 @@ object LuaAdaptersDrones {
         alias(A.M_DroneSystem_ForceIncreasePower, A.M_ShipSystem_ForceIncreasePower)
         alias(A.M_DroneSystem_RemoveBatteryPower, A.M_ShipSystem_RemoveBatteryPower)
         alias(A.M_DroneSystem_SetBonusPower, A.M_ShipSystem_SetBonusPower)
-        // Shields' ShipSystem overrides (WP5 owns Shields): only where nothing registered them yet.
+        // Shields' ShipSystem overrides: only where nothing registered them yet.
         fun aliasIfMissing(to: Int, from: Int) { if (LuaReg.methods[to] == null) alias(to, from) }
         aliasIfMissing(A.M_Shields_ForceDecreasePower, A.M_ShipSystem_ForceDecreasePower)
         aliasIfMissing(A.M_Shields_ForceIncreasePower, A.M_ShipSystem_ForceIncreasePower)
@@ -689,7 +688,7 @@ object LuaAdaptersDrones {
     private fun sm(o: Any?) = o as? Ship ?: throw LuaError("expected ShipManager")
 
     private fun shipManager() {
-        // ShipManager::AddSystem (WP5 owns ShipManager; registered here only while nothing else provides it):
+        // ShipManager::AddSystem (registered here only while nothing else provides it):
         // the system goes into the room the ship's blueprint has for it, at the blueprint's starting power.
         if (LuaReg.methods[A.M_ShipManager_AddSystem] == null) method(A.M_ShipManager_AddSystem) {
             val s = sm(arg.obj(1)); val name = xyz.znix.xftl.hs.systems.HsSystems.idToName(arg.int(2))

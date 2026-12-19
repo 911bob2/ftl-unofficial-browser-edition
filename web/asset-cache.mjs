@@ -35,7 +35,7 @@ export async function createAssetCache(manifest,fetchBytes,onProgress=()=>{}){
      if(stored){
       progress?.('Checking the game files in this browser…',{done:0,total:length});
       const bytes=await stored.arrayBuffer();
-      // Hashing the 138 MB bundle takes well under a second (about 70 ms with SHA extensions).
+      // Hashing the bundle takes well under a second.
       if(bytes.byteLength===length&&canVerify()&&await sha256(bytes)===hash)return bytes;
       await cache.delete(key);
      }

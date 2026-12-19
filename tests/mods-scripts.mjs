@@ -1,11 +1,11 @@
-// Mod scripts' io, os, debug and package in the website (sweep M1b, docs/HS_LUA.md "Files, programs and the sandbox"),
+// Mod scripts' io, os, debug and package in the website (docs/HS_LUA.md "Files, programs and the sandbox"),
 // Chromium and Firefox, against the disposable 8084 fixture. Our own Hyperspace-style test mod (no game content) lists
 // one script that writes a file and asks for a shell. Covers: "Ask before running" shows before the game starts, names
 // the mod and what it uses in plain words; Don't run goes back to the launcher with nothing started; Run starts it and
 // is kept (no second question); the script's file lands in this browser's private folder and outlives the session; the
 // sandbox holds (no shell, no path out); os.exit ends the game with a message naming the mod; the Mods panel shows its
 // Mod scripts section only once there is something in it: the folder's size with Clear, the allowed mod with Ask again.
-// The browser offers no switch out of the sandbox. Screenshots: MODSCRIPTS_OUT (default .build/mods-scripts).
+// The browser offers no switch out of the sandbox. Screenshots: MODSCRIPTS_OUT (default: mods-scripts in the output folder).
 import assert from 'node:assert/strict';
 import {mkdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -24,7 +24,7 @@ const out = process.env.MODSCRIPTS_OUT ?? '.build/mods-scripts';
 await mkdir(out, {recursive: true});
 const enc = new TextEncoder();
 const zip = entries => Buffer.from(zipSync(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, [enc.encode(v), {level: 6}]])), {mtime: new Date(Date.UTC(2026, 0, 1))}));
-const SCRIPT = `-- sweep M1b test script (our own)
+const SCRIPT = `-- test script (our own)
 M1B_TEST = {}
 local f = io.open('m1b-note.txt', 'w')
 M1B_TEST.wrote = f and f:write('written by a mod script') and f:close()

@@ -272,7 +272,7 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
         // set crewOpenDemand every update.
         crewOpenDemand = false
 
-        // OxygenSystem::UpdateAirlock (0x62cb00, from the per-room loop at 0x4a70xx): with an
+        // OxygenSystem::UpdateAirlock (0x62cb00, from ShipManager's per-room loop): with an
         // open airlock door in a room, a room above 10% oxygen is emptied at once (with the
         // whoosh sound); at or below that the door only leaks at 16%/s like any other drain,
         // which OxygenTransfer applies. Air transfer between non-airlock doors is handled
@@ -290,7 +290,7 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
         // The door counts as hacked if the system on either side of it is hacked
         // and the hacking system is at least powered on, or (for any door) if
         // the doors system is hacked with a hacking pulse.
-        // ShipManager::OnLoop (0x4ac...) sets the hack level of these doors every frame.
+        // ShipManager::OnLoop sets the hack level of these doors every frame.
         isHacked = ship.doorsSystem?.isHackActive == true ||
                 left?.system?.hackedBy?.isPoweredUp == true ||
                 right?.system?.hackedBy?.isPoweredUp == true
@@ -420,7 +420,7 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
 
         // This is used to animate the door opening and closing, selecting the
         // correct frame for its motion.
-        // forcedOpen draws the door's third frame (oracle hw-o2v); gotHit changes no picture.
+        // forcedOpen draws the door's third frame (as in the original); gotHit changes no picture.
         hsForcedIn?.invoke()
         hsGotHitIn?.invoke()
         val sheetX = if (forcedOpen.running) ROOM_SIZE * 3 else ROOM_SIZE * (stateAnimation * 4).toInt()
@@ -465,7 +465,7 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
             if (lockdownHealth < 1) endLockdown()
             return
         }
-        // Door::ApplyDamage: a door still forced open takes nothing (oracle hw-dh).
+        // Door::ApplyDamage: a door still forced open takes nothing (as in the original).
         hsForcedIn?.invoke()
         if (forcedOpen.running) return
         gotHit.start()
@@ -527,7 +527,7 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
         lockdownHealth = elem.getAttributeValue("browserLockdownHealth")?.toInt() ?: LOCKDOWN_HEALTH
         hsShardLeft = elem.getAttributeValue("hsShardLeft")?.toFloat() ?: 0f
         hsShardRight = elem.getAttributeValue("hsShardRight")?.toFloat() ?: 0f
-        // (Older saves also carry browserLockdownDamage, from a removed rule; it is ignored.)
+        // (Older saves also carry browserLockdownDamage; it is ignored.)
         damage = SaveUtil.getAttrInt(elem, "damage")
         scaledMax = 0
     }

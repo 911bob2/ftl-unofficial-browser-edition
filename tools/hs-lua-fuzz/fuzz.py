@@ -5,7 +5,7 @@
   python tools/hs-lua-fuzz/fuzz.py gen|build|push        one step
   python tools/hs-lua-fuzz/fuzz.py start --variant asan --minutes 30 [--name asan2] [--fork 2]
   python tools/hs-lua-fuzz/fuzz.py status                coverage lines and crash files on the device, processes
-  python tools/hs-lua-fuzz/fuzz.py pull                  logs, crash files and corpus into .build/android/hs-lua-fuzz
+  python tools/hs-lua-fuzz/fuzz.py pull                  logs, crash files and corpus into the output folder
   python tools/hs-lua-fuzz/fuzz.py repro FILE [--variant asan]   run one input, symbolize the report
   python tools/hs-lua-fuzz/fuzz.py min FILE [--variant asan]     minimise a crash input
   python tools/hs-lua-fuzz/fuzz.py stop                  stop every fuzzer on the device

@@ -9,9 +9,8 @@ import xyz.znix.xftl.rendering.Texture
 import java.io.StringReader
 
 /**
- * A strip's frames on its sheet, as the original finds them (player crash log, 2.1.1 Android: "Failed requirement" from
- * SpriteSheetSpec.getSprite drawing Multiverse's Vampweed Foreman in the debug console's crew list; the same strip is
- * the drone walking down in a run).
+ * A strip's frames on its sheet, as the original finds them (Multiverse's Vampweed Foreman, whose sheet height is not
+ * whole frames; the same strip is the drone walking down in a run).
  * - ImportAnimations (1.6.9 0x589de0) keeps the sheet's XML w and h and sets stripStartY = desc y * fh;
  *   Animation::InitPrimitives (0x59c5f0) samples v = 1 - (stripStartY + fh) / h to 1 - stripStartY / h. Rows count up
  *   from the declared bottom edge.

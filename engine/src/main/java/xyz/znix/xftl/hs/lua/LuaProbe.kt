@@ -133,7 +133,7 @@ function bench_counter() return counter end
             // ---- 4. semantics
             out.append(LuaSemantics.run()).append('\n')
             // ---- 5. SoundControl:PlaySoundMix's volume goes to PlaySoundMix (0x5d5160) as it is: -1 (0 or less) plays the
-            // sound at its sounds.xml volume, 0.25 sets the channel's volume (O-U4-1; U4's FTLSound.playAt)
+            // sound at its sounds.xml volume, 0.25 sets the channel's volume (FTLSound.playAt)
             (state.content.sounds as? xyz.znix.xftl.game.RealSoundManager)?.let { sounds ->
                 val e = HsLua.runString("snd.lua", "local s = Hyperspace.Global.GetInstance():GetSoundControl() s:PlaySoundMix('explosion1', -1, false) " +
                     "s:PlaySoundMix('explosion1', 0.25, false)")
@@ -145,8 +145,8 @@ function bench_counter() return counter end
                 out.append(if (ok) "PASS" else "FAIL").append(" PlaySoundMix volume: -1 -> ").append(own).append(", 0.25 -> ").append(quiet).append('\n')
                 check(ok) { "PlaySoundMix volume: -1 -> $own, 0.25 -> $quiet" }
             }
-            // ---- 6. Room.bBlackedOut is the room's darkness to the player (ShipManager::OnLoop 0x4a05b0 / CheckVision
-            // 0x491620 every frame; O-FU2-1): reads, a Lua write holding until the next frame, tempVision lighting a room once
+            // ---- 6. Room.bBlackedOut is the room's darkness to the player (1.6.9 ShipManager::OnLoop 0x4a05b0 / CheckVision
+            // 0x491620 every frame): reads, a Lua write holding until the next frame, tempVision lighting a room once
             out.append(blackout(main, container, state)).append('\n')
             out.append("PROFILE ").append(HsLua.profileJson(false).take(600))
             if (gateFailed) return "FAIL gate (0.5 ms per MV-sized frame)\n$out"

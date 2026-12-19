@@ -23,7 +23,7 @@ import xyz.znix.xftl.vanillasave.NativeImport
 /**
  * The save revision and the migrations of older runs (savegame.SaveMigrations, docs/SAVES.md), in the engine code the
  * app runs: the revision a run carries, which migrations a revision still needs, the wrapper that marks a run from
- * the original game, and migration 1 (release 2.1.1, report HS105) on a ship's crew. The loading of whole runs is the
+ * the original game, and migration 1 (release 2.1.1) on a ship's crew. The loading of whole runs is the
  * browser's check (gameplay-parity, GameplayParitySaveMigrationChecks), on the same shared code.
  */
 class SaveMigrationsTest {
@@ -64,7 +64,7 @@ class SaveMigrationsTest {
         // A real one-cell room, so the release can find its slot.
         val room = Room(ship, 0, 0, 0, 1, 1)
         set(crew, "room", room)
-        // Bound for its one cell already (the fixture ship has no path finder); the walk itself is checked in ps-fu6.
+        // Bound for its one cell already (the fixture ship has no path finder); the walk itself is checked in the browser's gameplay checks.
         set(crew, "pathingTarget", xyz.znix.xftl.math.RoomPoint(room, xyz.znix.xftl.math.ConstPoint.ZERO))
         set(crew, "health", 100f)
         set(crew, "ownerShip", ship)

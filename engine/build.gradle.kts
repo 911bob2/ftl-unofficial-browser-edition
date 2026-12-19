@@ -29,9 +29,9 @@ teavm {
 }
 
 // TeaVM's runtime fills a Java exception's stack through an optional decoder only when a global of the decoder's name is
-// a function (`typeof $rt_decodeStack === "function"`). The minifier renames that undeclared global to a short name like
-// any other, and a browser global of the same name then answers the check: one build named it HID, Chromium's WebHID
-// interface, and every exception threw "Illegal constructor" (the game did not start). No page defines the decoder, so
+// a function (`typeof $rt_decodeStack === "function"`). The minifier renames that undeclared global like any other,
+// and a short name can match a browser global (HID, Chromium's WebHID interface, makes every exception throw
+// "Illegal constructor"). No page defines the decoder, so
 // the check is made false, padded to its own length so the source map's columns stay right.
 tasks.named("generateJavaScript") {
     doLast {

@@ -287,7 +287,7 @@ public class PNGDecoder {
     }
 
     /**
-     * Writes one unfiltered row of pixels pixels in fmt at the buffer's position. line8 (16-bit images) and
+     * Writes one unfiltered row of [pixels] pixels in fmt at the buffer's position. line8 (16-bit images) and
      * palLine (indexed images below 8 bits) are scratch rows of the right size.
      */
     private void emitRow(ByteBuffer buffer, byte[] rawLine, byte[] line8, byte[] palLine, int pixels, Format fmt) {

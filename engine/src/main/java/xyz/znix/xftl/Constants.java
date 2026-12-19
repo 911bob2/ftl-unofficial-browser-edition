@@ -36,7 +36,7 @@ public class Constants {
 
 
     public static final Colour SYS_ENERGY_ACTIVE = new Colour(100, 255, 100);
-    // Empty reactor/system bar outlines are white in the original's HUD captures.
+    // Empty reactor/system bar outlines are white in the original's HUD.
     public static final Colour SYS_ENERGY_DEPOWERED = new Colour(255, 255, 255);
     public static final Colour SYS_ENERGY_BROKEN = new Colour(255, 50, 50);
     public static final Colour SYS_ENERGY_SABOTAGE = new Colour(252, 53, 49);
@@ -52,7 +52,7 @@ public class Constants {
     public static final Colour WEAPONS_ITEM_DESELECTED = new Colour(150, 150, 150);
     public static final Colour WEAPONS_ITEM_EMPTY = new Colour(190, 190, 190);
     public static final Colour WEAPONS_ITEM_BACKING = new Colour(100, 100, 100, 64);
-    // The armed weapon card's outline in the original's captures.
+    // The armed weapon card's outline in the original.
     public static final Colour WEAPONS_ITEM_SELECTED = new Colour(243, 255, 230);
     public static final Colour WEAPONS_ITEM_CHARGED = new Colour(120, 255, 120);
     public static final Colour WEAPONS_ITEM_TARGETING = new Colour(255, 120, 120);

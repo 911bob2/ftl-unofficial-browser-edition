@@ -56,7 +56,7 @@ class DroneBlueprint(xml: Element) : Blueprint(xml) {
     }
 
     /**
-     * DroneBlueprint::targetType: [nativeTargetType] (wp4-drone-body oracle, HS 1.6.9 + MV; ps-b3 for `<level>`).
+     * DroneBlueprint::targetType: [nativeTargetType] (as in Hyperspace 1.6.9 with MV, `<level>` too).
      * Hyperspace's ProcessDroneBlueprint hook (CustomDrones.cpp) then goes through every `<target>`: ASTEROIDS 2,
      * SOLID 5, ALL 6.
      */
@@ -76,7 +76,7 @@ class DroneBlueprint(xml: Element) : Blueprint(xml) {
     // The size of the icon, as it should appear in the UI. This is for roughly
     // positioning them, and obviously different drones are different sizes.
     // These are mostly guessed, I couldn't find anywhere to measure them and
-    // disassembling the UI code to look for this seems a bit excessive.
+    // looking for this in the original's UI code seems a bit excessive.
     val iconSize: ConstPoint = when (type) {
         // TODO find some logic behind this - is it the laser arm
         //  in defence drones that make them taller?
@@ -157,7 +157,7 @@ class DroneBlueprint(xml: Element) : Blueprint(xml) {
     }
 
     companion object {
-        /** RenderIcon's tint for the indoor drones' colour layer (DAT_0091a590). */
+        /** RenderIcon's tint for the indoor drones' colour layer (the global at 0x0091a590). */
         private val ICON_LAYER_COLOUR = Colour(100, 255, 100)
     }
 

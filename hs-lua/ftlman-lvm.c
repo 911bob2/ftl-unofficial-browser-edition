@@ -1,7 +1,7 @@
 /* The Lua 5.3.6 VM (third_party/lua-5.3.6/src/lvm.c, included unchanged) for ftlman-lua.wasm, with the rule Lua 5.4
  * (ftlman's Lua) has for strings in arithmetic: the arithmetic and bitwise instructions take numbers only, so a
  * string operand goes to the string metatable's arithmetic metamethods (ftlman.c), which keep integer strings
- * integers ("10" + 1 is 11, not 11.0). 'for' loop values and number equality convert as before (5.4 does too).
+ * integers ("10" + 1 is 11, not 11.0). 'for' loop values and number equality convert as in 5.3 (5.4 does too).
  * lvm.c's two conversion macros are chosen by the operand's name: rb and rc (instruction operands) skip strings;
  * a use under any other name fails to compile.
  * Lua switches hooks off inside __gc, so a finalizer's loop would never reach the instruction limit: the count hook runs

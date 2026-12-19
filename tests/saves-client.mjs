@@ -2,7 +2,7 @@
 // in-memory account that answers like server/CloudSaves.cs (revisions, If-Match, locks with override and
 // lock_overridden, tombstones, limits). Covers offline play then sync, fetch, both conflict choices, lock
 // override with the overridden instance's notice, another tab of the same browser, deletion elsewhere and a save's profile syncing with its run.
-// savecore.js: SAVECORE_JS, a local build (docker build --target savecore-js -o type=local,dest=.build/savecore-js .) or
+// savecore.js: SAVECORE_JS, a local build (docker build --target savecore-js -o type=local,dest=<dir> .) or
 // the app image's copy (/app/wwwroot/savecore).
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';

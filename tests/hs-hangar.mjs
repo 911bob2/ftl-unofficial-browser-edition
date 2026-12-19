@@ -1,7 +1,7 @@
 import {hangMs} from './lib/hang.mjs';
-// WP2 hangar check (Hyperspace): boot the real launch path, open the hangar from the main menu and capture the
+// Hyperspace hangar check: boot the real launch path, open the hangar from the main menu and capture the
 // frames of the custom ship select UI (achievement strip, victory-type strip, reactor box and counts, augment pager,
-// tooltips) into $HSH_OUT (default .build/hs-hangar). Asserts the snapshot only; frames are compared with the oracle by eye.
+// tooltips) into $HSH_OUT (default: hs-hangar in the build folder). Asserts the snapshot only; the frames are for comparison with the original.
 //   [FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload>] node /app/tests/hs-hangar.mjs
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -50,10 +50,10 @@ try{
  await page.waitForTimeout(1500);
  console.log('PASS hangar open');
  await shot('hangar-1');
- // The seed box (HS Seeds.cpp), the oracle session ps-s1-seed's steps: hover, active, typed, Backspace, done (UNLOCKS
+ // The seed box (HS Seeds.cpp), the script's steps: hover, active, typed, Backspace, done (UNLOCKS
  // DISABLED), Start hovered, cleared, left empty.
  if(session){
-  // The canvas itself at 1280x720, as tools/ui-capture.mjs reads it, for frames.py against the oracle's shots.
+  // The canvas itself at 1280x720, for a frame comparison with the original's screenshots.
   // CSSOM writes, not a style tag: the page's CSP has no 'unsafe-inline'.
   const fitStyle={position:'fixed',left:'0',top:'0',width:'1280px',height:'720px','z-index':'2147483647','aspect-ratio':'auto'};
   const before=await page.evaluate(fit=>{const s=document.getElementById('game').style,old=s.cssText;for(const [k,v] of Object.entries(fit))s.setProperty(k,v,'important');return old;},fitStyle);

@@ -185,8 +185,8 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         // ship reveals its room and the rooms that share a wall with it, door
         // or not, as though they had sensors - so intruders can be found even
         // with no sensors installed, unpowered, hacked or nebula-blocked.
-        // Oracle ps-fu2-sl (the MV Kestrel, sensors broken, a slug in each of 17 rooms): every lit room shares a wall
-        // with the slug's; 11 of them have no door to it (the native 1.6.14 hangar shows the same, ps-s1 S1-8).
+        // In the original (1.6.14 and Multiverse), every room a Slug lights shares a wall with its room, many with no
+        // door to it.
         if (ship.isPlayerShip) {
             if (crew.any { it.isTelepathic && (it as? xyz.znix.xftl.crew.LivingCrew)?.ownerShip === ship }) {
                 playerHasVision = true
@@ -258,7 +258,7 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         }
     }
 
-    /** [wallAlpha]: the walls do not fade with a cloak (the oracle's cloaked ship keeps them opaque), only [alpha]'s rest. */
+    /** [wallAlpha]: the walls do not fade with a cloak (the original's cloaked ship keeps them opaque), only [alpha]'s rest. */
     fun render(g: Graphics, selected: Boolean, alpha: Float, wallAlpha: Float = alpha) {
         renderFloorPart(g, alpha)
         renderSystemPart(g)
@@ -275,7 +275,7 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         drawFloor(g, alpha)
 
         // Hyperspace room animations (HsRoomAnims): layer 0 after the floor (Ship::OnRenderFloor hook: under the
-        // room's interior images and system icon, oracle r2-ships 14-rhyme), 1 before the breaches, 2 after them
+        // room's interior images and system icon, as in the original), 1 before the breaches, 2 after them
         val hsAnims = xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.render.HsRoomAnims.has(ship)
         if (hsAnims && playerHasVision) xyz.znix.xftl.hs.render.HsRoomAnims.renderRoom(g, this, 0)
     }
@@ -437,7 +437,7 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
     /**
      * The system icon: ShipManager::OnRender draws every system's ShipSystem::OnRender (the icon in its state's
      * colour) after Ship::OnRenderWalls, over the room's floor stages, its breaches, sparks and fires and Hyperspace's
-     * layer 0-2 room animations (oracle sweep-crew4-render: the medbay cross over the praetor's layer-1 spores).
+     * layer 0-2 room animations (in the original the medbay cross lies over the praetor's layer-1 spores).
      */
     fun renderSystemIcon(g: Graphics) {
         system?.drawRoom(g)
@@ -801,7 +801,7 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         if (config.obstructionPoint != null) {
             obstructions.add(config.obstructionPoint)
             // ShipManager::AddSystem (1.6.9 0x49ca00) fills the medbay / clonebay machine's slot (both sides) only on
-            // the player's ship (iShipId 0): an enemy's crew may stand there (MV oracle: MU_TRAVELING_MERCHANT_*
+            // the player's ship (iShipId 0): an enemy's crew may stand there (in the original MV's MU_TRAVELING_MERCHANT_*
             // start with four <crew> members in their 2x2 medbay).
             if (ship.isPlayerShip)
                 obstructionSlots.add(pointToSlot(config.obstructionPoint))
@@ -914,7 +914,7 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         // a two-peron room; we need to update the slots between
         // each crew reserving a slot).
         for (crew in ship.crew) {
-            if (crew.hsKilled) continue // Lua Kill: dead (bDead) with its slot emptied, until the loop drops it
+            if (crew.hsKilled) continue // a script's Kill: dead with its slot emptied, until the loop drops it
             addCrewReservedSlot(conflicts, crew.mode, crew)
         }
     }

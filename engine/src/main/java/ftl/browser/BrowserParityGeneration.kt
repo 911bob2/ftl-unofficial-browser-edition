@@ -11,9 +11,8 @@ import xyz.znix.xftl.sys.GameContainer
 
 /**
  * Diagnostics only: the sector tree, the beacon map and every created event
- * for given seeds, as JSON in the shape of the native extractor
- * (`.build/gameplay-1to1/tools/native_extract.py`), so a harness can diff
- * this engine against the original's memory for the same seeds.
+ * for given seeds, as JSON, so a test can diff
+ * this engine against the original's generation for the same seeds.
  *
  * Input (all numbers are ints):
  *   {"treeSeed":N,"layoutSeed":N,"difficulty":0|1|2,"sector":0,"usedNames":["..."]}
@@ -26,7 +25,7 @@ import xyz.znix.xftl.sys.GameContainer
  * a "store" object: the store this engine makes for the current player ship
  * from that stream state (sections in slot order, the boxes of each, the
  * resources, the repair price and the number of draws), for comparing with
- * the original's Store memory.
+ * the original's store for that state.
  */
 object BrowserParityGeneration {
     fun run(main: MainGame, container: GameContainer, json: String): String {

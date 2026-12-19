@@ -102,8 +102,8 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
             }
         }
         // CombatAI::DeactiveWeapons (1.6.9 0x605f40) then takes every artillery system's power with
-        // ForceDecreasePower(1) until it fails (HS oracle ps-b3-flag: each stage's wreck drops its artillery to 0 bars,
-        // the reactor free by 3 bars each). The weapons and drones of a destroyed ship are already off (shipDestroyed)
+        // ForceDecreasePower(1) until it fails (in Hyperspace each stage's wreck drops its artillery to 0 bars,
+        // which frees 3 reactor bars each). The weapons and drones of a destroyed ship are already off (shipDestroyed)
         // and keep their bars.
         for (art in ship.artillery) {
             var guard = art.powerSelected
@@ -111,7 +111,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
         }
         ship.hacking?.stopHacking()
 
-        // FUN_0049cb30 -> Shields::DrainSuperShield (0x631770): a ship that isn't fighting loses its super shield.
+        // 0x0049cb30 -> Shields::DrainSuperShield (0x631770): a ship that isn't fighting loses its super shield.
         if (ship.shields != null) {
             ship.superShield = 0
             ship.hsSuperShieldSet = 0
@@ -119,7 +119,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
 
         ship.mindControl?.stopMindControl()
 
-        // ShipAI +0xd8 and CrewAI +0x5c (FUN_00626360(0)): nobody is being sent to the other ship.
+        // ShipAI +0xd8 and CrewAI +0x5c (0x00626360 with 0): nobody is being sent to the other ship.
         ship.crewAI.resetTeleportBudget()
 
         chargeGoal.clear()
@@ -183,7 +183,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
         }
 
         if (stalemateReached() && !ship.browserJumping) {
-            // UpdateLocation1 0x61c885: CreateEvent("STALEMATE_SURRENDER", level 0, seed -1), the global stream.
+            // The call at 0x61c885: CreateEvent("STALEMATE_SURRENDER", level 0, seed -1), the global stream.
             val event = ship.sys.eventManager["STALEMATE_SURRENDER"]
             ship.sys.eventCreator.create(event, 0)?.let { ship.sys.shipUI.showEventDialogue(it) }
             return
@@ -358,7 +358,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
         init {
             for (system in systems) {
                 if (system.isPowerLocked) {
-                    // FUN_0063bc00: a locked system keeps whatever it has.
+                    // 0x0063bc00: a locked system keeps whatever it has.
                     level[system] = system.powerSelected
                     continue
                 }
@@ -420,7 +420,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
             if (bestSlot == -1)
                 return
 
-            // FUN_00636230: a weapon without missiles can't be powered, and it has to fit.
+            // 0x00636230: a weapon without missiles can't be powered, and it has to fit.
             val weapon = ship.hardpoints[bestSlot].weapon!!
             val draw = weapon.type.power
             if (!weapon.hasEnoughMissiles || !fits(weapons, draw))
@@ -596,12 +596,12 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
                     val aimed = chooseAimPoints(target, if (levels > 1) max(1, ready) else shots)
 
                     // The weapon fires the last target it was given first, while the original fires the first aim
-                    // point first (SetTargets 0x40d9a0 reverses the list), so hand the points out back to front.
+                    // point first (ProjectileFactory::Fire 0x40d9a0 reverses the list), so hand the points out back to front.
                     val handOut = handOutAimPoints(aimed, max(1, ready) * shots, perPoint).iterator()
                     weapon.fire { handOut.next() }
                     // ProjectileFactory::Fire copies the aim, reversed, into lastTargets; CombatAI never calls
-                    // ClearAiming, so they stay after the volley (HS oracle ps-m1 `lt`: 1 and 3 points after the
-                    // Basic Laser's and the Burst Laser II's volleys).
+                    // ClearAiming, so they stay after the volley (as in Hyperspace: one point per target the volley
+                    // needed).
                     weapon.hsLastAim = aimed.asReversed().toList()
                 }
 
@@ -636,7 +636,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
     fun setChargeGoal(weapon: AbstractWeaponInstance, goal: Int) { chargeGoal[weapon] = goal }
 
     /**
-     * Pick the rooms a weapon aims at. Every point comes from ChooseSystem (or a random room); a point that is
+     * Pick the rooms a weapon aims at. Every point comes from the system pick (or a random room); a point that is
      * already taken replaces the earlier one, so a weapon never aims twice at the same room.
      */
     private fun chooseAimPoints(target: Ship, count: Int): List<Room> =
@@ -718,7 +718,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
 
         /**
          * The order a weapon is given its [total] targets in: the weapon fires the last one first, so the aim points
-         * go out back to front, each repeated for [perPoint] shots (SetTargets 0x40d9a0 reverses the aim list).
+         * go out back to front, each repeated for [perPoint] shots (ProjectileFactory::Fire 0x40d9a0 reverses the aim list).
          */
         internal fun <T> handOutAimPoints(aimed: List<T>, total: Int, perPoint: Int): List<T> {
             return (0 until total).map { call -> aimed[min(max(0, total - 1 - call) / perPoint, aimed.size - 1)] }

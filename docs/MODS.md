@@ -1,6 +1,6 @@
 # Mods (Slipstream / ftlman archives)
 
-Status: experimental. The loader reproduces what **ftlman 0.7.4** writes into `ftl.dat`; which Hyperspace features
+The loader reproduces what **ftlman 0.7.4** writes into `ftl.dat`; which Hyperspace features
 the engine then implements is tracked separately (`hsCapabilityReport()`).
 
 ## Player flow
@@ -41,17 +41,15 @@ invisibly in the same grid cell (`fixedButton`, `.btn-fixed` in `web/styles.css`
 
 **One Launch button.** Play has a single **Launch FTL** button. It reads **Launch FTL with mods** while any mod is
 enabled and then launches with the enabled mods in their order; to play without mods the player turns them off. With
-none enabled it is the launch without mods, unchanged, and no mod code loads: the Mods panel mirrors each account's
-enabled archives into localStorage (`ftl-mods-enabled:<account>`, `web/mods-enabled.mjs`); a library from before the
-mirror is read once from IndexedDB (only when that database exists). With mods the stored list is read again at the
+none enabled it launches without mods and no mod code loads: the Mods panel mirrors each account's
+enabled archives into localStorage (`ftl-mods-enabled:<account>`, `web/mods-enabled.mjs`); without the mirror the
+enabled list is read once from IndexedDB (only when that database exists). With mods the stored list is read again at the
 click. "Play" on a save without mods turns the enabled mods off.
 
 **Accounts in one browser.** Archive files are shared by the accounts of a browser profile; each account has its own
 list. **Remove** (Your mods) takes the archive off this account's list; its file is deleted only when no other account
 lists it, and the confirmation says which. **Delete** (Mod files) deletes the file for everyone in this browser, after
 warning when another account still lists it, and detaches it from those lists (and their Launch button mirror).
-Before 2026-10-24 Delete only removed the file from the deleting account's list, so a file another account listed
-stayed with no message.
 
 Archives are stored in this browser (IndexedDB `ftl-mods`); nothing is uploaded. Any local mod file is accepted (size,
 zip and image limits, SafeXML and the Lua sandbox apply as to every file). It is **Verified** when its SHA-256 is a
@@ -68,8 +66,8 @@ sources). No mod content is in Git or the image. Per file the player picks:
 
 | Source | Who | Notes |
 | --- | --- | --- |
-| This server | Hyperspace: every signed-in role. Never Multiverse: we do not host it | Enforced by the server (`server/ModFiles.cs`, 403 `mod_not_permitted`); the file must be in the server's mods directory |
-| mega.nz | Multiverse (the official links from MV's forum thread) | Our own reader `web/mods/mega.mjs`; no MEGA library |
+| This server | Hyperspace: every signed-in role. Never Multiverse: it is not bundled; it comes from its own release | Enforced by the server (`server/ModFiles.cs`, 403 `mod_not_permitted`); the file must be in the server's mods directory |
+| mega.nz | Multiverse (the official links from MV's forum thread) | The project's own reader `web/mods/mega.mjs`; no MEGA library |
 | A local file | everyone, every file | Any file is accepted: the catalogue's (SHA-256 equal, whatever its name; for Hyperspace the GitHub release zip also works) is Verified, another is kept as a Custom mod and the row says it is not that file |
 
 Local-only visitors (no account) get the public catalogue
@@ -93,14 +91,14 @@ range (`<url>/<start>-<end>`) is decrypted with WebCrypto AES-128-CTR at its blo
 padded) give the file name. The integrity check is the catalogue SHA-256. The CSP adds only
 `connect-src https://g.api.mega.co.nz https://*.userstorage.mega.co.nz`.
 
-**MEGA's proof of work.** Under load MEGA's API answers HTTP 402 with `X-Hashcash: 1:<easiness>:<time>:<token>`. We
-answer it as MEGA's own public clients do (its web client `js/utils/api.js`, `gencash`; its SDK `src/hashcash.cpp`): a
+**MEGA's proof of work.** Under load MEGA's API answers HTTP 402 with `X-Hashcash: 1:<easiness>:<time>:<token>`. The
+client answers it as MEGA's own public clients do (its web client `js/utils/api.js`, `gencash`; its SDK `src/hashcash.cpp`): a
 4-byte prefix whose SHA-256 over prefix + the 48-byte token 262144 times (12 MiB) starts with a big-endian word at or
 below `((e & 63) * 2 + 1) << ((e >> 6) * 7 + 3)`, then the same request again with `X-Hashcash: 1:<token>:<prefix,
 base64url>`. MEGA's CORS rules allow that header from any page. The website hashes with WebCrypto, up to 4 digests at
 once (`web/mods/mega.mjs`), Android on up to 4 threads (`android/mods/.../Mega.kt`); both give up after 270 s per
 challenge (the token lives 300 s) and after three challenges for one request, with "try again later". The file still
-comes only from the official MEGA link; nothing is hosted by us.
+comes only from the official MEGA link; nothing is hosted here.
 
 **Downloads** (`web/mods/download.mjs`): ranges are fetched up to 2 (server) / 4 (MEGA) at a time, hashed
 incrementally in a worker and stored as parts in IndexedDB together with the resumable hash state, so a 712 MB file
@@ -115,13 +113,13 @@ full (checked with `navigator.storage.estimate` before starting and on QuotaExce
 local `ftl.dat`, same provider as vanilla), then starts the engine with:
 
 - `window.ftlFiles`: the vanilla map with merged files replaced/added (and ftlman's rare deletions applied).
-- `window.ftlModSession` (PLAN I1): `{hash, loader: 1, mods: [{name, version, sha256, size}], hyperspace,
+- `window.ftlModSession`: `{hash, loader: 1, mods: [{name, version, sha256, size}], hyperspace,
   hsVersion, scripts}`; `hash` = modSetHash = sha256 of `{"loader":1,"mods":[archive sha256 in order]}`;
   `hyperspace` = merged files contain `data/hyperspace.xml`; `scripts` = `<script>` paths of its `<scripts>` blocks.
 - Mod audio in the audio manifest, read lazily from the stored archive when first played.
 
 The merge result is cached per (mod set, game files, merge version); later launches skip the merge and only read
-the binary files from the stored archives. The Launch FTL button is unchanged and never loads mod code.
+the binary files from the stored archives. Launching without mods loads no mod code.
 
 ## Saves
 
@@ -180,7 +178,7 @@ a warning (`web/mods/hs-needed.mjs`, Android `mods/HyperspaceRule.kt`, the same 
   SHA-256 (any file name), or an archive whose own metadata title is "Hyperspace" (another build). Never by file name.
   Archives not on the device are not looked into.
 - **Quiet hint** in the mod picker while such a set is enabled (website: Your mods; Android: the picker of New save and
-  Advanced). The order hint (Hyperspace.ftl present but below) stays as it was.
+  a save's Mods, ⋯ > Mods). The order hint (Hyperspace.ftl present but below) is a separate hint.
 - **Warning**, once per start, never per toggle: "Hyperspace mod without Hyperspace", naming the mod, with **Enable
   Hyperspace**, **Run anyway** and Cancel. Website: Launch FTL with mods, Play on a save, New save's Create. Android: Play or
   Start on a save, New save's Create.
@@ -190,8 +188,8 @@ a warning (`web/mods/hs-needed.mjs`, Android `mods/HyperspaceRule.kt`, the same 
   still `verifying`: the official page (and Try again while verifying). A failed download: its error and Try again.
 - Then, **for a new save** (Launch with no save yet for the set, New save): Hyperspace.ftl is enabled first in the picker
   (website: the Mods panel opens with its row marked, and the start goes on to "No save for ..."; New save shows the new
-  list and Create goes on). **For a save that exists**: its mods change only through Advanced, so the next question is
-  **Change this save's mods** (Advanced opens with Hyperspace.ftl added first; nothing changes until the player confirms
+  list and Create goes on). **For a save that exists**: its mods change only through its Mods dialog (⋯ > Mods), so the next question is
+  **Change this save's mods** (that dialog opens with Hyperspace.ftl added first; nothing changes until the player confirms
   there, then the save starts) or **New save with Hyperspace** (website: the set with Hyperspace enabled and the start goes
   on; Android: New save with that list).
 
@@ -232,7 +230,7 @@ other Rust-only syntax is unsupported.
 
 Not replicated: ftlman's GUI-installed Hyperspace skips `example_layout_syntax.xml` (CLI and a user-added
 Hyperspace.ftl keep it; HS 1.23.2 never reads it); ZIP CRCs are not verified; ftlman's UTF-16 reader can corrupt a
-code unit split across read buffers, ours decodes correctly; inputs on which ftlman panics may produce output here.
+code unit split across read buffers, this port's decodes correctly; inputs on which ftlman panics may produce output here.
 
 ## Lua patch scripts (ftlman `X.append.lua`)
 
@@ -256,16 +254,16 @@ in [ANDROID.md](ANDROID.md).
   ftlman's Lua seeds its string hash randomly per run, so a script that iterates `pairs` over string keys can write a
   different order on every ftlman run (Outer Expansion 7.1.10 adds its two systems this way).
 - Safety (not in ftlman): its own module and Lua state; `load` reads text only; an instruction limit per script
-  (`LUA_LIMITS`: 1,000 million; every 16 bytes allocated or written count as one), which `pcall` cannot catch; 512 MB
+  (`LUA_LIMITS`: 1,000 million; every 16 bytes allocated or written count as one), which `pcall` cannot catch; 512 MiB
   for the Lua heap and the document trees together; trees are walked without recursion; the sibling loops ftlman's
   tree can form (ftlman then never finishes) fail with a message. A failing or stopped script fails the merge:
-  "Could not patch XML file `<target>` according to `<script>` from `<archive>`: `<error>`". The heaviest scripts seen
-  (Old Guard, Darkest Desire, Outer Expansion) use up to 6.5 million instructions and 36 MB each.
+  "Could not patch XML file `<target>` according to `<script>` from `<archive>`: `<error>`". Old Guard, Darkest Desire
+  and Outer Expansion stay far below these limits.
 - In the browser, scripts read files synchronously: the merge worker gets the base `.xml` and `.txt` files and every
   base file's size, and reads archive entries with FileReaderSync; other base files (images, audio) are not readable
   by scripts ("... is not available to patch scripts here").
 
-**Host interface** (for another host, e.g. a native build for Android). Build `hs-lua/ftlman.c` and
+**Host interface** (for another host, e.g. a native build for Android). Such a host builds `hs-lua/ftlman.c` and
 `hs-lua/ftlman-lvm.c` with Lua 5.3.6's core except `lvm.c` plus `lauxlib lbaselib lmathlib lstrlib ltablib`, using
 `-DLUA_COMPAT_MATHLIB -include hs-lua/hsconf.h` (`hs-lua/Dockerfile`). The module exports:
 
@@ -310,21 +308,23 @@ accept rather than what a strict reading of the format would:
   reported: the original would divide by its size of 0 when the list is used.
 - Files with several top-level elements, unknown element names, bad or odd PNGs and lenient numbers: see
   [HYPERSPACE.md](HYPERSPACE.md#capability-report-hscapability-browserenginehscapabilityreport) (load problems) and the
-  mod-fix round (`HsLoad`, `PNGDecoder`, `NativeNumbers`).
+  loaders' fallbacks in `HsLoad`, `PNGDecoder` and `NativeNumbers`.
 
 `hsCoreProbe` checks the three list rules above, and `hyperspace.xml`'s repeated `<seeds>` and `<defaults>` blocks, on
 names of its own (`BrowserHsDiagnostics.loaderRules`).
 
 ## Verification
 
-- `tests/mods-merge.mjs` (unit group): 69 append cases and the F1 fixture archives (`tests/fixtures/mods/`) against
+- `tests/mods-merge.mjs` (unit group): 69 append cases and the F1 fixture archives (`tests/fixtures/mods/f1.mjs`: the project's own small Slipstream mods over a
+  synthetic base) against
   outputs recorded from the real ftlman 0.7.4 binary (`tools/mods/ftlman-cases.mjs`, `tools/mods/f1-ground-truth.mjs`);
-  40 Lua patch-script cases and the L1 archives (scripts, mod.vfs, appends after scripts) against ftlman's `append`
+  40 Lua patch-script cases and the L1 archives (`tests/fixtures/mods/l1.mjs`: the project's own small mods with Lua patch
+  scripts; scripts, mod.vfs, appends after scripts) against ftlman's `append`
   and `patch` (`tools/mods/ftlman-lua-cases.mjs`, `tests/lib/mods-lua.mjs`).
 - `tools/mods/ftlman-lua-tests.mjs <ftlman source>` (developer): ftlman's own `lua/tests` against its recorded output.
 - `tests/mods-mega.mjs` (unit): MEGA links, AES-CTR at every range size and attribute decryption against a file
   encrypted as MEGA stores it, API/storage error mapping, resumable SHA-256.
-- `tests/mods-browser.mjs` (Menus, Chrome and Firefox, test catalogue of our F1 archives, fake MEGA): no automatic
+- `tests/mods-browser.mjs` (Menus, Chromium and Firefox, test catalogue of the F1 archives, fake MEGA): no automatic
   download, server and MEGA downloads in ranges with progress, source choice, blocked host / quota / removed / bad
   checksum / interrupted + resume / storage full, local files with any name (another file kept as Custom), preset
   dialog, External-user rules, launch progress, "No save for ..." (nothing created by the dialog or Cancel; "Use a save
@@ -335,29 +335,29 @@ names of its own (`BrowserHsDiagnostics.loaderRules`).
   vanilla row (mods switch), Play's Save line with Change and Show all saves, a save created and one renamed in another
   tab shown without a reload, and two accounts in one browser (B removes a shared file from its list, A keeps it; B
   deletes it with a warning and it leaves A's list). No native prompt, confirm or alert appears.
-- `tests/saves-browser.mjs` (Menus, Chrome and Firefox): Verified and Custom local files, a modded save synced with its
+- `tests/saves-browser.mjs` (Menus, Chromium and Firefox): Verified and Custom local files, a modded save synced with its
   ordered mod list, "missing mod: name, sha256" on another device (Play refuses), and a save's Mods dialog.
 - `tests/mods-security.mjs` (Security): signed-out and role rules on the server (External users get 403 for
-  Multiverse-rule files), CSP, the saves API (sign-in required; the old slot, lease and current-save endpoints answer 410),
+  Multiverse-rule files), CSP, the saves API (sign-in required; the slot, lease and current-save endpoints answer 410),
   and Lua patch scripts (`tests/lib/mods-lua-security.mjs`: absent libraries, locked metatables, no bytecode,
   instruction limit through pcall, memory limit, sibling loops and deep trees, mod.vfs bounds, merge error messages).
   `tests/server-security` checks the catalogue SHA-256 gate and the redistribution flag.
-- `tests/mods-ui.mjs` (Menus group, Chrome and Firefox): import, order, enable, launch, files map equal to the Node
+- `tests/mods-ui.mjs` (Menus group, Chromium and Firefox): import, order, enable, launch, files map equal to the Node
   merge, lazy mod audio, the modded save stored and synced under its setup, merge cache on reload, and an
   unchanged vanilla launch (no session, identical files map, no mod module requested).
 - `tools/mods/compare-ftlman.mjs` (developer, needs `ftl.dat` and the archives): every file of a merge against
   ftlman's patched `ftl.dat`. Hyperspace 1.23.2 and Hyperspace + Multiverse 5.5 Assets + 5.5.1 Data are
-  byte-identical (3,468 and 13,307 files), and so is every other mod set of the packaged runner (2026-11-06):
+  byte-identical (3,468 and 13,307 files), and so is every other mod set of the packaged runner:
   Vertex 6.4 with a tag test mod, Speed Control 1.0.0, SimpleGraphics with a test wrapper (over Hyperspace), and over
   Multiverse: Judge Blue Options 1.16 + Boon Selector 1.10.0, Fusion 0.1.6, Fusion + Alder's Additions 2.1.1, Hektar
   Bundle 0.1.7, Hektar + Universal Weapon Modularity 0.2, Jub 1.0.22, Trash Compactor Collection 1.1 (its five appends
-  to files Multiverse 5.5.1 no longer has are ignored with ftlman's warning), More Mannable Systems 2.1 and R&D 1.5.8. With Lua patch scripts, MV 5.5.1 + The Old Guard 3.4 + its System Patch
+  to files Multiverse 5.5.1 does not have are ignored with ftlman's warning), More Mannable Systems 2.1 and R&D 1.5.8. With Lua patch scripts, MV 5.5.1 + The Old Guard 3.4 + its System Patch
   Last and MV 5.5.1 + Darkest Desire 4.1.4 + its System Patcher are byte-identical (14,343 and 14,760 files);
   MV 5.5.1 + Outer Expansion 7.1.10 + its Patch After All is identical in 14,727 of 14,728 files, and
   `data/blueprints.xml` is identical once the two systems its script adds to 324 ships are in ftlman's order (`pairs`
   order, see Lua patch scripts).
 - Android: `RealModsTest` (`android/mods`, opt-in with `FTL_MODS_REAL`) merges the same sets with the Kotlin merge and
-  compares every file with the website's merge (`tools/mods/merge-manifest.mjs`); all 14 sets without Lua patch scripts
-  are equal (2026-11-06). The three with Lua patch scripts run through the device runner ([ANDROID.md](ANDROID.md#testing)).
+  compares every file with the website's merge (`tools/mods/merge-manifest.mjs`); every set without Lua patch scripts
+  must be equal. The three with Lua patch scripts run through the device runner ([ANDROID.md](ANDROID.md#testing)).
 - `tools/mods/build-modded-assets.mjs` (developer/test): a modded server-asset directory plus session JSON for the
   packaged test runner; production never serves it.

@@ -30,7 +30,7 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
         /** `CustomShipSelect::showShipAchievements`, toggled by the trophy icon; null = the hyperspace.xml value. */
         @JvmStatic var showShipAchievementsToggle: Boolean? = null
 
-        /** Where the shared InfoBox goes in the hangar. */
+        /** The hangar reactor box's top-left corner (y before HangarLayout.systemDy). */
         const val REACTOR_X = 335
         const val REACTOR_Y = 380
 

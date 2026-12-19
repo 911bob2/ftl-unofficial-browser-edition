@@ -14,7 +14,7 @@ class HackingNativeDrone(val hacking: Hacking, bp: DroneBlueprint) : NativeDrone
     init {
         // HackingSystem constructor (0x62d9a0, call at 0x62daca): HackingDrone::SetCurrentLocation (0x4520f0) puts
         // the drone (currentLocation and startingPosition) at the centre of the system's room shape, so it reads a
-        // real point before its first launch (oracle wp4-drone-body hacking-drone: 420,175).
+        // real point before its first launch.
         hacking.room?.pixelCentre?.let { storedLocation.set(it.x.toFloat(), it.y.toFloat()) }
     }
 

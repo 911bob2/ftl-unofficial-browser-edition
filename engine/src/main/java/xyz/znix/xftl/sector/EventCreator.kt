@@ -65,7 +65,7 @@ class EventCreator(private val game: InGameState) {
 
     /**
      * A ship's ending event (destroyed, deadCrew, gotaway, surrender, escape):
-     * WorldManager::UpdateLocation1 (0x61b930) and PauseLoop call CreateEvent
+     * WorldManager::OnLoop (0x61b930) and PauseLoop call CreateEvent
      * (0x5df690) with the world level and the ship event's seed
      * (WorldManager+0x1218), which reseeds the global stream first. A ship
      * without a known seed continues the global stream (seed -1).

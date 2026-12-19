@@ -1,6 +1,6 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 (lua/modules/hyperspace.i: the std::unordered_map /
 // unordered_multimap templates, Hyperspace.* module names, CustomLockdownDefinition / LockdownShard_Extend, CustomEvent,
-// src/game/Ship/CustomLockdowns.cpp) and the oracle rows of tools/hs-oracle/tracer/data/hs_oracle/sweep-world.lua.
+// src/game/Ship/CustomLockdowns.cpp).
 package xyz.znix.xftl.hs.lua
 
 import xyz.znix.xftl.hs.crew.HsColour
@@ -49,7 +49,7 @@ class LuaShardExtend private constructor(@JvmField val shard: xyz.znix.xftl.layo
 }
 
 /**
- * Round 14 slice B Lua names: the module-level functions and constants, the `new_*` constructors of every class (value
+ * World Lua names: the module-level functions and constants, the `new_*` constructors of every class (value
  * objects for the data types, empty containers, inert objects for the native game classes), the std::map / multimap
  * template methods, CustomLockdownDefinition and LockdownShard_Extend, CustomEvent.unlockShip, ChoiceBox.choiceBoxes.
  */
@@ -140,12 +140,12 @@ object LuaAdaptersSweepWorld {
     }
 
     /** getSkillBonus(skill, level): FTL's table of the bonus per crew skill and level. */
-    @JvmStatic fun skillBonus(skill: Int, level: Int): Double { // also CrewMember::GetSkillModifier (sweep A)
+    @JvmStatic fun skillBonus(skill: Int, level: Int): Double { // also CrewMember::GetSkillModifier (LuaAdaptersSweepCrew)
         if (skill < 0 || skill > 5) return 0.0
         return SKILL_BONUS[skill][level.coerceIn(0, 3)].toDouble()
     }
 
-    // The oracle row `skillBonus` (sweep-world.lua): skill (0 pilot..5) by level 0..3; any other skill is 0.
+    // As the original's skillBonus reads: skill (0 pilot..5) by level 0..3; any other skill is 0.
     private val SKILL_BONUS = arrayOf(
         floatArrayOf(0f, 5f, 7f, 10f), floatArrayOf(0f, 5f, 7f, 10f), floatArrayOf(1f, 1.1f, 1.2f, 1.3f),
         floatArrayOf(1f, 0.9f, 0.85f, 0.8f), floatArrayOf(1f, 1f, 1.1f, 1.2f), floatArrayOf(1f, 1f, 1.1f, 1.2f),
@@ -387,7 +387,7 @@ object LuaAdaptersSweepWorld {
     // ------------------------------------------------------------------------------------------------------ events
 
     // CombatControl::selectedRoom / selectedSelfRoom: the room under the pointer on the enemy / player ship, set by
-    // CombatControl::MouseMove (oracle sweep-world-ex1: room 5 at (665, 380), -1 over the systems bar). A script's write
+    // CombatControl::MouseMove (-1 over the systems bar, as in the original). A script's write
     // lasts until the pointer moves.
     private class RoomOverride(@JvmField val value: Int, @JvmField val x: Int, @JvmField val y: Int)
     private val roomOverrides = HashMap<Int, RoomOverride>()
@@ -408,7 +408,7 @@ object LuaAdaptersSweepWorld {
                 if (o != null && o.x == LuaEvents.mouseX && o.y == LuaEvents.mouseY) o.value.toDouble() else roomUnderPointer(self).toDouble()
             }, NumSet { _, v -> roomOverrides[attr] = RoomOverride(v.toInt(), LuaEvents.mouseX, LuaEvents.mouseY) })
         }
-        // CombatControl::playerShipPosition: the screen point of the player ship's room-space origin (oracle: 350, 170).
+        // CombatControl::playerShipPosition: the screen point of the player ship's room-space origin.
         // A field scripts may write (whole or one coordinate); the written point stays (see [shipPos]).
         LuaReg.obj(A.A_CombatControl_playerShipPosition, ObjGet {
             val g = LuaAdapters.inGame() ?: return@ObjGet PointValue(0, 0)
@@ -487,7 +487,7 @@ object LuaAdaptersSweepWorld {
             val el = LuaStructs.vectorElement(vt) ?: A.T_Rect
             LuaReg.obj(a, ObjGet { o -> LuaViews.cached(o!!, a) { _ -> ListView(vt, el, ArrayList<Any?>()) } })
         }
-        // CustomShipGenerator.CreateShip stays unregistered: HS 1.23.2's class table has no such field (oracle sweep-world-ex1
-        // csg-create: "attempt to call a nil value (field 'CreateShip')")
+        // CustomShipGenerator.CreateShip stays unregistered: HS 1.23.2's class table has no such field (a script calling it
+        // gets "attempt to call a nil value (field 'CreateShip')", as in the original)
     }
 }

@@ -11,7 +11,7 @@ import xyz.znix.xftl.systems.SubSystem
 import kotlin.random.Random
 
 /**
- * The enemy's choice of what to aim at: CombatAI::ChooseSystem (0x62b200) and the room draw around it in the weapon
+ * The enemy's choice of what to aim at: the CombatAI system pick (0x62b200) and the room draw around it in the weapon
  * pre-aim (0x62c000). System ids are the native ones (0 shields, 1 engines, 2 oxygen, 3 weapons, 4 drones, 5 medbay,
  * 6 piloting, 7 sensors, 8 doors, 9 teleporter, 10 cloaking, 11 artillery, 12 battery, 13 clonebay, 14 mind control,
  * 15 hacking).
@@ -89,7 +89,7 @@ object BrowserEnemyTargeting {
                 // (+0x18 is -1: no path past the piloting checks), so 'dodge > 25' needs both systems; Ship.evasion
                 // dereferences both, hence the explicit test.
                 1, 6 -> target.piloting != null && target.engines != null && target.evasion > 25
-                // FUN_0049f420 rounds the oxygen percentage (FUN_007458d0) instead of truncating it.
+                // ShipManager::GetOxygenPercentage (0x49f420) rounds the oxygen percentage (0x007458d0) instead of truncating it.
                 2 -> Math.floor((target.averageOxygen * 100f + 0.5f).toDouble()).toInt() <= 49
                 3 -> functioning(system)
                 8 -> target.intruders.isNotEmpty() || target.rooms.any { room -> room.fires.any { it != null } }
@@ -111,7 +111,7 @@ object BrowserEnemyTargeting {
     }
 
     /**
-     * CombatAI::ChooseSystem (0x62b200): the system to aim a shot at, or null for a random room.
+     * The CombatAI system pick (0x62b200): the system to aim a shot at, or null for a random room.
      *
      * Easy and Normal aim at a system 20% / 33% of the time, taken from the fixed priority list. Hard builds a
      * candidate list and uses it a quarter of the time, otherwise a random system or a random room.

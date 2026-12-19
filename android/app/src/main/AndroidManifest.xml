@@ -45,7 +45,7 @@
             android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- The launcher entries, one per app icon (AppIcons, docs/ANDROID.md): exactly one is enabled. Android keeps the
-             choice by these names, so never rename or remove one. -->
+             choice by these names; a renamed or removed alias loses it. -->
         <activity-alias
             android:name=".AppIcon01"
             android:enabled="false"

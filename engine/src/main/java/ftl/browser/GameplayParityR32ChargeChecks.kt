@@ -10,9 +10,9 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.systems.Artillery
 
 /**
- * The player's question on round 32: "The artillery thing should charge by itself, correct?" The artillery charges by
- * itself whenever it has power, enemy or not, and fires by itself at a hostile enemy. Held against the original over
- * time (live vanilla 1.6.14 bar captures and Hyperspace 1.23.2 ProjectileFactory::cooldown rows, `.build/hs/r32/charge/`):
+ * The artillery charges by
+ * itself whenever it has power, enemy or not, and fires by itself at a hostile enemy. Compared over time with recorded
+ * runs of the original (vanilla 1.6.14 and Hyperspace 1.23.2):
  * - ArtillerySystem::OnLoop (1.6.14 0x634f20) runs ProjectileFactory::Update (0x40dc80) every frame with the cooldown
  *   modifier 1.5 - 0.25 power (SetCooldownModifier 0x40cd10 keeps the charged share): one charge second a second at
  *   every power, a full charge in 50/40/30/20 s for a 40 s weapon at one..four bars, at a beacon with no ship too;
@@ -295,8 +295,8 @@ internal object GameplayParityR32ChargeChecks {
     }
 
     /**
-     * The evidence probe (`r32-charge`): the scenarios above as rows of time, power, charge seconds, full-charge seconds
-     * and volleys, every half second, for the oracle comparison.
+     * The comparison probe (`r32-charge`): the scenarios above as rows of time, power, charge seconds, full-charge seconds
+     * and volleys, every half second, for comparison with the original.
      */
     fun trace(main: MainGame, container: GameContainer): String {
         val rng = BrowserRandom.snapshot()

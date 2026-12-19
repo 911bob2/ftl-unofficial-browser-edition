@@ -86,7 +86,7 @@ abstract class LivingCrew(blueprint: CrewBlueprint, anims: Animations, room: Roo
      * CompleteShip::OnLoop's arriving party (1.6.14 0x409ee0) only sets a teleported crew member's currentShipId; whose
      * side it is on is CrewMember::iShipId, and every ship but the player's is ship 1. So a boarder of the enemy side
      * (an event's boarders, or ones stranded by a ship that left) that another enemy ship brings home is that ship's
-     * crew there, not an intruder (oracle ps-fu2-rc).
+     * crew there, not an intruder (as in the original).
      */
     override fun onBoardedShip(ship: Ship) {
         if (ship !== game.player && ownerShip !== game.player)
@@ -251,7 +251,7 @@ abstract class LivingCrew(blueprint: CrewBlueprint, anims: Animations, room: Roo
             game.mainGame?.profile?.updateCrewRecords(info)
 
         // AnimationTracker::Update of levelUp (CrewMember::OnLoop): game time; at its end it is done and stopped
-        // (AnimationTracker::Stop(false) puts current_time back to 0; oracle sw4-skill: 0, not running, done).
+        // (AnimationTracker::Stop(false) puts current_time back to 0: at 0, not running, done).
         // Hyperspace scripts reach it as CrewMember.levelUp (their writes taken first, the result handed back)
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaAdaptersSweepUi.pullLevelUp(this)
         if (levelUpRunning) {
@@ -499,7 +499,7 @@ abstract class LivingCrew(blueprint: CrewBlueprint, anims: Animations, room: Roo
          */
         const val SKILL_INDICATOR_TIME = 4f
 
-        /** The levelUp AnimationTracker's length (CrewMember constructor; oracle sw4-skill levelUp.time). */
+        /** The levelUp AnimationTracker's length (CrewMember constructor; levelUp.time in the original). */
         const val LEVEL_UP_TIME = 2f
     }
 }
@@ -532,11 +532,10 @@ class LivingCrewInfo(
      * CrewBlueprint::male, which CrewMember's constructor (1.6.9 0x47a400) copies to CrewAnimation::bMale for every
      * race: BlueprintManager::GetCrewBlueprint (0x5e9690) takes it from the name it draws (GetUnusedCrewName: the
      * name table's sex), AddCrewMemberFromString (0x4a3ee0) from its argument when it is given a name. Only a human
-     * is drawn with the female sheet (CrewAnimation::SetupStrips 0x477250 compares the race with "human"), which
+     * is drawn with the female sheet (CrewAnimation::SetupStrips compares the race with "human"), which
      * [colour] encodes ([isFemale]); the generic death sound is femaleDeath for a woman of any race
      * (CrewAnimation::GetDeathSound 0x475bb0), Hyperspace picks `<animSheetFemale>` and `<deathSounds>` by it, and
-     * Lua reads it (blueprint.male, crewAnim.bMale). The original makes about a fifth of every race women (MV oracle
-     * r27s sector 4: human_soldier 76 of 384, slug 107 of 484).
+     * Lua reads it (blueprint.male, crewAnim.bMale). The original makes about a fifth of every race women.
      */
     var male: Boolean
         get() = if (race.name == "human") !isFemale else otherMale
@@ -555,15 +554,15 @@ class LivingCrewInfo(
      */
     @JvmField var hsLayerColours: IntArray? = null
 
+    /** The race; only Hyperspace's race transformation changes it. */
+    var race: CrewBlueprint = race
+        internal set
+
     /**
      * The player facing name of this crew, eg 'Slocknog' or some
      * other name that's selected by the player, by an event or
      * from the default list of names.
      */
-    /** The race; only Hyperspace's race transformation changes it. */
-    var race: CrewBlueprint = race
-        internal set
-
     var name: String = name
         set(value) {
             if (field == value)

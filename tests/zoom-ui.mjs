@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // Pinch to zoom on the website (web/zoom.mjs, the game bar's setting; docs/WEBSITE.md#pinch-to-zoom), from the main
 // menu, where a press on Options (1180, 527) opens it at once: off by default and then nothing on the canvas changes;
-// zoomed, a click and a tap reach the game point under them and no longer the 1x one; a pinch's fingers and the
+// zoomed, a click and a tap reach the game point under them, not the 1x one; a pinch's fingers and the
 // minimap's never reach the game; the minimap's 1x, its map and its bar; a held finger reaches the game after the hold;
 // the setting survives a reload. Touch is real touch input in Chromium (DevTools touch events); Firefox checks the
 // mouse and Ctrl+wheel side. It ends on the main menu with the setting off again.
@@ -24,7 +24,7 @@ export async function zoomUiChecks(page,{snapshot,state,windowIs,pass,name}){
  const optionsOpen=async()=>{await state('SettingsMenuState');await windowIs('OptionsWindow');await page.locator('#game').press('Escape');await state('MainMenuState');await windowIs('main');};
  await state('MainMenuState');await windowIs('main');
 
- // Off by default: no zoom object, the canvas as before, Ctrl+wheel is the game's.
+ // Off by default: no zoom object, the canvas unchanged, Ctrl+wheel is the game's.
  assert.equal(await page.locator('#zoom-enabled').isChecked(),false,'Pinch to zoom starts off');
  assert.ok(await page.locator('#zoom-options').isHidden(),'The Minimap options wait for the setting');
  assert.equal(await page.locator('#zoom-summary').innerText(),'Zoom: Off','the bar\'s Zoom menu says it is off');

@@ -9,7 +9,7 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.weapons.Damage
 
 /**
- * Parity sweep C3 (weapons and damage), vanilla and modded: what a hit does and which numbers it shows,
+ * Weapons and damage, vanilla and modded: what a hit does and which numbers it shows,
  * ShipManager::DamageArea (1.6.14 0x4a6100, 1.6.9 0x499fb0) with DamageSystem (1.6.14 0x4a4ab0), and the chain boost
  * of a personnel-damage weapon (ProjectileFactory::Update, 1.6.9 0x40ccd0). Leaves both random streams as it found
  * them, so the later steps see the same draws.

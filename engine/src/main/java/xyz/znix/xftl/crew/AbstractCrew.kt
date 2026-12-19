@@ -172,7 +172,7 @@ abstract class AbstractCrew(
     @Suppress("LeakingThis")
     var health: Float = maxHealth
 
-    /** Native per-pawn boarding goal. Unknown older history must not earn. */
+    /** The original's per-pawn boarding goal (kills and completed sabotage); null when an older save does not hold it, which then earns nothing. */
     var browserTargetsDestroyed: Int? = 0
     var stunTime: Float = 0f
         internal set
@@ -235,7 +235,7 @@ abstract class AbstractCrew(
     /**
      * CrewMember::bFrozen / bFrozenLocation (CrewMember::SetFrozen; Hyperspace freezes unpowered crew
      * drones and Lua may freeze anyone): while frozen, CrewMember::OnLoop skips UpdateRepair, so the crew
-     * member neither repairs, fights fires nor sabotages. It still walks (oracle sweep-crew2-fx sw2_frozen: a frozen
+     * member neither repairs, fights fires nor sabotages. It still walks (in the original: a frozen
      * crew member walks to its new room like an unfrozen one). Unfreezing a frozen crew member sets bFrozenLocation.
      */
     @JvmField var hsFrozen = false
@@ -465,11 +465,11 @@ abstract class AbstractCrew(
 
     /** Hyperspace Lua CrewMember::Kill: dead at once on the next loop (bDead), without the dying animation. */
     @JvmField var hsKilled = false
-    /** The ship loop's answer to CrewMember::bDead written by a script: dead at once, no dying animation. */
     /** Hyperspace: CrewAnimation::baseStrip and colorStrip written by a script. */
     @JvmField var hsBaseStrip: xyz.znix.xftl.hs.lua.LuaTexture? = null
     @JvmField var hsColorStrip: xyz.znix.xftl.hs.lua.LuaTexture? = null
 
+    /** The ship loop's answer to CrewMember::bDead written by a script: dead at once, no dying animation. */
     fun hsKillNow() { health = 0f; hsKilled = true }
 
     /** A teleport is playing its leaving half (CrewAnimation status 6, not reversed). */
@@ -683,7 +683,7 @@ abstract class AbstractCrew(
         hsUpdates++
         try {
         // CrewMember::OnLoop: every loop of a living crew member sets clone_ready from its own ship having
-        // a clone bay; one killed before its first loop is not cloned (oracle sweep-crew4-clone sw4_clone0)
+        // a clone bay; one killed before its first loop is not cloned (as in the original)
         if (health > 0f && currentAction != Action.DYING) hsCloneReady = cloneReadyNow()
         icon.update(dt)
 
@@ -710,7 +710,7 @@ abstract class AbstractCrew(
 
         // Hyperspace: CrewMember::OnLoop runs UpdateHealth (fire, suffocation, the medbay, heal amounts) only while
         // the crew animation is not in its teleport state (status 6: teleporting, arriving from the clone bay;
-        // oracle sweep-crew4-clone: a clone arriving in a room without air keeps 100 until the animation ends)
+        // in Hyperspace a clone arriving in a room without air keeps its full health until the animation ends)
         val hsNoHealth = xyz.znix.xftl.hs.HS.active && hsAnimTeleport
         // The ShipManager crew loop (0x4aa670) suffocates crew at 5% O2 or below.
         if (room.oxygen <= Oxygen.OXYGEN_CRITICAL_LEVEL && !hsNoHealth) {
@@ -745,8 +745,8 @@ abstract class AbstractCrew(
             if (icon.isStopped) {
                 // CrewAnimation::Dead -> Animation::Done: the death animation's
                 // fadeOut (1 s, Animation::SetFadeOut) runs down after its last frame, which is drawn at that opacity
-                // (Animation::OnRender), and only then is the crew member dead (bDead). Native 1.6.14 crew
-                // probe: health 0 to bDead 1.76 s, the human death animation 0.75 s; HS oracle sweep-crew4-clone 1.75 s
+                // (Animation::OnRender), and only then is the crew member dead: about 1.75 s after its health
+                // reaches 0 (the human death animation is 0.75 s).
                 if (deathLinger < 1f) {
                     deathLinger += dt
                     if (deathLinger < 1f) return
@@ -774,7 +774,7 @@ abstract class AbstractCrew(
             currentAction = Action.TELEPORTING
             // Hyperspace (1.6.9 CrewAnimation::TeleportArrived, CheckForTeleport): the animation tracker is
             // done in the update its time passes the length (strictly), and the crew loop acts on that the update after;
-            // the departure one update later still (oracle sweep-crew4-tele, frame by frame: the arrival ends in the
+            // the departure one update later still (in the original, frame by frame: the arrival ends in the
             // first update that starts past 0.5 s, the departure one update after it)
             if (xyz.znix.xftl.hs.HS.active && hsTelePassed) hsTeleDone++
             teleportTimer += dt
@@ -782,12 +782,12 @@ abstract class AbstractCrew(
             val teleEnded = if (xyz.znix.xftl.hs.HS.active) hsTeleDone >= (if (teleportArriving) 1 else 2)
             else teleportTimer >= TELEPORT_ANIMATION_TIME
             // CrewMember::StartTeleport without a destination (Lua): the departure animation plays and the crew
-            // member stays gone in place (currentShipId -1, oracle sweep-crew2-fx sw2_tele)
+            // member stays gone in place (currentShipId -1, as in the original)
             if (hsTeleLimbo) {
                 if (teleportTimer > TELEPORT_ANIMATION_TIME) teleportTimer = TELEPORT_ANIMATION_TIME
                 // CheckForTeleport sets currentShipId -1 once the animation has played, and
                 // ShipManager::UpdateCrewMembers drops the crew member from vCrewList: it stays allocated, in no
-                // list and no longer updated (oracle sweep-crew4-tele)
+                // list and no longer updated (as in the original)
                 if (teleEnded && this in room.ship.crew) removeFromShip()
                 return
             }
@@ -1043,7 +1043,7 @@ abstract class AbstractCrew(
         // Frozen (CrewMember::SetFrozen): OnLoop skips its UpdateRepair, but CrewAI::UpdateCrewMember
         // still starts a repair, fire or breach for a crew member without one, and StartRepair
         // runs one UpdateRepair: the work started holds (animation status 2 or 4) with no more progress
-        // (oracle sweep-crew4-base sw4_rep_frozen)
+        // (as in the original)
         if (hsFrozen && (currentAction == Action.REPAIRING || currentAction == Action.REPAIRING_BREACH ||
                 currentAction == Action.FIRE_FIGHTING || currentAction == Action.SABOTAGE)) return
 
@@ -1096,7 +1096,7 @@ abstract class AbstractCrew(
             if (this is CrewRock)
                 continueRockStomp()
 
-            // See doc/fires. [fireFightingSpeed] is the race's
+            // See upstream xftl's doc/fires. [fireFightingSpeed] is the race's
             // GetFireRepairMultiplier (1.2 by default).
             val currentFire = room.fires[currentFireSlot]!!
             if (currentFire.health > 0f) {
@@ -1267,7 +1267,7 @@ abstract class AbstractCrew(
         if (currentAction != Action.DYING && (this as? LivingCrew)?.ownerShip?.isPlayerShip == true &&
             game.shipUI.isCrewSelected(this)) SELECTED_SPRITE_TINT else Colour.white
 
-    /** Hyperspace Lua CrewMember::OnRender(outlineOnly): 1 draws the outline alone (0: outline and body, oracle sw3-crewr). */
+    /** Hyperspace Lua CrewMember::OnRender(outlineOnly): 1 draws the outline alone (0: outline and body). */
     @JvmField var hsRenderPart = 0
 
     open fun draw(g: Graphics) {
@@ -1444,7 +1444,7 @@ abstract class AbstractCrew(
         val y1 = y.f + portraitImage.height * scale
 
         // CrewAnimation::RenderIcon(true) (1.6.14 0x47df60, the crew box's CrewBox::RenderIcon): the icon's border in
-        // one global colour, whatever the crew member's selection (native frames u1v-a a-h-crew1, a-crew2-sel: a
+        // one global colour, whatever the crew member's selection (a
         // hovered or selected crew box's portrait keeps the yellow border; the green one is the ship's sprite only).
         if (backgroundHighlight) {
             drawBackground(portraitImage, x.f, y.f, x1, y1, 1f, CREW_DESELECTED_BG)
@@ -1581,9 +1581,6 @@ abstract class AbstractCrew(
     }
 
     /**
-     * Update the attack animation for fighting and sabotage actions.
-     */
-    /**
      * Pick who to fight this loop (ShipManager's crew loop, 1.6.14 0x4aa670): whoever occupies our cell (melee)
      * takes priority; otherwise the current target (CrewMember +0x188) while there is one, and a random one of the
      * room's hostile crew when there is none. [update] drops the target after every hit that dealt damage, as
@@ -1689,7 +1686,7 @@ abstract class AbstractCrew(
             // Animation::Update (1.6.9 0x59bd50) of a looping strip: past its time the clock stops on the end, so the
             // last frame shows for one update, and the next update starts the pass again from 0. A strip shorter than
             // a few frames therefore still reaches frame 3 once per pass (Multiverse unique_jerry_pony: 4 frames in
-            // 0.05 s, a throw every third frame; the modulo skipped frame 3 at 60 fps, so it never threw).
+            // 0.05 s, a throw every third frame).
             if (total > 0f) {
                 if (shootStripTime >= total) shootStripTime = 0f
                 shootStripTime = minOf(shootStripTime + dt, total)
@@ -1781,6 +1778,9 @@ abstract class AbstractCrew(
             game.sounds.getSampleOrWarn("rockStomp${1 + ftl.browser.BrowserRandom.nextInt(2)}")?.play()
     }
 
+    /**
+     * Update the attack animation for fighting and sabotage actions.
+     */
     private fun updateAttack(action: Action, dt: Float, dealDamage: () -> Unit, onAnimationStart: () -> Unit) {
         // Reset everything if we switch between attacking and sabotaging
         // Otherwise we could end up doing damage after we started attacking
@@ -2271,12 +2271,10 @@ abstract class AbstractCrew(
 
     open fun onStartedDying() {
         game.browserAchievements.crewStartedDying(this)
-        // Death sounds: engi, mantis, rock, zoltan and crystal crew have
-        // race-specific ones (the engiDeath wiring is user-confirmed by
-        // ear against vanilla); every other race (human, slug, ghost,
-        // anaerobic) uses the generic gendered set death1-2 /
-        // femaleDeath1-3 (the native default). The old slug mapping played shrikeDeath, a
-        // leftover of the cut Shrike race that sounds like the Engi death.
+        // Death sounds: engi, mantis, rock, zoltan, crystal and lanius (anaerobic)
+        // crew have race-specific ones; every other race (human, slug, ghost)
+        // uses the generic gendered set death1-2 / femaleDeath1-3 (the native
+        // default).
         // Native: each CrewAnimation subclass's death sound (vtable slot
         // 10): Lanius use shrikeDeath (AnaerobicAnimation 0x768c80); the
         // Zoltan codename is "energy".
@@ -2384,10 +2382,6 @@ abstract class AbstractCrew(
         if (xyz.znix.xftl.hs.HS.active) hsTeleporting = true
     }
 
-    /**
-     * Hyperspace teleportMove: CrewMember::StartTeleport towards [room] on either ship (the same ship included); the
-     * armed slot ([hsTeleSlot]) is taken on arrival when free.
-     */
     /** Lua CrewMember::StartTeleport with no armed destination: see [update]. */
     @JvmField var hsTeleLimbo = false
 
@@ -2436,6 +2430,10 @@ abstract class AbstractCrew(
         hsTeleShip = shipId; hsTeleRoom = roomId; hsTeleSlot = slotId
     }
 
+    /**
+     * Hyperspace teleportMove: CrewMember::StartTeleport towards [room] on either ship (the same ship included); the
+     * armed slot ([hsTeleSlot]) is taken on arrival when free.
+     */
     fun hsStartTeleportMove(room: Room) {
         teleportingTo = room
         teleportTimer = 0f; hsTelePassed = false; hsTeleDone = 0
@@ -2813,7 +2811,7 @@ abstract class AbstractCrew(
     }
 
     companion object {
-        /** CrewAnimation::OnRender's body colour for selection state 1: 0.5 (1.6.14 DAT_00879120), 1, 0.5. */
+        /** CrewAnimation::OnRender's body colour for selection state 1: 0.5 (1.6.14, the global at 0x00879120), 1, 0.5. */
         @JvmField val SELECTED_SPRITE_TINT = Colour(0.5f, 1f, 0.5f, 1f)
 
         /** CrewAnimation::OnRender's CustomDeath placement: Point(17 - (int)size / 2) from the 35 px frame's corner. */

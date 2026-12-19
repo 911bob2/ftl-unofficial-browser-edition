@@ -276,7 +276,7 @@ object Languages {
 
     /**
      * The language the settings were loaded in (the game's start): the LanguageChooser's buttons were created then,
-     * so their labels keep that language's line height after a switch (native capture ch2-ja, started in English).
+     * so their labels keep that language's line height after a switch (the original, started in English).
      */
     @JvmStatic var atStart: String = "en"
 

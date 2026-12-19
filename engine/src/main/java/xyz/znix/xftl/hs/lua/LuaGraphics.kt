@@ -28,7 +28,7 @@ class LuaPrimitive(
     @JvmField val rotation: Float, @JvmField val mirror: Boolean, @JvmField val color: GlColorValue,
 ) : LuaTyped {
     override val luaType get() = A.T_GL_Primitive
-    /** FTL's primitives are all triangle fans (GL type 6): oracle type of rect, outline, pixel and image primitives. */
+    /** FTL's primitives are all triangle fans (GL type 6): the type of rect, outline, pixel and image primitives in the original. */
     @JvmField var type = 6
     @JvmField var lineWidth = 0f
     @JvmField var textureAntialias = false
@@ -37,7 +37,7 @@ class LuaPrimitive(
     /** A script's write to hasTexture / hasColor (informational fields: drawing follows the texture and colour themselves). */
     @JvmField var hasTextureSet: Boolean? = null
     @JvmField var hasColorSet: Boolean? = null
-    /** hasColor from the colour the primitive was made with: false for an opaque white one (oracle: CreateImagePrimitive white = false, tinted = true). */
+    /** hasColor from the colour the primitive was made with: false for an opaque white one (as in the original). */
     @JvmField val hasColorInit: Boolean = !(color.r == 1f && color.g == 1f && color.b == 1f && color.a == 1f)
     /** A non-image primitive (GL_CreateRectPrimitive and the like): draws itself with the render colour (LuaAdaptersWP7Render). */
     @JvmField var shape: ((Graphics, Colour) -> Unit)? = null
@@ -73,8 +73,8 @@ object LuaGraphics {
     }
 
     /**
-     * ResourceControl::GetImageId: `img/<dir>`, cached per path. A missing image is FTL's shared 25x22 placeholder texture (oracle img-missing:
-     * every missing name reads 25x22 and two missing names are the same texture); it has no pixels here.
+     * ResourceControl::GetImageId: `img/<dir>`, cached per path. A missing image is FTL's shared 25x22 placeholder texture (as in the
+     * original, every missing name gives that same texture); it has no pixels here.
      */
     @JvmStatic
     fun texture(dir: String): LuaTexture {
@@ -97,7 +97,7 @@ object LuaGraphics {
     /**
      * A texture looked up while the content was not loaded yet (module-level code of the session's scripts, which
      * run before the content: MV's speed buttons) gets its image, width and height once the content exists, as
-     * FTL's ResourceControl had them when HS loaded the scripts (render workstream fix).
+     * FTL's ResourceControl had them when HS loaded the scripts.
      */
     @JvmStatic
     fun resolve(t: LuaTexture) {
@@ -111,8 +111,8 @@ object LuaGraphics {
     }
 
     /**
-     * The image is in the data (GameContent.hasImage only says whether it is loaded already; render workstream
-     * fix: images not drawn yet, such as all of MV's own, read as missing).
+     * The image is in the data (GameContent.hasImage only says whether it is loaded already, so images
+     * not drawn yet, such as all of MV's own, would read as missing).
      */
     private fun exists(content: xyz.znix.xftl.game.InGameState.GameContent, path: String) =
         content.hasImage(path) || content.datafile.getOrNull(path) != null

@@ -8,7 +8,7 @@ namespace Ftl.Server;
 public static class RequestBodies {
     public const long SaveLimit = 24L * 1024 * 1024, DiagnosticLimit = 4L * 1024 * 1024, DefaultLimit = 64 * 1024;
     public static long Limit(HttpRequest r) {
-        // A save (16 MiB of run XML and 4 MiB of profile XML, escaped in JSON); /api/saves/current and /api/profiles too, so a page of the old site gets its 410 rather than 413.
+        // A save (16 MiB of run XML and 4 MiB of profile XML, escaped in JSON); /api/saves/current and /api/profiles too, so a page of save model 1 gets its 410 rather than 413.
         if (HttpMethods.IsPut(r.Method) && (r.Path.StartsWithSegments("/api/saves", StringComparison.OrdinalIgnoreCase) || r.Path.StartsWithSegments("/api/profiles", StringComparison.OrdinalIgnoreCase))) return SaveLimit;
         if (HttpMethods.IsPost(r.Method) && r.Path.StartsWithSegments("/api/debug/sessions", StringComparison.OrdinalIgnoreCase, out var rest)
             && rest.Value is { } tail && tail.EndsWith("/batches", StringComparison.OrdinalIgnoreCase)) return DiagnosticLimit;

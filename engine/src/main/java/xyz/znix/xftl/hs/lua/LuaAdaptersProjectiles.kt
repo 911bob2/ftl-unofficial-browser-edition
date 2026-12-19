@@ -32,10 +32,10 @@ object LuaAdaptersProjectiles {
     }
     private fun pushPointf(x: Float, y: Float) = ret.obj(PointfValue(x, y), A.T_Pointf)
 
-    /** The engine body behind a Targetable view or a raw object. */
-    /** ShipManager::_targetable.hostile of the player's ship (the oracle's wp5-crew row `enemy`). */
+    /** ShipManager::_targetable.hostile of the player's ship (as in the original). */
     private const val PLAYER_HOSTILE = true
 
+    /** The engine body behind a Targetable view or a raw object. */
     fun targetableOwner(value: Any?): Any? = when (value) {
         is LuaTargetableMember -> value.owner
         is LuaAdaptersBeam.TargetableMember -> value.ship
@@ -193,7 +193,7 @@ object LuaAdaptersProjectiles {
                     (LuaStructs.member(view, A.A_Animation_info) as LuaStruct).values.putAll(from.values)
                     view.values[A.A_Animation_animName] = source.values[A.A_Animation_animName]
                 }
-                // Animation.position: the top left the hit set (CollisionCheck 0x456fd7).
+                // Animation.position: the top left the hit set (PDSFire::CollisionCheck 0x456ea0, at 0x456fd7).
                 val position = LuaStructs.member(view, A.A_Animation_position) as LuaStruct
                 position.values[A.A_Pointf_x] = body.explosionPosition.xf.toDouble()
                 position.values[A.A_Pointf_y] = body.explosionPosition.yf.toDouble()
@@ -256,7 +256,7 @@ object LuaAdaptersProjectiles {
         })
         LuaReg.method(A.M_Targetable_GetOwnerId, LuaMethod {
             shipId(arg.obj(1))?.let { return@LuaMethod ret.num(it) }
-            // The Targetable thunk calls the virtual GetOwnerId (a bomb's is -1, as the HS oracle shows).
+            // The Targetable thunk calls the virtual GetOwnerId (a bomb's is -1, as Hyperspace shows).
             ret.num(projectile(arg.obj(1)).nativeCollisionOwnerId)
         })
         LuaReg.method(A.M_Targetable_GetSelfId, LuaMethod {
@@ -303,8 +303,8 @@ object LuaAdaptersProjectiles {
         wrap(A.M_Collideable_GetSuperShield) { pushPointf(NativeCollideableDefaults.NO_SUPER_SHIELD, NativeCollideableDefaults.NO_SUPER_SHIELD) }
         wrap(A.M_Collideable_SetTempVision) { 0 }
         wrap(A.M_Collideable_ValidTargetLocation) { ret.bool(true) }
-        // HS 1b05a07 overrides ValidTargetLocation nowhere; ShipManager's (vtable +0x30) answered true both at a room
-        // centre and outside every room in the native 1.6.14 bodies capture, so a ship's Collideable answers true too.
+        // HS 1b05a07 overrides ValidTargetLocation nowhere; ShipManager's (vtable +0x30) answers true both at a room
+        // centre and outside every room in the original, so a ship's Collideable answers true too.
         val validPrevious = LuaReg.methods[A.M_Collideable_ValidTargetLocation]
         LuaReg.method(A.M_Collideable_ValidTargetLocation, LuaMethod { n ->
             if (targetableOwner(arg.obj(1)) is Ship) ret.bool(true) else validPrevious!!.call(n)

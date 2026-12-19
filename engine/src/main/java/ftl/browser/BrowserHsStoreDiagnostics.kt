@@ -15,9 +15,9 @@ import xyz.znix.xftl.sys.Input
 
 /**
  * Hyperspace custom stores (`hsShipsProbe("store <ship> <seed> [ids]")`): every `<customStore>` generated for a run of
- * [ship] with the global stream seeded, as JSON (tests/hs-ships.mjs checks it against its own reading of the definitions),
- * generation determinism, the beacon save round trip, and the buy page: drawn, a page flip, a purchase counted against the
- * purchase limit.
+ * that ship with the global stream seeded, as JSON (tests/hs-ships.mjs checks it against its own reading of the
+ * definitions), generation determinism, the beacon save round trip, and the buy page: drawn, a page flip, a purchase
+ * counted against the purchase limit.
  */
 object BrowserHsStoreDiagnostics {
     private val q = BrowserDebug::quote
@@ -100,8 +100,8 @@ object BrowserHsStoreDiagnostics {
                 window.draw(graphics)
                 break
             }
-            // A sold box of every kind (player report MV102: buying crew or an augment ended the run, and the store of
-            // a save made then could not be opened): the first box of each category is bought with a click where
+            // A sold box of every kind (buying crew or an augment must not end the run, and the store of
+            // a save made then must open): the first box of each category is bought with a click where
             // the ship can take it, the page drawn with the pointer on the box, and drawn again from the store's save.
             val sold = ArrayList<String>()
             val seen = HashSet<Int>()

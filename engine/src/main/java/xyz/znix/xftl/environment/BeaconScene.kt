@@ -130,8 +130,8 @@ class BeaconScene {
                 return
             }
             // SwitchPlanet (1.6.14 0x418280, 1.6.9 0x416860) takes the picked path's texture: the planet is drawn at the
-            // texture's size and placed in 1280 - w by 720 - h; the list's w and h are not read (HS oracle ps-u3-img: a
-            // planet listed at 230 x 230 from a 460 px file shows at 460, currentPlanet.w 460)
+            // texture's size and placed in 1280 - w by 720 - h; the list's w and h are not read (in Hyperspace a
+            // planet listed at 230 x 230 from a 460 px file shows at 460)
             val img = planet.getImg(game)
             val w = img.width
             val h = img.height
@@ -144,11 +144,6 @@ class BeaconScene {
             map.spacePlanet = planet.path
         }
 
-        /**
-         * CreateLocation's first part for a Location with no stored scene: SwitchBackground, SwitchPlanet, then
-         * SetDangerZone with the event's fleet. The scene is kept on the [beacon] and SpaceManager's current backdrop
-         * and planet ([xyz.znix.xftl.sector.GameMap.spaceBack] / `spacePlanet`) follow.
-         */
         /** The flagship when it waits at [beacon]. */
         fun flagshipAt(beacon: Beacon): xyz.znix.xftl.game.FlagshipBoss? =
             if (!beacon.hasSector) null else beacon.sector.bosses.firstOrNull { it is xyz.znix.xftl.game.FlagshipBoss && it.beacon === beacon } as xyz.znix.xftl.game.FlagshipBoss?
@@ -162,6 +157,11 @@ class BeaconScene {
         fun arrivalFleet(beacon: Beacon): FleetBackground? =
             if (flagshipAt(beacon) != null) FleetBackground.REBEL else beacon.event.fleetBackground
 
+        /**
+         * CreateLocation's first part for a Location with no stored scene: SwitchBackground, SwitchPlanet, then
+         * SetDangerZone with the event's fleet. The scene is kept on the [beacon] and SpaceManager's current backdrop
+         * and planet ([xyz.znix.xftl.sector.GameMap.spaceBack] / `spacePlanet`) follow.
+         */
         @JvmStatic
         fun create(game: InGameState, beacon: Beacon): BeaconScene {
             val map = game.gameMap

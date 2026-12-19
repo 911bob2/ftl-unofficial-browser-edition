@@ -34,7 +34,7 @@ class DeviceStore(private val root: File, scope: String) {
 
     init {
         require(SCOPE.matches(scope)) { "Invalid store scope" }
-        // Before accounts were kept apart the files sat at the top; they belong to whoever is signed in now.
+        // Files of the single-account layout (saves/ at the top) belong to whoever is signed in now.
         val legacy = File(root, "saves")
         if (legacy.isDirectory) {
             val into = File(root, "accounts/$scope").apply { mkdirs() }

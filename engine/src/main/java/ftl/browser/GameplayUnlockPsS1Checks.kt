@@ -12,10 +12,9 @@ import xyz.znix.xftl.sector.ImageList
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep S1 (hangar, progression): an event's `<unlockShip>` as WorldManager 1.6.14 0x61b080 / 0x6183a0 runs it
+ * Hangar and progression: an event's `<unlockShip>` as WorldManager 1.6.14 0x61b080 / 0x6183a0 runs it
  * (HS CustomStore.cpp:2187 the same): the unlock line and "Ship Unlocked!" only for a ship not yet unlocked, the quest
  * achievement either way and again on a harder difficulty; vanilla's ship popup whatever the popup option says.
- * Native captures ps-s1-unlock (u-cr1, u-zq, u-cr2) and ps-s1-unlock2 (q-cr, q-zq, n-cr).
  */
 internal object GameplayUnlockPsS1Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -26,7 +25,7 @@ internal object GameplayUnlockPsS1Checks {
         try {
             val unlocks = unlockEvents(main, container)
             val scrap = laniusScrap(main, container)
-            val starts = if (xyz.znix.xftl.hs.HS.active) "starts: Hyperspace's against the oracle (hs-ships)" else starts(main)
+            val starts = if (xyz.znix.xftl.hs.HS.active) "starts: Hyperspace's against the original (hs-ships)" else starts(main)
             val victories = if (xyz.znix.xftl.hs.HS.active) "; " + hsVictories(main, container) else ""
             return "ps-s1 unlocks ok: $unlocks; $scrap; $starts$victories"
         } finally {
@@ -77,7 +76,7 @@ internal object GameplayUnlockPsS1Checks {
         // Hyperspace (CustomStore.cpp:2193) puts a space before the break.
         val line8 = (if (hs) " \n\n" else "\n\n") + main.gameContent.translator["unlock_ship_8"]
 
-        // u-cr1: a new ship: the line, "Ship Unlocked!", then the quest achievement.
+        // A new ship: the line, "Ship Unlocked!", then the quest achievement.
         blank()
         var state = BrowserDiagnostics.freshState(main, container, "PLAYER_SHIP_HARD", Difficulty.NORMAL)
         profile.clearNotifications()
@@ -86,12 +85,12 @@ internal object GameplayUnlockPsS1Checks {
         var got = drain()
         check(got == listOf("ship ${crystal.ships[0]}", "quest ${crystal.ships[0]}")) { "First unlock popups $got" }
         check(profile.getShipUnlock(crystal)?.difficulty == Difficulty.NORMAL) { "Quest not recorded" }
-        // u-cr2: again at the same difficulty: no line, no popup.
+        // Again at the same difficulty: no line, no popup.
         text = show(state, "8")
         got = drain()
         check(!text.contains(line8.trim()) && got.isEmpty()) { "Repeated unlock: $got $text" }
 
-        // u-ship then u-zq: the ship unlocked another way (the console's SHIP): no line, no ship popup, the quest only.
+        // The ship unlocked another way (the console's SHIP): no line, no ship popup, the quest only.
         profile.unlockLayout(zoltan.ships[0], Difficulty.NORMAL)
         drain()
         text = show(state, "7")
@@ -99,7 +98,7 @@ internal object GameplayUnlockPsS1Checks {
         check(!text.contains(main.gameContent.translator["unlock_ship_7"])) { "Unlocked ship got the unlock line: $text" }
         check(got == listOf("quest ${zoltan.ships[0]}")) { "Unlocked ship's quest popups $got" }
 
-        // q-cr / q-zq: a harder difficulty earns the quest again with its popup; the same one does not.
+        // A harder difficulty earns the quest again with its popup; the same one does not.
         state = BrowserDiagnostics.freshState(main, container, "PLAYER_SHIP_HARD", Difficulty.HARD)
         profile.clearNotifications()
         show(state, "8")
@@ -111,7 +110,7 @@ internal object GameplayUnlockPsS1Checks {
         show(state, "8")
         check(drain().isEmpty() && profile.getShipUnlock(crystal)?.difficulty == Difficulty.HARD) { "Easier quest changed the record" }
 
-        // n-cr: popups off. Vanilla still shows "Ship Unlocked!" (and keeps it queued); Hyperspace's hook does not.
+        // Popups off. Vanilla still shows "Ship Unlocked!" (and keeps it queued); Hyperspace's hook does not.
         blank(popups = false)
         state = BrowserDiagnostics.freshState(main, container, "PLAYER_SHIP_HARD", Difficulty.NORMAL)
         profile.achievementPopups = false
@@ -129,11 +128,6 @@ internal object GameplayUnlockPsS1Checks {
             (if (hs) "silent (Hyperspace)" else "keeps the ship popup")
     }
 
-    /**
-     * ACH_LANIUS_SCRAP (ShipManager::OnLoop 1.6.14 0x4abd40: scrap > 599 on the Lanius), a multi-difficulty achievement
-     * recorded on Easy: native ps-s1-ach a-lan-599 no popup, a-lan-600 "Scrap Hoarder" again on Normal; a-kes-1010 the
-     * Kestrel with 1010 scrap earns nothing.
-     */
     /**
      * Hyperspace's victories without the flagship (CustomEvents.cpp): an event's `<win>` sets the victory type to its
      * `ach` (5645) and calls AchievementTracker::SetVictoryAchievement alone, so the ship's victory and that typed
@@ -165,6 +159,11 @@ internal object GameplayUnlockPsS1Checks {
         return "Hyperspace event win: the ship's victory and its type ${type.ifEmpty { "(none)" }}, no ACH_WIN_*, the type reset; a new game resets it"
     }
 
+    /**
+     * ACH_LANIUS_SCRAP (ShipManager::OnLoop 1.6.14 0x4abd40: scrap > 599 on the Lanius), a multi-difficulty achievement
+     * recorded on Easy: natively 599 scrap gives no popup, 600 "Scrap Hoarder" again on Normal; the
+     * Kestrel with 1010 scrap earns nothing.
+     */
     private fun laniusScrap(main: MainGame, container: GameContainer): String {
         val profile = main.profile
         val table = main.gameContent.achievements
@@ -188,8 +187,8 @@ internal object GameplayUnlockPsS1Checks {
     }
 
     /**
-     * Every vanilla layout's start (ps-s1-starts: the original's continue.sav as the opening event box opens, read by
-     * the save reader): reactor, hull, fuel, missiles, drone parts, scrap; each installed system's level and reactor
+     * Every vanilla layout's start as in the original:
+     * reactor, hull, fuel, missiles, drone parts, scrap; each installed system's level and reactor
      * power (the Zoltan bars are not reactor power, nor saved; a subsystem's level only); each crew member's race, room
      * and slot; the weapons, drones and augments in order.
      */
@@ -210,7 +209,7 @@ internal object GameplayUnlockPsS1Checks {
 
     internal fun startLine(ship: xyz.znix.xftl.Ship): String {
         val systems = ship.systems.sortedBy { it.codename }.joinToString(",") { sys ->
-            // A subsystem's saved power follows the beacon (a start in a nebula: sensors 0, native st-fed-a): level only.
+            // A subsystem's saved power follows the beacon (a start in a nebula: sensors 0): level only.
             if (sys is xyz.znix.xftl.systems.MainSystem) "${sys.codename}:${sys.energyLevels}/${sys.reactorPowerDemand}"
             else "${sys.codename}:${sys.energyLevels}"
         }
@@ -222,13 +221,13 @@ internal object GameplayUnlockPsS1Checks {
         val drones = ship.drones?.drones?.mapNotNull { it?.type?.name }?.joinToString(",") ?: ""
         // The augments by name: the original keeps them in ShipInfo::augList, a std::map, so its save lists them sorted
         // (Stealth A: ADV_SCANNERS before SYSTEM_CASING, the blueprint's other way round). Their order in the equipment
-        // window is the augment list's rule (sweep W3), left open there.
+        // window is the augment list's rule, left open there.
         val augments = ship.augments.map { it.name }.sorted().joinToString(",")
         return "r=${ship.purchasedReactorPower} h=${ship.health} f=${ship.fuelCount} m=${ship.missilesCount} d=${ship.dronesCount} " +
             "s=${ship.scrap} sys=$systems crew=$crew w=$weapons dr=$drones aug=$augments"
     }
 
-    /** Filled from the native saves by .build/ps-s1/tools/starts.py. */
+    /** Each ship's start in the original. */
     private val NATIVE_STARTS: List<Pair<String, String>> = listOf(
         "PLAYER_SHIP_ANAEROBIC" to
             "r=8 h=30 f=16 m=3 d=9 s=10 sys=clonebay:1/1,doors:1,engines:1/1,hacking:1/1,oxygen:1/1,pilot:1,sensors:1,shields:2/2,weapons:3/0 crew=anaerobic@7.3,anaerobic@9.1,human@8.0 w=LASER_CHAINGUN,ION_STUN dr= aug=O2_MASKS",

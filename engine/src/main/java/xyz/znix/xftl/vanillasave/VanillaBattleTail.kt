@@ -20,7 +20,7 @@ package xyz.znix.xftl.vanillasave
  * projectile's own state layout, which this reader does not have: when SaveSpace holds shots or asteroids, the battle
  * states are found as the one place from which they, the ships' ints and SaveBoss end exactly at the end of the file.
  * Returns null when no such place exists or a structure is not understood (a weapon with a volley queued); the import
- * then starts the fight as before.
+ * then starts the fight without the saved battle states.
  */
 object VanillaBattleTail {
     /** ProjectileFactory::SaveState of one weapon: cooldown.first (the charge, seconds) and cooldown.second. */

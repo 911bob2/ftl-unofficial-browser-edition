@@ -12,9 +12,9 @@ import kotlin.random.Random
 
 /**
  * A modded ship's starting weapons and drones, by the original's rules (vanilla data never reaches the differences,
- * so vanilla play keeps the engine's old path; [xyz.znix.xftl.hs.HS.modded] selects this one):
+ * so vanilla play keeps the engine's own path; [xyz.znix.xftl.hs.HS.modded] selects this one):
  *
- * - ShipManager::OnInit (0x4b1bf0) adds the blueprint's equipment in FUN_004b12c0 after CreateSystems: the weapons
+ * - ShipManager::OnInit (0x4b1bf0) adds the blueprint's equipment in 0x004b12c0 after CreateSystems: the weapons
  *   only when the ship has a weapon system, the drones only when it has a drone system (a Multiverse ship such as the
  *   Guardian C lists drones but starts without the system: it starts with none). Each name goes through
  *   BlueprintManager::GetWeaponBlueprint 0x60a9a0 / GetDroneBlueprint 0x60afc0: a blueprint list picks one member
@@ -43,7 +43,7 @@ object HsShipStart {
         return name
     }
 
-    /** The draws of FUN_004b12c0 for [bp] as it starts (its default systems), in its order (weapons, then drones). */
+    /** The draws of 0x004b12c0 for [bp] as it starts (its default systems), in its order (weapons, then drones). */
     @JvmStatic
     @JvmOverloads
     fun resolve(bp: ShipBlueprint, manager: BlueprintManager, rand: Random = NativeRandom): Equipment =
@@ -73,7 +73,7 @@ object HsShipStart {
     /**
      * The race of a blueprint `<crewCount class>` entry: a blueprint list picks one member (`random32() % size`, the
      * BlueprintManager::GetCrewBlueprint hook of CustomCrew.cpp, one level), anything else is itself. Used by the run
-     * start and the hangar; the statcrew workstream owns the race itself.
+     * start and the hangar; the stat/crew code owns the race itself.
      */
     @JvmStatic
     fun crewRace(manager: BlueprintManager, race: String, rand: Random): String {
@@ -96,7 +96,7 @@ object HsShipStart {
     @JvmField val LATER = Equipment(emptyList(), emptyList())
 
     /**
-     * The blueprint's equipment of a generated ship, where FUN_004b12c0 adds it (after Ship::OnInit and the starting
+     * The blueprint's equipment of a generated ship, where 0x004b12c0 adds it (after Ship::OnInit and the starting
      * systems): each weapon's list pick (GetWeaponBlueprint) and then the weapon's own draw, then each drone's pick and
      * its AddDrone draws. A list entry thus picks from the stream at its own place, as the original's
      * MU_ALKRAM_TRAPPER (LIST_WEAPONS_LEECH twice) and MT_ENGI_1 (MV_DRONES_CREW_*) do. The ship was loaded with [LATER].

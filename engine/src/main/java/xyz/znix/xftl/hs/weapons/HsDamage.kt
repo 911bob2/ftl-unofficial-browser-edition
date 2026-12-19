@@ -140,7 +140,7 @@ object HsDamage {
     /**
      * Shields::CollisionReal (ErosionEffect.cpp), after a shield hit (collision type 2) while a projectile's damage
      * is current and its effect erodes shields: unless an ion-beam-fix beam has not reached the super shield
-     * ([beamOnSuperShield] false for such a beam), `random32() % 10 < erosionChance` erodes the shield room.
+     * ([isIonFixBeamOffSuperShield] true for such a beam), `random32() % 10 < erosionChance` erodes the shield room.
      */
     @JvmStatic
     fun shieldHit(ship: Ship, isIonFixBeamOffSuperShield: Boolean) {

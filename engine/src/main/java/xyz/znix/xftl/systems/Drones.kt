@@ -91,8 +91,7 @@ class Drones(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             if (info.powered) info.poweredAtLocation = true
             // Only a deployed dead drone is undeployed and revived (0x639a50 checks GetDeployed). A combat drone whose
             // passes are used up keeps looping undeployed, and CombatDrone's loop (0x4285b0: lifespan < 1 ->
-            // SetDestroyed(true, false)) marks it dead again the frame after, for good (native 1.6.14 drone-order
-            // probe 2: life 0, undeployed with bDead 0, then bDead 1).
+            // SetDestroyed(true, false)) marks it dead again the frame after, for good.
             if (info.bDead && info.deployed) {
                 info.bDead = false
                 info.instance?.let { it.isPowered = false; it.removeInstance() }
@@ -180,15 +179,15 @@ class Drones(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         ship.sys.shipUI.dronesSlotsChanged()
     }
 
+    /** DroneSystem::userPowered: slots the player powered. */
+    @JvmField val hsUserPowered = HashMap<Int, Boolean>()
+
     /**
      * Attempt to set the power status of the drone in the nth slot,
      * considering the system and reactor power limits.
      *
      * @return True if the given change was made.
      */
-    /** DroneSystem::userPowered: slots the player powered. */
-    @JvmField val hsUserPowered = HashMap<Int, Boolean>()
-
     fun setDronePower(slot: Int, power: Boolean): Boolean {
         val info = drones.getOrNull(slot) ?: return false
         if (info.type.type == DroneBlueprint.DroneType.HACKING) return false
@@ -204,7 +203,7 @@ class Drones(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         val info = drones[slot] ?: return
 
         // If we're allowed to deploy a drone, it only counts once. Hyperspace: only for that drone, since the power
-        // update in between re-powers 0-power drones (MV's MANNING) through here (oracle sweep-crew4-drone)
+        // update in between re-powers 0-power drones (MV's MANNING) through here (as in the original)
         val allowDeploy = allowDroneDeploy == info
         if (allowDeploy || !xyz.znix.xftl.hs.HS.active) allowDroneDeploy = null
 
@@ -264,7 +263,7 @@ class Drones(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
         info.instance!!.isPowered = power
         if (power && ship.isPlayerShip) {
-            // FUN_00638b80: 'used_drone' is only counted when the drone is
+            // 0x00638b80: 'used_drone' is only counted when the drone is
             // launched (the not-yet-deployed branch), 'offensive_drone' on
             // every power-on.
             if (deployed)
@@ -307,8 +306,8 @@ class Drones(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
     /**
      * Hyperspace: CreateSpaceDrone's hook gives a combat drone both targets, so it launches; a boarding drone equipped
-     * during the fight still does not launch until the next ship (HS oracle ps-fu3-pdrone and -pdrone2: COMBAT_1 powers,
-     * BOARDER stays off with the reactor and the drone system free, clicked first or second, no drone part spent).
+     * during the fight still does not launch until the next ship (in Hyperspace COMBAT_1 powers
+     * while BOARDER stays off, with reactor and drone power free, and no drone part is spent).
      */
     private fun browserHsTargetless(type: DroneBlueprint.DroneType): Boolean = type == DroneBlueprint.DroneType.BOARDER
 

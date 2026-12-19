@@ -120,7 +120,7 @@ public static partial class CloudSaves {
     static SaveInfo Info(Guid id, string name, string setup, DateTime created, DateTime updated, long revision, string meta, long runBytes, long profileBytes, LockInfo? holder) => new(id, name, Json(setup), created, updated, revision, Json(meta), runBytes > 0, runBytes, profileBytes > 0, profileBytes, holder);
 
     public static void Map(RouteGroupBuilder game, ILogger logger, long limit) {
-        // Save model 1 and the shared profiles are gone; an open page of the old site learns it here.
+        // Save model 1's routes and the shared profiles are gone: a page of save model 1 gets 410 here.
         string[] any = ["GET", "POST", "PUT", "PATCH", "DELETE"];
         foreach (var path in new[] { "/saves/current", "/saves/slots", "/saves/slots/{**rest}", "/saves/snapshots", "/saves/snapshots/{**rest}", "/play-lease/{**rest}", "/profiles/{**rest}" }) game.MapMethods(path, any, Gone);
 

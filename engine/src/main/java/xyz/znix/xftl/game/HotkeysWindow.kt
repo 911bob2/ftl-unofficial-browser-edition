@@ -14,8 +14,8 @@ import xyz.znix.xftl.sys.Input
  * (0x005898c0) and drawn by ControlsScreen::OnRender (0x0058b110): a WindowFrame at
  * (130,112) 1089x500, four page tabs, and per page the native Settings hotkey lists
  * as 105x25 boxes in two columns from (480,150), 440 apart and 40px per row, with
- * their labels right-aligned 5px left of the box. Every native hotkey has its action (a page entry the port had no
- * hotkey for would open a Work in progress notice instead).
+ * their labels right-aligned 5px left of the box. Every native hotkey has its action; a page entry without a hotkey
+ * opens a Work in progress notice instead.
  */
 class HotkeysWindow(val game: SettingsContext, val close: () -> Unit) : Window() {
     constructor(game: InGameState, close: () -> Unit) : this(SettingsContext(game), close)
@@ -39,7 +39,7 @@ class HotkeysWindow(val game: SettingsContext, val close: () -> Unit) : Window()
     private val closeLabel = game.translator["button_close"]
     private val closeWidth = maxOf(buttonFont.measure(closeLabel) + 6, 0x67)
 
-    /** Settings' hotkey pages, in the original's order (read from the live game). */
+    /** Settings' hotkey pages, in the original's order. */
     private val vanillaPages: List<List<String>> = listOf(
         (1..8).map { "crew$it" } + listOf(
             "crew_all", "loadPositions", "savePositions", "lockdown", "pause", "jump", "ship_info",
@@ -265,7 +265,7 @@ class HotkeysWindow(val game: SettingsContext, val close: () -> Unit) : Window()
         close()
     }
 
-    /** Diagnostics (ps-u2): press the box of hotkey [name] (any page) and then [key], as a player does. */
+    /** Diagnostics: press the box of hotkey [name] (any page) and then [key], as a player does. */
     fun diagnosticAssign(name: String, key: Int) {
         listening = boxes.flatten().first { it.name == name }
         onTextInput(key, 0.toChar())

@@ -189,7 +189,7 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
         }
 
         /**
-         * Diagnostics (BrowserWp4FlakDiagnostics, the native 1.6.14 flak capture): one volley of the factory at
+         * Diagnostics (BrowserWp4FlakDiagnostics): one volley of the factory at
          * [room]; per piece its target offset from the room centre, its stopped frame and its frame count.
          */
         internal fun diagnosticVolley(room: Room): List<FloatArray> {

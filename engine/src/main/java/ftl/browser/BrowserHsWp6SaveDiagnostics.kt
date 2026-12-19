@@ -7,10 +7,10 @@ import xyz.znix.xftl.hs.HS
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * WP6 save/run-flow probe replay (`hsRuntimeProbe("wp6-save <xml>")`, the oracle's `wp6-save.lua`): the Global, ScoreKeeper
- * and TopScore members read in a typed seeded run (seed 12345) at its first beacon, paused. The probe XML carries the
- * script (`<script>`) and the oracle's start state (`<state>`: resources the intro events gave). Diagnostics only;
- * BrowserRandom and NativeRandom are restored afterwards.
+ * Save/run-flow probe (`hsRuntimeProbe("wp6-save <xml>")`, an authored Lua script, compared with a recorded
+ * run of the original): the Global, ScoreKeeper and TopScore members read in a typed seeded run (seed 12345) at its
+ * first beacon, paused. The probe XML carries the script (`<script>`) and a start state (`<state>`:
+ * resources the intro events gave). Diagnostics only; BrowserRandom and NativeRandom are restored afterwards.
  */
 object BrowserHsWp6SaveDiagnostics {
     fun run(main: MainGame, container: GameContainer, xml: String): String {
@@ -25,14 +25,14 @@ object BrowserHsWp6SaveDiagnostics {
             lua.sink = { kind, text ->
                 if (kind == 2) rows += "LUA-ERROR|" + text.trim()
                 if (text.startsWith("WP6_R:")) rows += text.removePrefix("WP6_R:").trimEnd()
-                // a probe call that raised (the oracle prints nothing for it): "E|<row number>|<message>"
+                // a probe call that raised (the recorded run has no row for it): "E|<row number>|<message>"
                 if (text.startsWith("WP6_E:")) rows += "E|" + rows.count { !it.startsWith("E|") } + "|" + text.removePrefix("WP6_E:").trim()
             }
             fun run(code: String) { val e = lua.runString("wp6-save", code); if (e != null) rows += "RUN-ERROR|" + e.trim() }
             run("HS_ORACLE={emit=function(k,v) if k=='wp6v_row' then print('WP6_R:'..v.value) end end}")
             run("WP6V_ERR=function(e) print('WP6_E:'..tostring(e)) end")
             run(fixture.getChildText("script"))
-            // the oracle types the seed into the hangar's seed box
+            // the seed, as typed into the hangar's seed box
             fixture.getAttributeValue("seed")?.let { xyz.znix.xftl.hs.sector.HsSeeds.requestedSeed = it.toLong() }
             main.switchToShipSelect()
             repeat(3) { main.update(container, 1f / 60f) }

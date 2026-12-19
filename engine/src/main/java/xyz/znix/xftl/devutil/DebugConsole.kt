@@ -60,10 +60,10 @@ class DebugConsole(var game: InGameState) {
 
     val commands: List<Cmd> = ConsoleRegistry.build(this)
 
-    /** For the diagnostics probes: the line and the cursor. */
+    /** For diagnostics: the line and the cursor. */
     fun debugState(open: Boolean): String = "open=$open text=$currentLine cursor=${if (historyCursor == -1) cursor else currentLine.length}"
 
-    /** For the diagnostics probes: what the panel shows (its class, a picker's kind), its taps, height and scroll. */
+    /** For diagnostics: what the panel shows (its class, a picker's kind), its taps, height and scroll. */
     fun debugPanel(): String {
         val o = overlay ?: return "none"
         val kind = (o as? ItemPicker)?.let { " kind=${it.kind.name} tab=${it.layoutTab} shown=${it.entries.size}" } ?: ""
@@ -185,7 +185,7 @@ class DebugConsole(var game: InGameState) {
         barTrack = null
     }
 
-    /** The prompt and the line, the cursor, the completion's grey rest and the parameter hints; the new commands glow. */
+    /** The prompt and the line, the cursor, the completion's grey rest and the parameter hints; the featured commands glow. */
     private fun drawInputLine(ui: ConsoleUi, f: xyz.znix.xftl.SILFontLoader, x0: Float, y: Float, maxWidth: Float) {
         val line = currentLine
         val full = prompt + line
@@ -1408,7 +1408,7 @@ class DebugConsole(var game: InGameState) {
         val group: String = "",
         /** Lines that run as they stand; the reference fills one in when it is tapped. */
         val examples: List<String> = emptyList(),
-        /** One of the new commands: drawn in rainbow colours. */
+        /** One of the featured commands: drawn in rainbow colours. */
         val featured: Boolean = false,
     ) {
         /** The command as typed: its name and its arguments. */
@@ -1486,7 +1486,7 @@ class DebugConsole(var game: InGameState) {
         }
     }
 
-    /** A run command echoed: the new commands' word glows as it does on the input line. */
+    /** A run command echoed: the featured commands' word glows as it does on the input line. */
     private inner class EchoLine(val prompt: String, val line: String, val featured: Boolean) : ILine {
         override val text get() = prompt + line
         override fun draw(f: xyz.znix.xftl.SILFontLoader, scale: Int, x: Int, y: Int, time: Float) {

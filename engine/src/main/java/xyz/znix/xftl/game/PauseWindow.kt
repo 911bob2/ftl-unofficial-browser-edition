@@ -77,8 +77,8 @@ class PauseWindow(val game: InGameState, val close: () -> Unit) : Window() {
      * MenuScreen +0x2c0 (bShowControls): the CONTROLS button (command 10, MenuScreen::MouseClick 0x511d10) shows the
      * controls help instead of the menu (MenuScreen::OnRender 0x5109e0). Any key closes it again and is consumed
      * (MenuScreen::KeyDown 0x50e0f0, called first by CommandGui::KeyDown 0x534820); MouseMove (0x511ab0) is ignored
-     * meanwhile, so a click only presses the still-hovered CONTROLS button again and the help stays (captures
-     * vn-win4 vz-help*, HS oracle vn-menu o-help*).
+     * meanwhile, so a click only presses the still-hovered CONTROLS button again and the help stays (native 1.6.14
+     * and Hyperspace alike).
      */
     var helpOpen = false
         private set
@@ -266,7 +266,7 @@ class PauseWindow(val game: InGameState, val close: () -> Unit) : Window() {
             game.getImg("img/achievements/S_Q_${if (hs.questOn) "on" else "off"}.png").draw(859, 362)
     }
 
-    /** FUN_005b3920: the info art stretched across [width] through its middle column. */
+    /** 0x005b3920: the info art stretched across [width] through its middle column. */
     private fun drawInfoBox(img: Image, x: Int, y: Int, width: Int) {
         val h = img.height.f
         if (width == img.width) {

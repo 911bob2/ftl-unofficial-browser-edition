@@ -11,8 +11,8 @@ import xyz.znix.xftl.game.InGameState
  * its crew dies (CompleteShip::DeadCrew), once per ship, its sound plays and, for `<finalBoss>`, the run is won:
  * CommandGui::alreadyWon and alreadyWonCustom are set and the boss's text, credits text, backdrop and music replace the
  * game over ones. The run goes on; the next defeat (crew gone, or the ship's explosion over while the enemy's is) opens
- * the victory instead (oracle sweep-world-y1: the save after DamageHull holds alreadyWon, alreadyWonCustom, the text and
- * the music).
+ * the victory instead (as in the original, a save made after the boss's defeat keeps the win, its text and
+ * its music).
  */
 object HsFinalBoss {
     private var bossDefeated = false

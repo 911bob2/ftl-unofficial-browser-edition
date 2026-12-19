@@ -1,4 +1,4 @@
-// The over-capacity boxes on touch (round 21), on a running emulator with one finger (adb input). See docs/TESTS.md.
+// The over-capacity boxes on touch, on a running emulator with one finger (adb input). See docs/TESTS.md.
 //   node tools/android-touch/overcap.mjs --serial emulator-5570 --out <dir> [--name phone] [--multiple]
 // Needs the debug build in flight (a new run, any mode) with no window open. The debug console's get (through the
 // receiver's hscmd) fills the augments, then the cargo, then the crew; the receiver's overcap answers with the open
@@ -10,7 +10,7 @@
 // onto another goes back, the order kept (no reorder there; Hyperspace's CustomCrewManifest swaps); a tap on the extra
 // crew member's dismiss button and then on Yes dismisses them; a crew box carried onto the DISMISSAL box (the iPad's)
 // lights it and, lifted there, asks the same and dismisses on Yes; the augment and the weapon waiting in the
-// over-capacity slot change places with an owned one, carried either way (player report MV103). Frames: <dir>/<name>-*.png.
+// over-capacity slot change places with an owned one, carried either way. Frames: <dir>/<name>-*.png.
 import { Device, sleep } from './device.mjs';
 
 const arg = (name, dflt) => {
@@ -99,7 +99,7 @@ async function carry(s, o, a, b) {
 }
 
 /**
- * Player report MV103: the item waiting in the over-capacity slot and an owned one change places, whichever of the two
+ * The item waiting in the over-capacity slot and an owned one change places, whichever of the two
  * the finger carries onto the other (the original's Equipment: the slot is a box like the others).
  */
 async function checkSwap(s, what, slot, ownedKind) {
@@ -228,7 +228,7 @@ if (extra) {
             `${extra.crew} is dismissed`, JSON.stringify(left?.map((c) => c.crew)));
     }
 }
-// The iPad's DISMISSAL box (touch, ps-fu1): beside the crew grid and clear of it; a crew box picked up, carried onto
+// The iPad's DISMISSAL box (touch): beside the crew grid and clear of it; a crew box picked up, carried onto
 // it (it lights while the box is over it) and lifted there opens the same confirmation, and Yes dismisses.
 // Without Hyperspace only: its crew screen has no DISMISSAL box (ShipWindow.addTouchDismissBox).
 b = await boxes();

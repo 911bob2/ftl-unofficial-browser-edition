@@ -9,7 +9,7 @@ import xyz.znix.xftl.sys.Input
 import xyz.znix.xftl.sys.ResourceContext
 
 /**
- * The game's title screen, shown when the game opens (issue #2).
+ * The game's title screen, shown when the game opens (Pocket Wormhole issue #2).
  *
  * Vanilla-look layout: the logo in the top-right and a column of menu
  * buttons under it, right-aligned. Continue remains visible when disabled.
@@ -26,7 +26,7 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
         datafile.getOrNull(xyz.znix.xftl.Languages.localImage(datafile, TOUCH_BACKGROUND)) != null
     private val background = getImg(if (touchArt) TOUCH_BACKGROUND else menuImage("img/main_menus/main_base2.png"))
     private val logo = getImg(menuImage("img/main_menus/main_FTL2.png"))
-    // A phone is wider than the iPad art: the desktop's picture fits it, with the column under the logo at the right.
+    // A phone is wider than the touch art: the desktop's picture fits it, with the column under the logo at the right.
     private val desktopBackground by lazy { getImg(menuImage("img/main_menus/main_base2.png")) }
     private val shownBackground get() = if (wideMenu) desktopBackground else background
     // Hyperspace <titleScreen>: MainMenu::Open picks the splash, drawn with the logo at its configured position.
@@ -99,7 +99,7 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
         }
 
         buttons.add(makeButton("quit", y) { main.exitGame() })
-        // MainMenu::itbButton: image and hit box at (0,595), 414x109 (live native object).
+        // MainMenu::itbButton: image and hit box at (0,595), 414x109 (as in the original).
         // Hyperspace (Windows build) removes it from the menu in MainMenu::Open. The touch layout has no banner.
         if (hsTitle == null && !touch) buttons.add(MenuButton(getImg("img/itb_banner_ftl_on.png"),getImg("img/itb_banner_ftl_select2.png"),
             0,595,ftl.browser.BrowserEngine::openOriginalGamePromotion,0))
@@ -207,13 +207,13 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
         logo.draw((if (touchArt && !wideMenu) TOUCH_LOGO_X else LOGO_X).f, (if (touchArt && !wideMenu) TOUCH_LOGO_Y else LOGO_Y).f, xyz.znix.xftl.rendering.Colour(1f, 1f, 1f, alpha))
     }
 
+    /** The welcome box's text, when a mod's is longer than its room (InfoStack). */
+    override fun mouseWheelMoved(change: Int) { welcome?.wheel(change) }
+
     /**
      * MainMenu::MouseClick: the menu, its confirmation and its welcome box act on the press; the release does nothing
      * here (MainMenu::MouseUp only lets go of the options' sliders).
      */
-    /** The welcome box's text, when a mod's is longer than its room (InfoStack). */
-    override fun mouseWheelMoved(change: Int) { welcome?.wheel(change) }
-
     override fun mousePressed(button: Int, x: Int, y: Int) {
         confirmation?.let { it.mouseClick(button, x, y); return }
         welcome?.let { if (button == Input.MOUSE_LEFT_BUTTON && it.click(x - welcomeDx, y - welcomeDy) != null) welcome = null; return }

@@ -63,7 +63,7 @@ class SaveProfile private constructor() {
 
     /**
      * A profile imported from the original game (vanillasave.NativeImport): the original keeps no layout B unlocks and
-     * works them out of the achievements without a popup (native-capture st-van-cont: its menu shows none), so the
+     * works them out of the achievements without a popup (in native 1.6.14 its menu shows none), so the
      * first reconciliation of such a profile is silent too.
      */
     var importedProgression = false
@@ -243,7 +243,7 @@ class SaveProfile private constructor() {
         if (record.outcome == GameOverWindow.Outcome.WIN) browserVictories++
         browserLastRun = record
         if (record.complete) {
-            // FUN_00446220 inserts a score after every one at least as high, then trims the list (five overall,
+            // 0x00446220 inserts a score after every one at least as high, then trims the list (five overall,
             // four per ship); the index is -1 once trimmed away. A zero score is never submitted (Save 0x00447690).
             browserNewTopIndex = -1
             browserNewShipIndex = -1
@@ -311,7 +311,7 @@ class SaveProfile private constructor() {
 
     fun unlockAchievement(ach: Achievement, difficulty: Difficulty) {
         // Hyperspace's AchievementTracker::SetAchievement hook (Seeds.cpp): a seeded run awards nothing unless
-        // <seeds allowAchievements="true"> (oracle r3-flag1: no popup on the seeded victory).
+        // <seeds allowAchievements="true"> (in Hyperspace: no popup on the seeded victory).
         if (xyz.znix.xftl.hs.HS.active && !xyz.znix.xftl.hs.ship.HsAchievements.achievementsAllowed()) return
         val current = unlockedAchievements[ach.id]
 
@@ -343,7 +343,7 @@ class SaveProfile private constructor() {
 
     /**
      * A ship or layout unlock's popup (AchievementTracker::UnlockShip). The original queues it whatever the achievement
-     * popup option says (1.6.9 0x42ef50; native capture ps-s1-unlock2 s1-nopop: "Ship Unlocked!" with ach_pop=0, the
+     * popup option says (1.6.9 0x42ef50; native 1.6.14: "Ship Unlocked!" with ach_pop=0, the
      * quest achievement after it not); Hyperspace's hook of it (ShipUnlocks.cpp) checks the option.
      */
     private val shipPopups get() = achievementPopups || !xyz.znix.xftl.hs.HS.active

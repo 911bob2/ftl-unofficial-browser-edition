@@ -211,7 +211,7 @@ class HangarPresentation(private val state: SelectShipState) {
             else crew.forEachIndexed { i, c ->
             val x=70+(i%2)*160; val y=519+(i/2)*93
             // Native Customize paints a smaller inner button but overrides its
-            // hit rectangle to the full100x20 card strip (00544180).
+            // hit rectangle to the full 100x20 card strip (00544180).
             add("crew$i",x,y+66,100,20,state.translator["crewbox_customize"],art="box_crewcustom") { customizing=i }
             }
         }
@@ -340,7 +340,7 @@ class HangarPresentation(private val state: SelectShipState) {
     /**
      * ShipBuilder::OnRender (1.6.14 0x4edb80) draws the background, the equipment, ship select, achievement and AE
      * boxes and the frame headings before the ship (ShipManager at +365,+30), then box_start and the buttons over it:
-     * a hull that reaches a box covers it (native ps-s1-starts: Lanius A/B over the equipment box, Crystal A/B under the
+     * a hull that reaches a box covers it (native 1.6.14: Lanius A/B over the equipment box, Crystal A/B under the
      * difficulty box). On touch the panels stay over the ship.
      */
     fun drawUnderShip(g: Graphics) {
@@ -478,7 +478,7 @@ class HangarPresentation(private val state: SelectShipState) {
     }
 
     private fun drawAchievementBox() {
-        // Located against the original: the panel starts one pixel off-screen.
+        // As in the original: the panel starts one pixel off-screen.
         val img = state.getImg("img/customizeUI/box_shipach.png")
         val y = 355f
         img.draw(-1f, y, 119f, y + img.height, 0f, 0f, 120f, img.height.f)
@@ -538,7 +538,7 @@ class HangarPresentation(private val state: SelectShipState) {
             }
             drawNativeName(g,if(editing==customizing) text else crew[customizing].name,202,599,editing==customizing,font(14))
             // CrewCustomizeBox: RenderIcon at (205,579) scaled 3x; the 35px frame
-            // starts 17 source pixels (51px) up and left (measured against the original).
+            // starts 17 source pixels (51px) up and left (as in the original).
             drawCrewSprite(customizing,154f,528f,105f,"portrait")
             if(editing==customizing) font(12).printCenter(197f,672f,state.translator["rename"],Colour.white)
             for(control in controls().filter { it.art!=null && it.id.startsWith("crew") }) {
@@ -558,7 +558,7 @@ class HangarPresentation(private val state: SelectShipState) {
             if(touchCard!=null) touchCard.draw(x,y)
             else state.getImg("img/upgradeUI/Equipment/box_crew_${if(i>=crew.size) "off" else if(over) "selected" else "on"}.png").draw(x,y)
             if(i<crew.size) {
-                // Located against the original: 2x portrait one right and two down.
+                // As in the original: 2x portrait one right and two down.
                 drawCrewSprite(i,x+16f,y-7f,70f,"portrait")
                 // EquipmentBox::RenderLabels: crew names use font 6 centred at (50,49).
                 // CrewMember::GetName returns the short name (CrewBlueprint::ShortenName).
@@ -722,7 +722,7 @@ class HangarPresentation(private val state: SelectShipState) {
             val x=21+i*70;val y=404
             state.getImg(ach.img).draw(x,y)
             if(earned==null) {
-                // CAchievement::lockOverlay is black at 0.75 alpha (live native primitive).
+                // CAchievement::lockOverlay is black at 0.75 alpha (as in the original).
                 g.colour=Colour(0f,0f,0f,0.75f);g.fillRect(x,y,64,64)
                 state.getImg("img/customizeUI/box_lock_on.png").draw(x+24,y+21)
             }

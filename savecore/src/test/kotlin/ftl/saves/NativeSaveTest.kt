@@ -36,7 +36,7 @@ internal class NativeBytes {
             }
             repeat(24) { b.int(if (it == 0) 1 else 0) }
             b.int(1).str("The Kestrel").str("PLAYER_SHIP_HARD").int(1200).int(5).int(0).int(1).int(1) // top scores
-            // Each ship's best: one list, as the original writes it (a game over with Hyperspace, st-hs-dead).
+            // Each ship's best: one list, as the original writes it (a game over with Hyperspace).
             b.int(1).str("The Kestrel").str("PLAYER_SHIP_HARD").int(1200).int(5).int(0).int(1).int(1)
             repeat(10) { b.int(it) }
             repeat(5) { b.int(it).str(if (it == 3) "Ohm" else "").str(if (it == 3) "human" else "").int(1) }
@@ -184,7 +184,7 @@ class NativeSaveTest {
     }
 
     /**
-     * NATIVE_SAVES=<folder>: every profile and run below it that the original game wrote (real captures stay out of Git,
+     * NATIVE_SAVES=<folder>: every profile and run below it that the original game wrote (the repository holds no real saves,
      * docs/TESTS.md) is identified and summed up. Skipped without the variable.
      */
     @Test

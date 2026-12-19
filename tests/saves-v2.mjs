@@ -1,4 +1,4 @@
-// Security group: the save model 2 API (docs/SAVES.md "Server API"). Runs on the disposable security fixture, which lowers
+// Security group: the saves API of save model 3 (docs/SAVES.md "Server API"). Runs on the disposable security fixture, which lowers
 // the account storage limit (FTL_SAVE_BYTES_LIMIT) so the limit can be reached; accounts user02..user06, rerunnable.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -69,7 +69,7 @@ await owner.clear(tabA); await other.clear(tabA);
 // Headers and bodies are validated before anything is stored.
 {
   const id = randomUUID();
-  for (const headers of [{}, {'X-FTL-Instance': 'tab-a'}, device('tab a'), device('x'.repeat(65)), device('tab-a', 'ios'), device('tab-a', 'browser', 'bad id'), device('tab-a', 'browser', 'dev', ''), device('tab-a', 'browser', 'dev', 'x'.repeat(61)), device('tab-a', 'browser', 'dev', 'tab%09name')])
+  for (const headers of [{}, {'X-FTL-Instance': 'tab-a'}, device('tab a'), device('x'.repeat(65)), device('tab-a', 'console'), device('tab-a', 'browser', 'bad id'), device('tab-a', 'browser', 'dev', ''), device('tab-a', 'browser', 'dev', 'x'.repeat(61)), device('tab-a', 'browser', 'dev', 'tab%09name')])
     await expect(await owner.request('/api/saves/' + id, 'PUT', save(null), {...headers, 'If-Match': '"0"'}), 400, 'bad_device');
   for (const ifMatch of [undefined, '0', '"abc"', '"-1"', 'W/"0"']) await expect(await owner.request('/api/saves/' + id, 'PUT', save(null), {...tabA, ...(ifMatch === undefined ? {} : {'If-Match': ifMatch})}), 400, 'bad_if_match');
   for (const name of ['', '  ', 'x'.repeat(41), 'tab\tname', null]) await expect(await owner.put(id, 0, save(null, {name}), tabA), 400, 'bad_name');

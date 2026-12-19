@@ -72,10 +72,10 @@ class FriendlyCrewAI(private val ship: Ship) {
 
     private var assignments = HashMap<AbstractCrew, AITask>()
 
-    /** The task [crew] holds (parity checks). */
+    /** The task [crew] holds (diagnostics checks). */
     internal fun taskOf(crew: AbstractCrew): AITask? = assignments[crew]
 
-    /** Hands [crew] [task] as if an earlier update had (parity checks). */
+    /** Hands [crew] [task] as if an earlier update had (diagnostics checks). */
     internal fun debugAssign(crew: AbstractCrew, task: AITask) {
         assignments[crew] = task
     }
@@ -154,7 +154,7 @@ class FriendlyCrewAI(private val ship: Ship) {
         // Build a new list of tasks each update, rather than having one persistent list.
         // This means that an arbitrary number of crew can be assigned to the same task,
         // if you can find a way to get them into that state.
-        // See doc/crew-ai for more information.
+        // See upstream xftl's doc/crew-ai for more information.
         //
         // CrewAI::CheckForProblems (0x628900) builds the list in a fixed order, and tasks are handed out in that
         // order: for each room in order the boarders (type 7) and then the fires (type 2), the teleporter (8), the
@@ -171,8 +171,8 @@ class FriendlyCrewAI(private val ship: Ship) {
                 continue
 
             // One task for each intruder (the count 0x49b930 CheckForProblems makes per room: intruders in the room,
-            // not dying). A mind-controlled crew member (+0x53d) only counts while it fights (bFighting +0x99): HS
-            // oracle ps-fu6-mc, the enemy's pilot taken over at its station draws nobody to fight it until it fights
+            // not dying). A mind-controlled crew member (+0x53d) only counts while it fights (bFighting +0x99): in the
+            // original and in HS, the enemy's pilot taken over at its station draws nobody to fight it until it fights
             // the crew member who came to man the piloting it left.
             for (crew in room.crew) {
                 if (crew.mode != AbstractCrew.SlotType.INTRUDER)
@@ -304,7 +304,7 @@ class FriendlyCrewAI(private val ship: Ship) {
             // CrewAI::UpdateCrewMember (1.6.14 0x627df0): a crew member holding the teleporting task, walking or not,
             // drops it (idle where it stands) while more crew hold it than CrewAI +0x5c asks for, counting the crew
             // list as it stands at that moment (the ones before it already updated). So once the boarders have gone
-            // and the request is spent, whoever was still on the way turns back at once (oracle ps-fu2-fb: the
+            // and the request is spent, whoever was still on the way turns back at once (in the original: the
             // engines crew member makes for the empty oxygen station the frame the oxygen crew member teleports).
             if (task is TeleportingTask) {
                 var holders = 1
@@ -539,12 +539,12 @@ class FriendlyCrewAI(private val ship: Ship) {
     }
 
     internal fun getNumMoreBoarders(): Int {
-        // See doc/ship-ai for information about this.
+        // See upstream xftl's doc/ship-ai for information about this.
 
         // Find the number of boarders to send, from our initial crew.
         // ShipAI::OnInit (1.6.14 0x625410, 1.6.9 0x600ac0) keeps the whole starting crew for a ship that doesn't
-        // board, so it still sends whoever joins its crew later (oracle ps-fu2-fb: one crew member added to a
-        // non-boarding ship of four, and its oxygen crew member teleports over).
+        // board, so it still sends whoever joins its crew later (in the original: a non-boarding ship of
+        // four that gains a fifth crew member sends its oxygen crew member over).
         val sendTotal = when (ship.boardingStrategy) {
             BoardingStrategy.NONE -> 0
             BoardingStrategy.SABOTAGE -> initialCrewCount / 2
@@ -560,8 +560,8 @@ class FriendlyCrewAI(private val ship: Ship) {
         // ShipAI::OnLoop counts the crew with ShipManager 0x49c180(false): everyone aboard who isn't an intruder,
         // dead or a drone, so the flagship's crew shut in its artillery rooms count too (they only stay out of the
         // task list). Dead is bDead (+0x1fc): a crew member in its death hold still counts until its death animation
-        // ends (ours keeps it in the list until then), one a script killed (Lua Kill: bDead at once) no longer does
-        // (HS oracle ps-fu7-mt / -en: the request drops to zero the moment C6's mind control scenario kills its crew,
+        // ends (ours keeps it in the list until then), one a script killed (dead at once) no longer does
+        // (in Hyperspace the request drops to zero the moment its crew is killed,
         // so the crew member on its way to the teleporter turns back and the boarder is chosen again).
         val aboard = ship.crew.count {
             it !is AbstractIndoorsDrone.Pawn && it.mode == AbstractCrew.SlotType.CREW &&
@@ -623,7 +623,7 @@ class FriendlyCrewAI(private val ship: Ship) {
     /**
      * CrewAI::OnLoop's (0x629d80) last step for a ship that isn't hostile any more, and the ShipAI::OnLoop idle half
      * (0x625c50): no boarders are being sent, so the teleporter budget and the count of boarders going over are
-     * cleared (FUN_00626360(0), CrewAI +0x5c).
+     * cleared (0x00626360 with 0, CrewAI +0x5c).
      */
     fun resetTeleportBudget() {
         sendBudget = 0
@@ -744,7 +744,7 @@ class ManningTask(ai: FriendlyCrewAI, room: Room) : AITask(ai, room) {
     override fun priorityWithoutDanger(crew: AbstractCrew): Int {
         val isHard = room.ship.sys.difficulty == Difficulty.HARD
 
-        // See doc/crew-ai
+        // See upstream xftl's doc/crew-ai
         val systemPriority = when (room.system) {
             is Piloting -> 64
             is Shields -> if (isHard) 67 else 65
@@ -839,8 +839,8 @@ class CombatTask(ai: FriendlyCrewAI, room: Room) : AITask(ai, room) {
     /**
      * CrewAI::AttemptToAssign (1.6.9 0x602e90) offers a boarder problem to every crew member it walks (no intruder,
      * drone or player-controlled one) without asking CanFight, and HS's PrioritizeTask hook (CustomCrew.cpp) only
-     * bars manning (CanMan) and repairs (CanRepair): a crew member that cannot fight takes the problem too (HS oracle
-     * r27p-powers1 hologram: the enemy's hologram takes it and its crew member in room 2 stays at its station).
+     * bars manning (CanMan) and repairs (CanRepair): a crew member that cannot fight takes the problem too (as in
+     * Hyperspace: the enemy's hologram takes it and its crew member in room 2 stays at its station).
      */
     override fun isSuitable(crew: AbstractCrew): Boolean = true
 }

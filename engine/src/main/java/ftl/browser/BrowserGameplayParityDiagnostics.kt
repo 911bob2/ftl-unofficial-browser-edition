@@ -18,9 +18,9 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * Focused regressions for the gameplay parity port (native rules recorded
- * in the project notes). Controlled fixtures, not played campaigns. Checks for
- * the 1:1 pass live in GameplayParity*Checks.kt files and are run from [run].
+ * Focused checks of gameplay rules against the original game. Controlled
+ * fixtures, not played campaigns. The checks
+ * live in GameplayParity*Checks.kt files and are run from [run].
  */
 object BrowserGameplayParityDiagnostics {
     internal fun fresh(main: MainGame, container: GameContainer, ship: String = "PLAYER_SHIP_HARD", difficulty: Difficulty = Difficulty.NORMAL): InGameState {
@@ -40,7 +40,7 @@ object BrowserGameplayParityDiagnostics {
         return state
     }
 
-    /** A mod's blueprints, sectors and events are in play: the native vanilla data and captures do not apply. */
+    /** A mod's blueprints, sectors and events are in play: vanilla's data and the reference values for it do not apply. */
     internal val modded: Boolean get() = xyz.znix.xftl.hs.HS.active
 
     /** One rule check that holds vanilla's data or classes. */
@@ -64,10 +64,10 @@ object BrowserGameplayParityDiagnostics {
                 failures += "$name: " + (e.message ?: e::class.simpleName)
             }
         }
-        // The steps that compare with captures of native vanilla (seeds, draw counts, pools, maps, stores) say nothing
+        // The steps that compare with recorded vanilla runs (seeds, draw counts, pools, maps, stores) say nothing
         // under a mod's data; the other steps run, with their vanilla data assertions held back one by one.
         fun vanillaStep(name: String, block: () -> String) {
-            if (modded) results += "$name: vanilla captures, not run under a mod" else step(name, block)
+            if (modded) results += "$name: vanilla data only, not run under a mod" else step(name, block)
         }
         try {
             step("events") { events(main, container, graphics) }
@@ -410,7 +410,7 @@ object BrowserGameplayParityDiagnostics {
         check(explicit.items.isEmpty()) { "Explicit item still got an auto item" }
         // GenerateReward (1.6.14 0x5dff60, 1.6.9 0x5bbae0) skips the random item only for a named weapon or drone of
         // a known type: an augment's blueprint type stays -1, so ENGI_VIRUS's "standard + DRONE_SPEED" can still roll
-        // a random item (O-M3-1: seed 202's Harmony map, native draws 973-976 after the sector's reseed).
+        // a random item (seed 202's Harmony map).
         val creator = state.eventCreator
         fun itemCount(tag: String, name: String): Int {
             val elem = org.jdom2.Element("event")
@@ -509,7 +509,7 @@ object BrowserGameplayParityDiagnostics {
         val armoured = hits(50, 4000)
         check(armoured.first in 1580..1820 && armoured.second in 3300..3500) { "Rock armour hits $armoured" }
         // A certain breach (10) always breaches. In 1.6.14 it ends a Rock Plating proc, so the hull is hit too
-        // (DamageArea 0x4a6100); Hyperspace's DamageArea keeps the proc (CustomCrew.cpp; oracle ps-c3-dmg h-r10).
+        // (DamageArea 0x4a6100); Hyperspace's DamageArea keeps the proc (CustomCrew.cpp).
         val certain = hits(100, 600)
         check(certain.first == 600 && if (modded) certain.second in 430..560 else certain.second == 600) {
             "Rock armour with a certain breach $certain"

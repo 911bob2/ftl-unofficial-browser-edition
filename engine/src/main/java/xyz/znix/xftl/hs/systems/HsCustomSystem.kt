@@ -33,8 +33,8 @@ class HsCustomSystem(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 /**
  * A custom system defined with `subSystem="true"`: no reactor power (bNeedsPower false), the subsystem bar. Its power
  * follows its health as ShipSystem::OnLoop sets it: an upgrade (ShipSystem::UpgradeSystem adds level and health only)
- * shows from the next unpaused loop (oracle sweep-world-y1: level 2, power 1 while the world stood; sweep-world-ys1:
- * 2/2 after a second), damage takes power away at once. HS's constructor hook makes it with power 0 (HsSystemState).
+ * shows from the next unpaused loop (as in the
+ * original), damage takes power away at once. HS's constructor hook makes it with power 0 (HsSystemState).
  */
 class HsCustomSubSystem(blueprint: SystemBlueprint) : SubSystem(blueprint) {
     override val sortingType: SortingType get() = SortingType.CUSTOM
@@ -57,8 +57,8 @@ class HsCustomSubSystem(blueprint: SystemBlueprint) : SubSystem(blueprint) {
 
 /**
  * ShipSystem::RenderPowerBoxes for a custom id: the crew-slot person icon of a bBoostable system (no skill of its own:
- * the outline, white while a crew member mans it at a console), above a main and a sub system alike (oracle
- * sweep-world-y1 y-bar0: sw_main, sw_slotless and sw_sub each show the outline).
+ * the outline, white while a crew member mans it at a console), above a main and a sub system alike (in the
+ * original a main, a slotless and a sub system each show the outline).
  */
 private fun customManningIcon(s: xyz.znix.xftl.AbstractSystem, x: Int, y: Int) {
     if (!HsSystemState.of(s).bBoostable) return

@@ -16,17 +16,17 @@ import xyz.znix.xftl.sys.GameContainer
 import kotlin.math.abs
 
 /**
- * No other HUD element is drawn over the target box's labels and bars (r31: on a 2000 x 900 phone, Original layout,
- * Multiverse's speed control was drawn over the boss frame's HULL label and hull number). On the desktop the box is
+ * No other HUD element is drawn over the target box's labels and bars (on a 2000 x 900 phone, Original layout,
+ * Multiverse's speed control could be drawn over the boss frame's HULL label and hull number). On the desktop the box is
  * clear: CommandGui::RenderStatic draws CombatControl's target window first, the crew, systems and ShipStatus after it,
- * and nothing of those reaches it (HS oracle r31s-f3, Multiverse's Flagship Construction at 1280 x 720: the speed
+ * and nothing of those reaches it (in HS, Multiverse's Flagship Construction at 1280 x 720: the speed
  * control at x 537..608 on the top bar, the boss frame from x 752).
  *
  * The box's labels and bars are its strip from the top edge down to the shield row's bottom (title, class and
  * relationship, the HULL label, the hull number and bar, the SHIELDS label and bubbles: HostileShipUI's
  * `diagnosticLabelStrip`). A pixel of it covered is one that changes when the HUD drawn after the box is left out
  * (`InGameState.diagnosticHideHudOverTarget`), the same in two renders of each state. Every case: the touch layout on a
- * 2000 x 900 phone's, an S23 Ultra's and a 4:3 tablet's canvas, the mouse layout in a 1280 x 720, a 2000 x 900, a
+ * 2000 x 900 phone's, a 19.3:9 phone's and a 4:3 tablet's canvas, the mouse layout in a 1280 x 720, a 2000 x 900, a
  * 21:9 and a 1024 x 768 window; Original, Wide and Custom (the hud-layout check's arrangement); a normal box
  * (MANTIS_FIGHTER), the boss frame of the Advanced Edition's Flagship Construction (BOSS_SPECIAL) and of Multiverse's
  * (FLAGSHIP_CONSTRUCTION, a Hyperspace bossShip) where the data has them; the touch box at both focus states. With
@@ -34,7 +34,7 @@ import kotlin.math.abs
  * made-up mod's event buttons as well, one in each of the status bar's places (`<location>` 0 to 4, and a
  * `<customLocation>` in the status corner).
  *
- * The rooms are reported, not checked (the pause banners are drawn over the box's lower part, as the touch game does).
+ * The rooms are reported, not checked (the pause banners are drawn over the box's lower part).
  */
 internal object GameplayParityTargetBoxClearChecks {
     private class Shape(val name: String, val touch: Boolean, val w: Int, val h: Int)
@@ -191,8 +191,8 @@ internal object GameplayParityTargetBoxClearChecks {
     }
 
     /**
-     * Runs [each] for every case of the class comment with the frame drawn; [shot] after each, for the probe. One new game
-     * per shape; restores the engine afterwards.
+     * Runs [each] for every case of the class comment with the frame drawn. One new game per shape; restores the engine
+     * afterwards.
      */
     private fun cases(main: MainGame, container: GameContainer, graphics: Graphics, each: (String, InGameState) -> Unit) {
         val rng = BrowserRandom.snapshot()
@@ -295,7 +295,7 @@ internal object GameplayParityTargetBoxClearChecks {
     }
 
     /**
-     * Evidence probe (`hsRuntimeProbe("box-clear [nopng]")`): one JSON line per case with the label strip, the rooms,
+     * Screenshot probe (`hsRuntimeProbe("box-clear [nopng]")`): one JSON line per case with the label strip, the rooms,
      * what covers them and the frame as a PNG data URL.
      */
     fun shots(main: MainGame, container: GameContainer, graphics: Graphics, args: List<String>): String {

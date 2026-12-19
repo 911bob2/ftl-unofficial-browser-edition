@@ -12,13 +12,13 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.vanillasave.VanillaSaveWriter
 
 /**
- * Checks for the second event pass (see .build/gameplay-1to1/agents/events2.md): the fleet events the fleet
+ * Checks for the second event pass: the fleet events the fleet
  * creates when it overtakes a beacon (StarMap 0x5f4ca0, 0x5f5280, 0x5f4ed0), the crew kill seed
  * (WorldManager +0x12a0, 0x4a3000), the boarder draw order (0x408260 -> 0x4aea60), the loaded text lists
  * (0x5e2e50), the START_GAME tip (0x5f9e00), the no-fuel wait (0x5f4510) and the parts of the original's save
  * the engine has to keep (seeds, wait seed, route flags).
  *
- * The wait known answer was captured from the original (events2-wait*.json in the sessions folder).
+ * The wait is compared with a recorded run of the original.
  */
 internal object GameplayParityEvents2Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -72,7 +72,7 @@ internal object GameplayParityEvents2Checks {
         }
     }
 
-    // ---- StarMap::OvertakeLocation (0x5f4ca0)
+    // ---- The fleet takeover (StarMap 0x5f4ca0)
 
     private fun overtake(state: InGameState): String {
         val sector = state.currentBeacon.sector
@@ -172,12 +172,12 @@ internal object GameplayParityEvents2Checks {
         return "advanceFleet (zone, events repeat)"
     }
 
-    // ---- Captured in play: the fleet overtakes beacons (events2-ov1, events2-nff1)
+    // ---- The fleet overtakes beacons
 
     /**
-     * Native runs from one saved game: opening the beacon map drew two values (StarMap::Open 0x5ea3a0), then a wait
-     * advanced the fleet and it took beacons in the order below, each with a fresh FLEET_EASY_DLC (6 draws, the
-     * ship seed is the fifth), and a wait at a taken beacon made NO_FUEL_FLEET_DLC (6 draws).
+     * A recorded run of the original shows: opening the beacon map draws two values (StarMap::Open 0x5ea3a0), then a
+     * wait advances the fleet and it takes beacons in the order below, each with a fresh FLEET_EASY_DLC (6 draws, the
+     * ship seed is the fifth), and a wait at a taken beacon makes NO_FUEL_FLEET_DLC (6 draws).
      */
     private fun nativeOvertake(state: InGameState): String {
         val xs = intArrayOf(50, 91, 56, 77, 165, 151, 142)
@@ -188,7 +188,7 @@ internal object GameplayParityEvents2Checks {
         val two = Sector.overtakeOrder(xs, ys, none, 229, -710, -646)
         check(two == listOf(2, 0, 1, 3)) { "Overtake order from -710 was $two" }
 
-        // The stream the original had: seed 1877683381, 435 draws, the map's two draws, then the events.
+        // The stream is set to where the map's two draws end; the events draw from there.
         val sector = state.currentBeacon.sector
         val plain = sector.beacons.filter { !it.isExit && !it.isBase && !it.isOvertaken && !it.isMapNebula && it !== state.currentBeacon }.take(2)
         val memos = plain.map { BeaconMemo(it) }
@@ -218,16 +218,16 @@ internal object GameplayParityEvents2Checks {
             memos.forEach { it.restore() }
             state.eventManager.restoreEventState()
         }
-        return "overtake order and draws (captured)"
+        return "overtake order and draws"
     }
 
-    // ---- StarMap::AddQuest (0x5f8920), captured in play (events2-aq1)
+    // ---- StarMap::AddQuest (0x5f8920)
 
     /**
-     * The console event QUEST_CREWDEAD_CONTINUE, choice 1, added a quest: 6 draws for the quest event
-     * (its ship seed the fifth), then one for the placement (value % the 9 suitable beacons chose the fifth of
-     * them, which the engine's own rule list reproduces from the saved map). Between map and event the original
-     * had made 15 draws for a particle burst.
+     * QUEST_CREWDEAD_CONTINUE's choice 1 adds a quest: 6 draws for the quest event (its ship seed the fifth),
+     * then one for the placement (value % the 9 suitable beacons picks the fifth of them; the engine's own rule
+     * list reproduces those beacons from the saved map). A particle burst's draws come between map and event, so the
+     * stream is moved past them too.
      */
     private fun nativeQuest(state: InGameState): String {
         val sector = state.currentBeacon.sector
@@ -253,15 +253,15 @@ internal object GameplayParityEvents2Checks {
             sector.beacons.forEachIndexed { i, b -> b.hasQuest = quests[i].first; b.questName = quests[i].second; b.clearEnvironment() }
             state.eventManager.restoreEventState()
         }
-        return "AddQuest draws (captured)"
+        return "AddQuest draws"
     }
 
-    // ---- StarMap 0x5f4ed0, captured in sector 8 (events2-ls4)
+    // ---- StarMap 0x5f4ed0, sector 8
 
     /**
      * A wait in the last stand: the map's two draws, then the step took the beacon marked last turn (Location +0x9c)
      * with FLEET_EASY_DLC (6 draws, ship seed the fifth), then drew `% n` over the 21 beacons that are neither the
-     * base nor taken, and marked that one (the 11th of them).
+     * base nor taken, and marked that one.
      */
     private fun nativeLastStand(state: InGameState): String {
         val sector = state.currentBeacon.sector
@@ -274,7 +274,7 @@ internal object GameplayParityEvents2Checks {
             memos.forEach { it.restore() }
             sector.beacons.forEach { it.browserFleetThreatened = false }
             val open = sector.beacons.filter { !it.isBase && !it.isOvertaken }
-            check(open.size > 3) { "Too few beacons for the captured last stand step" }
+            check(open.size > 3) { "Too few beacons for the last stand step" }
             val marked = open[1]
             marked.browserFleetThreatened = true
             val candidates = open.filter { it !== marked }
@@ -295,7 +295,7 @@ internal object GameplayParityEvents2Checks {
             sector.fleetAdvanceModifier = modifier
             state.eventManager.restoreEventState()
         }
-        return "last stand step draws (captured)"
+        return "last stand step draws"
     }
 
     // ---- StarMap 0x5f4ed0
@@ -410,7 +410,7 @@ internal object GameplayParityEvents2Checks {
         return "START_GAME tip"
     }
 
-    // ---- StarMap::WaitAtBeacon (0x5f4510), captured from the original
+    // ---- Waiting at a beacon (StarMap 0x5f4510), as in the original
 
     private fun wait(state: InGameState): String {
         val events = state.eventManager
@@ -427,8 +427,8 @@ internal object GameplayParityEvents2Checks {
     // ---- WorldManager::ClearLocation (0x614d00) -> ClearEvent (0x6119f0)
 
     /**
-     * Leaving a beacon wipes its event's hazard (the original, captured: a beacon given an asteroid field reads 1
-     * on arrival and 0 once the player has jumped on; events2-hz3 in the sessions folder). A storm stays a nebula,
+     * Leaving a beacon wipes its event's hazard (as in the original: a beacon given an asteroid field has it
+     * on arrival and none once the player has jumped on). A storm stays a nebula,
      * a fleet beacon and the exit keep theirs, and a forced clear leaves the hazard that is running.
      */
     private fun departure(state: InGameState): String {

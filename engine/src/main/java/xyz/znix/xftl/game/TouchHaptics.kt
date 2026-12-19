@@ -2,8 +2,8 @@ package xyz.znix.xftl.game
 
 /**
  * Haptic feedback of the touch layout (TouchMode), played by the Android app (AndroidHost.haptic, its Settings > Haptics);
- * the browser build has none. FTL on iPad gives no haptic feedback at all: its binary links no haptic or vibration API. So
- * this is ours, kept to what was asked for: one tick per power step a system actually gains or loses (a level; for
+ * the browser build has none. FTL on iPad gives no haptic feedback at all, so
+ * this is ours, kept small: one tick per power step a system actually gains or loses (a level; for
  * shields a layer, which is two bars). Each kind has its own switch in Settings > Haptics (the app's Haptics.Action).
  */
 object TouchHaptics {
@@ -14,7 +14,7 @@ object TouchHaptics {
     const val MAGNIFIER = 1
 
     /**
-     * Moves [level] towards [goal] one [change] at a time (true = one up), as the touch HUD always did: a change the game
+     * Moves [level] towards [goal] one [change] at a time (true = one up): a change the game
      * refuses (no free reactor power, ionised, at its cap, already there) ends it. Returns the steps gained or lost in the
      * end: shields move a layer (two bars) per step, so a goal between two layers goes up one and back down, which is none.
      */

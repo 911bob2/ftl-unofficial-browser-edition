@@ -7,7 +7,7 @@ import ftl.browser.NativeRandom
  * BlueprintManager 0x601ea0 / 0x605750 names, CrewBlueprint 0x6058a0
  * skills), drawing from the global [NativeRandom] stream in the original's
  * order. Everything that makes crew from nothing (event rewards, store
- * crew, boarders, enemy crews) should go through it so a seed gives the
+ * crew, boarders, enemy crews) goes through it so a seed gives the
  * same people:
  *
  *  1. [drawColours]: one draw per colour layer of the race (a race without
@@ -42,14 +42,14 @@ class NativeCrewFactory(private val nameManager: CrewNameManager) {
 
     class NewName(val name: String, val male: Boolean)
 
+    /** Diagnostics: the names drawn again because they were in use (0x00605750's retries), since the last reset. */
+    @JvmField var browserNameRetries = 0
+
     /**
-     * FUN_00605750: draw a name from the sorted name table, at most 21
+     * 0x00605750: draw a name from the sorted name table, at most 21
      * times while it is in use; the last name is taken (and recorded)
      * either way.
      */
-    /** Diagnostics: the names drawn again because they were in use (FUN_00605750's retries), since the last reset. */
-    @JvmField var browserNameRetries = 0
-
     fun newName(): NewName {
         val table = nameManager.flatNames
         // Hyperspace (CrewNames.cpp): one random32() seeds a std::mt19937, whose `() >> 1` replaces every random32()
@@ -70,15 +70,10 @@ class NativeCrewFactory(private val nameManager: CrewNameManager) {
         return NewName(entry.first, entry.second)
     }
 
-    /** FUN_00602e30: the colour index of each layer, `rand % layer size`. */
+    /** 0x00602e30: the colour index of each layer, `rand % layer size`. */
     fun drawColours(race: CrewBlueprint): IntArray =
         IntArray(race.colourFilters.size) { NativeRandom.nextInt(race.colourFilters[it].size) }
 
-    /**
-     * The [LivingCrewInfo.colour] for drawn layer colours: the engine keeps
-     * one index (the race's largest layer; the only layer with a choice in
-     * vanilla) and humans add the base count for the female sprite.
-     */
     /**
      * Keeps the drawn index of every layer on [info] when a layer other than the largest has a choice (Hyperspace
      * races: each layer is drawn with its own choice); vanilla races have one such layer and keep only [colourIndex].
@@ -90,6 +85,11 @@ class NativeCrewFactory(private val nameManager: CrewNameManager) {
         return info
     }
 
+    /**
+     * The [LivingCrewInfo.colour] for drawn layer colours: the engine keeps
+     * one index (the race's largest layer; the only layer with a choice in
+     * vanilla) and humans add the base count for the female sprite.
+     */
     fun colourIndex(race: CrewBlueprint, colours: IntArray, male: Boolean): Int {
         if (colours.isEmpty())
             return 0
@@ -240,11 +240,10 @@ class NativeCrewFactory(private val nameManager: CrewNameManager) {
          * Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 src/game/Ship/CustomCrew.cpp (CrewMember constructor
          * hook, CrewMember_Extend::Initialize): a crew member whose race hyperspace.xml defines gets a new crew
          * animation after the original's constructor, whose start-up timer draws once more (after the colours, before
-         * a crystal's own draw). Ion intruders keep theirs. Measured against the original's stream (storescan).
+         * a crystal's own draw, in the order the original's stream draws them). Ion intruders keep theirs.
          *
-         * A race whose `<animBase>` is rock gets a RockAnimation there instead and draws once more (r7b oracle probes,
-         * AddCrewMemberFromBlueprint from fixed seeds: rock, rock_outcast and rock_commando 1 + layers + 2, every other
-         * race 1 + layers + 1; in seed 505's sector-5 guard ship the three rock_outcasts were the 3 missing draws).
+         * A race whose `<animBase>` is rock gets a RockAnimation there instead and draws once more (the original's stream:
+         * rock, rock_outcast and rock_commando draw 1 + layers + 2, every other race 1 + layers + 1).
          */
         @JvmStatic
         fun hsInitializeDraw(race: String, ionDrone: Boolean = false) {

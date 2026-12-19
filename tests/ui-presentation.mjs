@@ -38,9 +38,9 @@ export async function presentationUiChecks(page,{snapshot,state,click,pass,name}
  await hover(700,480);await color(1140,30,[235,245,229],'Start idle fill');
  await hover(1150,50);await color(1140,30,[255,230,94],'Start hover fill');
  await hover(700,480);await capture('hangar-fidelity');
- // Room images at 0.75 alpha, as in game: native 1.6.14 Kestrel A medbay cross (sweep S1, D3 tolerance 2/255).
+ // Room images at 0.75 alpha, as in game: native 1.6.14 Kestrel A medbay cross (tolerance 2/255).
  {const actual=await pixel(702,145),expected=[203,128,98];assert.ok(actual.every((c,i)=>Math.abs(c-expected[i])<=2),`Hangar room image alpha: ${actual} instead of ${expected}`);}
- // ShipBuilder::MouseMove skips the buttons while a name is typed: Rename keeps the hover of its click (native frames).
+ // ShipBuilder::MouseMove skips the buttons while a name is typed: Rename keeps the hover of its click (as the original's recording shows).
  {const name=(await snapshot()).shipName;await click(50,30);await flush();await hover(640,700);
   await color(100,40,[255,230,94],'Rename lit while typing');await page.locator('#game').press('Enter');await flush();
   await color(100,40,[235,245,229],'Rename idle after Enter');assert.equal((await snapshot()).shipName,name);}

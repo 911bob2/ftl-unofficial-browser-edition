@@ -52,13 +52,13 @@ class HsSeedBox(private val state: SelectShipState) {
         if (blink > 1f) blink = 0f
     }
 
+    /** The field is at ([x], [y]) (TouchRouter: a tap there starts typing). */
+    fun hits(x: Int, y: Int): Boolean = enabled && x > left && x < left + WIDTH && y > top && y < top + HEIGHT
+
     /**
      * ShipBuilder::MouseClick hook: a click in the field starts typing, any other click stops it. Returns true when
      * the click goes no further (the field is active; the hook returns before the original).
      */
-    /** The field is at ([x], [y]) (TouchRouter: a tap there starts typing). */
-    fun hits(x: Int, y: Int): Boolean = enabled && x > left && x < left + WIDTH && y > top && y < top + HEIGHT
-
     fun click(x: Int, y: Int): Boolean {
         if (!enabled) return false
         val wasActive = active
@@ -77,7 +77,7 @@ class HsSeedBox(private val state: SelectShipState) {
         if (active) return true
         if (text.isEmpty()) firstClick = true
         // The field swallows mouse moves while active, so the original's hover state is stale when the click that
-        // stops it reaches the buttons: it acts on nothing (the oracle driver clicks empty space first).
+        // stops it reaches the buttons: it acts on nothing (clicking empty space first avoids that).
         return wasActive
     }
 

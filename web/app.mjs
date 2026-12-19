@@ -9,7 +9,7 @@ if(shell.authState!=='signed-out')me={id:shell.account,username:$('username').te
 if(shell.authState==='local'){L=await import('./local-api.mjs'+version);me={id:L.LOCAL_ID,username:'Local only',role:'local',admin:false,local:true,mustChangePassword:false};}
 const routes={play:'launch-panel',account:'account-panel',saves:'saves-panel',logs:'logs-panel',users:'admin-panel',about:'about-panel'};
 let sessionGeneration=0,revalidating=false;
-// The page's saves screens are built here (save model 2, docs/SAVES.md): the Saves panel, the game's stop notice.
+// The page's saves screens are built here (save model 3, docs/SAVES.md): the Saves panel, the game's stop notice.
 buildSavesPanel();buildStopPanel();
 function unsignedPanel(){const view=new URL(location.href).searchParams.get('view');return shell.consent!=='1'?'consent-panel':view==='register'?'register-panel':'login-panel';}
 function destination(){const view=new URL(location.href).searchParams.get('view')??'play';return view==='about'?'about-panel':me?.local&&['register','signin'].includes(view)||!me?unsignedPanel():me.mustChangePassword?'password-panel':view==='users'&&!me.admin||me.local&&['account','users'].includes(view)?'launch-panel':routes[view]??'launch-panel';}
@@ -66,7 +66,7 @@ async function signIn(username,password){try{return await api('/auth/login',{met
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await signIn(f.get('username'),f.get('password'));e.target.reset();message('');if(me?.local){location.assign('/');return;}await signedIn();}catch(e){message(e.status===401?'Username or password is incorrect.':e.message);}});
 $('password-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);if(f.get('next')!==f.get('confirm'))return message('The new passwords do not match.');try{if(engine)await saveToDevice();await api('/auth/password',{method:'POST',body:{currentPassword:f.get('current'),newPassword:f.get('next')}});await token();await api('/auth/login',{method:'POST',body:{username:me.username,password:f.get('next')}});e.target.reset();if(engine){engine.stop();location.reload();return;}await signedIn();message('Password changed. Other sessions have been signed out.');}catch(e){message(e.message);}});
 
-// ---- Saves (save model 2, docs/SAVES.md) ----
+// ---- Saves (save model 3, docs/SAVES.md) ----
 // The device store and the syncer of this account (or of local-only play), made once the account is known.
 function saveService(){return savesPromise??=import('./save-service.mjs'+version).then(m=>m.createSaveService({account:me.id,local:!!me.local,api,version})).then(s=>{saves=s;return s;}).catch(e=>{savesPromise=null;throw e;});}
 async function startSaves(){
@@ -173,7 +173,7 @@ function buildSavesPanel(){
   back);
  panel.dataset.built='true';
 }
-// The pause panel of the old model becomes the notice of a stopped game (engine error, role change).
+// The server's connection panel becomes the notice of a stopped game (engine error, role change).
 function buildStopPanel(){const p=$('connection-panel');const title=document.createElement('h2');title.textContent='The game stopped';const text=document.createElement('p');text.id='connection-message';const close=document.createElement('button');close.id='connection-close';close.className='btn';close.textContent='Back to saves';close.onclick=()=>location.assign('/?view=saves');p.replaceChildren(title,text,close);}
 async function savesPage(){
  if(!me||me.mustChangePassword)return;const svc=await saveService(),ui=await savesUiModule();
@@ -316,7 +316,7 @@ async function launch(save){
   assetProvider=await createAssetProvider({api,accountId:me.id,fetchBytes:fetchAssetBytes,onProgress:(text,detail)=>loadingUpdate(text,{stage:'files',...detail})});
   manifest=assetProvider.manifest;
   if(modded){const {prepareModdedLaunch}=await import('./mods/boot.mjs'+version);modLaunch=await prepareModdedLaunch({account:me.id,list:setup.mods.map(m=>({sha256:m.sha256})),provider:assetProvider,onProgress:loadingUpdate});manifest=modLaunch.manifest;
-   // Ask before running (sweep M1b): scripts that use io, os, debug or package wait for the player's Run (kept per mod version).
+   // Ask before running: scripts that use io, os, debug or package wait for the player's Run (kept per mod version).
    if(modLaunch.session.scripts.length){const lc=await import('./mods/lua-consent.mjs'+version);const found=lc.scanLaunch({mods:modLaunch.mods,scripts:modLaunch.session.scripts,files:modLaunch.overlay.files,owners:await modLaunch.scriptOwners()});
     if(found.length&&!await lc.askLuaConsent({account:me.id,found}))throw Error('The game did not start: you chose not to run the scripts of '+found.map(m=>m.name).join(', ')+'.');}}
   diagnostics?.setBuild(manifest.engineBuild);

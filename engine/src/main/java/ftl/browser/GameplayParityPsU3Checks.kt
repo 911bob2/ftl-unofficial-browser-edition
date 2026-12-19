@@ -8,8 +8,8 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.weapons.Damage
 
 /**
- * Parity sweep U3 (rendering, fonts, languages), vanilla and modded: the drawing rules that have no frame of their own
- * in the runner. Leaves both random streams as it found them.
+ * Rendering, fonts and languages, vanilla and modded: the drawing rules that have no frame of their own
+ * in the gameplay checks. Leaves both random streams as it found them.
  */
 internal object GameplayParityPsU3Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -90,8 +90,8 @@ internal object GameplayParityPsU3Checks {
 
     /**
      * SpaceManager::SwitchPlanet (1.6.14 0x418280, 1.6.9 0x416860) draws the picked planet at its texture's size and
-     * places it in 1280 - w by 720 - h; the image list's w and h are not read (HS oracle ps-u3-img: a planet listed at
-     * 230 x 230 from a 460 px file shows at 460, currentPlanet.w 460).
+     * places it in 1280 - w by 720 - h; the image list's w and h are not read (a planet listed at 230 x 230 from a
+     * 460 px file shows at 460, as in Hyperspace).
      */
     private fun planetSize(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)

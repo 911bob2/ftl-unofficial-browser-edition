@@ -6,10 +6,10 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Sweep A round 3: the engine's twin of the native 1.6.14 crew probe (authored hook on the player ShipManager's crew
- * update, kept in the ignored .build/sweep-crew/native folder). On the start ship after 120 frames: crew 0 gets
+ * The engine's counterpart of a recorded 1.6.14 run (the player ShipManager's crew
+ * update). On the start ship after 120 frames: crew 0 gets
  * health 0, crew 1 starts the departure teleport in place, crew 2 the arrival; then one row after each of 180
- * updates at 1/60 s (the native records hold the state after the same number of updates). Diagnostics only;
+ * updates at 1/60 s (the recorded runs of the original hold the state after the same number of updates). Diagnostics only;
  * BrowserRandom and NativeRandom are restored afterwards.
  */
 object BrowserSweepCrewNativeDiagnostics {
@@ -48,7 +48,7 @@ object BrowserSweepCrewNativeDiagnostics {
     }
 
     /**
-     * Twin of the native 1.6.14 crew drone probe: PLAYER_SHIP_CIRCLE_2 after 120 frames, the shields lose a bar and
+     * Crew drone check against a recorded 1.6.14 run: PLAYER_SHIP_CIRCLE_2 after 120 frames, the shields lose a bar and
      * drone slot 1 (a system repair drone) is powered; one row after each of 150 updates: the drone body's centre,
      * whether its power-up animation is still running, and its goal pixel.
      */

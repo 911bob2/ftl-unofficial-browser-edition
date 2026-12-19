@@ -10,7 +10,7 @@ import xyz.znix.xftl.game.RealSoundManager
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Sound and music rules of the original (round 4 audio batch), checked with the
+ * Sound and music rules of the original, checked with the
  * sound manager's trace sink: which sound an event plays, and when.
  */
 internal object GameplayParityAudio3Checks {
@@ -28,8 +28,8 @@ internal object GameplayParityAudio3Checks {
         fun played(name: String) = log.count { it.second == "play $name" }
         val parts = ArrayList<String>()
         try {
-            // A new run is silent: no arrival or engine sounds (U30); the drive fills when the opening event
-            // closes, ringing jumpReady once (native sound trace r5-snd: Kestrel A and Lanius A).
+            // A new run is silent: no arrival or engine sounds; the drive fills when the opening event
+            // closes, ringing jumpReady once (a recorded run of the original: Kestrel A and Lanius A).
             var state = BrowserGameplayParityDiagnostics.fresh(main, container)
             check(played("jumpArrive") == 0 && played("enginesOn") == 0 && (played("jumpReady") == 1 || BrowserGameplayParityDiagnostics.modded)) {
                 "new run played ${log.filter { it.second.startsWith("play jump") || it.second.startsWith("play engines") }}"
@@ -41,7 +41,7 @@ internal object GameplayParityAudio3Checks {
             check(played("jumpReady") == 1 && played("jumpArrive") == 0) { "continue played ${log.map { it.second }}" }
             parts += "start"
 
-            // Engines off: enginesOff once when the dodge factor drops to 0, nothing when it returns (U30).
+            // Engines off: enginesOff once when the dodge factor drops to 0, nothing when it returns.
             log.clear()
             val engines = state.player.engines!!
             val power = engines.powerSelected
@@ -52,7 +52,7 @@ internal object GameplayParityAudio3Checks {
             check(played("enginesOff") == 1 && played("enginesOn") == 0) { "engine power cycle played ${log.map { it.second }}" }
             parts += "engines"
 
-            // weaponReady when a weapon finishes charging and has nothing to fire at (U25).
+            // weaponReady when a weapon finishes charging and has nothing to fire at.
             log.clear()
             val weapon = state.player.hardpoints.firstNotNullOf { it.weapon }
             state.player.weapons!!.setWeaponPower(weapon, true)
@@ -60,7 +60,7 @@ internal object GameplayParityAudio3Checks {
             check(played("weaponReady") == 1) { "weapon charge played ${log.map { it.second }}" }
             parts += "weaponReady"
 
-            // batteryStop when the battery runs out (U17).
+            // batteryStop when the battery runs out.
             state = BrowserGameplayParityDiagnostics.fresh(main, container, "PLAYER_SHIP_ENERGY")
             state.player.rooms.filter { it.system == null }.forEach { room -> room.systemSlots.firstOrNull()?.let { room.setSystem(it) } }
             val battery = state.player.backupBattery!!
@@ -71,7 +71,7 @@ internal object GameplayParityAudio3Checks {
             parts += "battery"
 
             // The distress beacon loop runs while it is on and the ship has no fuel,
-            // paused or not, and stops with the toggle (U31).
+            // paused or not, and stops with the toggle.
             log.clear()
             state.player.fuelCount = 0
             state.fuelDistressBeacon = true
@@ -92,7 +92,7 @@ internal object GameplayParityAudio3Checks {
             state.player.fuelCount = 10
             parts += "distress"
 
-            // Ship destruction: small explosions for 1.5 s, then explosion1 (U27).
+            // Ship destruction: small explosions for 1.5 s, then explosion1.
             state.debugSpawnShip(state.eventManager.getShip("PIRATE"), Difficulty.NORMAL, 0, 71)
             frames(state, .2f)
             log.clear()
@@ -109,7 +109,7 @@ internal object GameplayParityAudio3Checks {
             check(blasts.size in 3..7 && blasts.last().second == "play explosion1" && blasts.first().first < .1f) { "destruction played $blasts" }
             parts += "destruction"
 
-            // Nebula ambience at a nebula, lightning in a storm (U26).
+            // Nebula ambience at a nebula, lightning in a storm.
             state = BrowserGameplayParityDiagnostics.fresh(main, container)
             // The fresh run's start beacon can already be a nebula, whose loop then just carries on.
             val nebulaPlaying = state.currentBeacon.environmentType.isNebula
@@ -122,14 +122,14 @@ internal object GameplayParityAudio3Checks {
                     played("lightning3") + played("lightning4") >= 3) { "storm played ${log.map { it.second }.distinct()}" }
             parts += "storm"
 
-            // Fleet / ASB volleys: each queued shot plays fleetFireLight or fleetFireHeavy (U26).
+            // Fleet / ASB volleys: each queued shot plays fleetFireLight or fleetFireHeavy.
             log.clear()
             state.currentBeacon.debugSetEnvironment(AsbEnvironment(state, state.currentBeacon, 0))
             frames(state, 6f)
             check(played("fleetFireLight") + played("fleetFireHeavy") >= 1) { "ASB played ${log.map { it.second }.distinct()}" }
             parts += "fleetFire"
 
-            // Playlists (U13): a new list waits 2 s after the old one fades, the same
+            // Playlists: a new list waits 2 s after the old one fades, the same
             // list changes nothing, and a list starting with the current track keeps it.
             val title = sounds.getTrack("title")
             val civilian = sounds.getTrack("civilian")
@@ -149,7 +149,7 @@ internal object GameplayParityAudio3Checks {
             check(log.none { it.second.startsWith("track") }) { "current track restarted: $log" }
             parts += "playlists"
 
-            // Victory: the title playlist 12.5 s after the window opens (U32).
+            // Victory: the title playlist 12.5 s after the window opens.
             log.clear()
             val window = GameOverWindow(state, GameOverWindow.Outcome.WIN)
             window.tick(12.4f)

@@ -13,22 +13,22 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.systems.MainSystem
 
 /**
- * Round 26 crash sweep (BrowserCrashSweepDiagnostics finds them by play; these hold each one found, vanilla, F2, F3):
+ * Crash checks for cases of the kind BrowserCrashSweepDiagnostics looks for:
  *
  * - teleport at a cloaked ship that goes: the player commands a teleport at a room of the enemy while it is cloaked
  *   (the command waits for the cloak, CombatControl::GetTeleportationCommand 0x57f370), and the enemy escapes or is
  *   destroyed before its cloak ends. Natively the command names a room of the current target, CombatControl::Clear
  *   (0x57d2c0) drops the target, and the next GetTeleportationCommand, with no target to be cloaked, disarms it and
- *   CompleteShip::InitiateTeleport finds no enemy ship (HS TeleporterBugFixes.cpp): nothing is sent. Ours kept the
- *   room of the gone ship and waited on that ship's cloak, which no longer runs, so every save after it threw
+ *   CompleteShip::InitiateTeleport finds no enemy ship (HS TeleporterBugFixes.cpp): nothing is sent. Keeping the
+ *   room of the gone ship and waiting on that ship's cloak, which no longer runs, would make every save after it throw
  *   "Unregistered object (Ship)" from the teleporter's saved command.
  * - boarding pod at a fight that ends: the player's pod is still in its own ship's space when the enemy escapes (its
  *   jump ends a frame after the launch) or its crew dies. The original pod is a SpaceDrone of its owner's drone list,
  *   saved with it only while deployed (BoarderPodDrone::SaveState 0x420a70), and CombatControl::Clear's SetTarget(0)
- *   (0x4a2b30) takes its target at the change. Ours left a live pod aimed at the gone ship in the player's projectile
- *   list for a frame (its save named a ship the save does not hold), and a pod that died there stayed listed until its
- *   next update (taken off the target's list only), so a save in between wrote the drone with neither pod nor body
- *   and its load launched a pod at no enemy (NullPointerException).
+ *   (0x4a2b30) takes its target at the change. A live pod left aimed at the gone ship in the player's projectile
+ *   list for a frame would name, in its save, a ship the save does not hold; a pod that died there and stayed listed
+ *   until its next update (taken off the target's list only) would let a save in between write the drone with neither
+ *   pod nor body, and its load launch a pod at no enemy (NullPointerException).
  */
 internal object GameplayCrashSweepChecks {
     private const val DT = .05f

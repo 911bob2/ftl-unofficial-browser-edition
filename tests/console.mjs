@@ -7,7 +7,7 @@ import {hangMs} from './lib/hang.mjs';
 // help, and the Hyperspace and original commands run with their effect read back (BrowserEngine.consoleProbe); the
 // Hyperspace-only ones answer that they need a mod in vanilla; the new get and unlock commands (their pickers' lists
 // against the data, by name, a wildcard, the pickers on screen, the suggestions' scroll, help's reference, all of it
-// through Save and close and Continue, the unlock in the hangar); the look and the feel (round 22: the picker's rows at
+// through Save and close and Continue, the unlock in the hangar); the look and the feel (the picker's rows at
 // 1280x720, a cut tile at the view's edge, pixel wheel and drag scrolling, the scroll bar, the keys, frame strips of the
 // scrolling as console-*-strip-*.png). Test-only. Output: /out/console-*.png, CONSOLE_OUT.
 //   [FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload>] node /app/tests/console.mjs
@@ -73,7 +73,7 @@ try{
  }else{
   assert.equal((await probe()).gate,true,'the mod has <console enabled="true"/>');
   // HS opens the console only when the ship is not jumping (CommandGui::KeyDown's hook), and a new run starts with the
-  // fly-in: wait for its end (ShipManager bJumping) instead of a fixed pause, which a slow page outlasts (reports/ps-pauses.md)
+  // fly-in: wait for its end (ShipManager bJumping) instead of a fixed pause, which a slow page outlasts
   await page.waitForFunction(()=>window.hsWp7UiProbe("lua:print('WP6A:'..tostring(Hyperspace.ships.player.bJumping))")==='PASS\nfalse',undefined,{polling:100});
   await key('Backquote');assert.equal(await isOpen(),false,'` stays the speed hotkey');
   await key('Backquote');
@@ -102,7 +102,7 @@ try{
  pass(mode+': the setting opens the console on ` and \\ and shows the Console button'+(hs?' (the mod says enabled="false")':''));
  if(hs)console.log(await hsProbe('xml:<console enabled="true"/>'));
 
- // ---- an empty picker says why (round 22's message, checked on the web in round 23): a search with no match, and
+ // ---- an empty picker says why: a search with no match, and
  // (plain Hyperspace, CONSOLE_PART=empty) a kind the run has none of: Hyperspace's own achievements
  {
   const panelText=async()=>(await probe()).panel;
@@ -132,7 +132,7 @@ try{
   await shut();
   pass(fixture+': an empty picker says why ("Nothing matches \'zzqx\'."'+(hs&&!multiverse?', "This run has none."':'')+'), inside the panel');
   // Hyperspace starts its Lua state with or without mod scripts (Global.cpp:138, LuaScriptInit), so LUA runs on plain
-  // Hyperspace too (sweep M1, O-A1-2)
+  // Hyperspace too
   if(hs){
    await run('LUA print("ps-m1 " .. 6 * 7)');const prof=JSON.parse(await page.evaluate(()=>window.hsProfile(false)));
    assert.equal(prof.active,true,fixture+': the Lua runtime is up');
@@ -159,7 +159,7 @@ try{
  await key('Escape');
  pass(mode+': typing with Left/Home/End, the history on Up, help lists every command');
 
- // ---- get and unlock, the pickers, help (round 20, docs/CONSOLE.md "get and unlock") ------------------------------
+ // ---- get and unlock, the pickers, help (docs/CONSOLE.md "get and unlock") ------------------------------
  const items=async(c,k)=>JSON.parse(await page.evaluate(([c,k])=>window.consoleItems(c,k),[c,k]));
  const at=async(x,y)=>{const box=await page.locator('#game').boundingBox(),sc=Math.min(box.width/1280,box.height/720);return [box.x+(box.width-1280*sc)/2+x*sc,box.y+(box.height-720*sc)/2+y*sc];};
  const click=async(x,y)=>{const [px,py]=await at(x,y);await page.mouse.move(px,py);await flush();await page.mouse.down();await page.mouse.up();await flush();await flush();};
@@ -190,7 +190,7 @@ try{
  }
  pass(mode+': the pickers list the data\'s items under their English names (spaces as underscores), one key each');
 
- // round 2: items that share a name get keys that end in their id, each key is one item; art the game lacks is tagged
+ // items that share a name get keys that end in their id, each key is one item; art the game lacks is tagged
  // (the tile shows a placeholder); hidden and event-only items are listed and searchable (never filtered out)
  for(const kind of ['weapon','drone','augment','crew','system','ship','achievement']){
   const list=lists[kind],byName={};for(const i of list)(byName[i.english.toLowerCase()]??=[]).push(i);
@@ -215,7 +215,7 @@ try{
  }
  pass(mode+': shared names end in the id, the art the game lacks is tagged, hidden and event-only items are listed');
 
- // by name, through the old commands
+ // by name, through the get commands
  let s;let before=await probe();
  const burst=keyOf('weapon','LASER_BURST_3')||lists.weapon.find(i=>!i.tags.length)?.key;
  s=await run('get weapon '+burst);const burstId=lists.weapon.find(i=>i.key===burst).id;
@@ -235,7 +235,7 @@ try{
  const cloak=keyOf('system','cloaking');s=await run('get system '+cloak);console.log('get system '+cloak+': '+(await output()).at(-1));
  const scrapBefore=(await snapshot()).scrap;await run('get scrap 100');assert.equal((await snapshot()).scrap,scrapBefore+100,'get scrap 100 (SCRAP)');
  await run('get weapon');assert.equal(await consoleText(),'get weapon ','no name: the picker');
- // the ship switch is gone (user, 2026-11-05): unlock the ship and start a new run; SWITCH/SWITCHALL stay
+ // `get ship` is refused (unlock the ship and start a new run); SWITCH/SWITCHALL switch
  await run('get ship The_Torus_B');assert.match((await output()).at(-1),/^get ship is gone: unlock the ship/);
  assert.ok(!(await items('get','ship')).items,'no ship kind for get');
  const lockedShip=lists.ship.find(i=>i.tags.includes('locked'));assert.ok(lockedShip,'a locked layout to unlock');
@@ -274,7 +274,7 @@ try{
  }
  pass(mode+': each picker opens without a name, a click gets the item and keeps it open, the wheel scrolls, typing searches');
 
- // ---- the look and the feel (round 22, docs/CONSOLE.md "The window", "Scrolling", "Keys"): the picker takes most of
+ // ---- the look and the feel (docs/CONSOLE.md "The window", "Scrolling", "Keys"): the picker takes most of
  // the screen with as many rows as fit, tiles at the edge draw cut (a clip), the wheel and a drag scroll by pixels and
  // glide, the scroll bar drags and pages, the keys select and take; frame strips of the scrolling in /out
  const info=async()=>{const p=await panel(),g=k=>{const m=new RegExp(' '+k+'=([^ ]+)').exec(p);return m?m[1]:null;},xs=k=>(g(k)||'0,0,0,0').split(',').map(Number);
@@ -488,7 +488,7 @@ try{
  pass(mode+(hs?': the Hyperspace-only commands run':': the Hyperspace-only commands say they need a mod'));
  const failedLines=(await output()).filter(l=>/^Command failed|^Unknown command/.test(l));
  assert.deepEqual(failedLines,[],'no command failed');
- // ---- full equipment (round 2): with no room a get goes where an event's reward goes, and while that box waits
+ // ---- full equipment: with no room a get goes where an event's reward goes, and while that box waits
  // another of its kind is refused (the original's one at a time); Multiverse's multipleOverCapacity keeps every one.
  // A new run, so no box is taken yet (the commands above filled the cargo).
  await page.evaluate(()=>window.ftlEngine.newRun('PLAYER_SHIP_HARD',1));

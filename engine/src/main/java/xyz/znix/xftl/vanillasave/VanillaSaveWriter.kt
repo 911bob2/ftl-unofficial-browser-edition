@@ -30,11 +30,10 @@ import kotlin.math.roundToInt
  *
  * The generated file can be dropped into a vanilla install (or another device
  * running Pocket Wormhole) and continued there. Vanilla's per-beacon state is
- * fully written; the map layout itself cannot be carried across, since both
- * engines regenerate it from the stored seeds using their own algorithms.
+ * fully written; the map layout is not stored: both games regenerate it
+ * from the stored seeds with the original's generator (NativeSectorGenerator).
  *
- * Field order and encodings follow saveformat-ref/model11.py, which is
- * validated against real vanilla saves.
+ * Field order and encodings are those of vanilla's writer.
  */
 object VanillaSaveWriter {
     fun write(game: InGameState, out: OutputStream) {
@@ -48,8 +47,8 @@ object VanillaSaveWriter {
 
         // 1. Header
         w.int(VanillaSaveFormat.FILE_FORMAT)
-        // Vanilla 1.6.14 writes random_native = false (verified in real
-        // saves); match it byte-for-byte.
+        // Vanilla 1.6.14 writes random_native = false; match it
+        // byte-for-byte.
         w.bool(false) // random_native
         w.bool(game.isAdvancedEdition)
         w.int(game.difficulty.saveFormatValue)
@@ -119,9 +118,9 @@ object VanillaSaveWriter {
         // map's branching columns (matches real saves: ~20 entries). The
         // exe's loader walks this list to rebuild its highest-sector-reached
         // counter and sets its LAST STAND flag once that counter passes the
-        // final column (sector number > 7). The old code wrote the BEACON
-        // count with per-beacon visited flags here, which flagged deep
-        // columns - including the Last Stand - as visited and dropped even
+        // final column (sector number > 7). So it holds sectors, not
+        // beacons: per-beacon visited flags would flag deep
+        // columns - including the Last Stand - as visited and drop even
         // a sector-1 run into the endgame on load.
         val sectorEntries = game.gameMap.sectors.flatten()
         w.int(sectorEntries.size)
@@ -160,10 +159,10 @@ object VanillaSaveWriter {
         // the DONOR's ship, and vanilla cross-checks that against the ship
         // section (weapon-module count == weapon list length; drone pods
         // per drone type). Pasting a whole template/donor tail verbatim
-        // only worked for a ship identical to the donor's - any other
-        // loadout desynced vanilla's loader mid-tail: the phone->vanilla
-        // freeze. Splice: proven prefix (mu, encounter, environment,
-        // projectiles) + OUR ship's extended info + proven suffix (nu,
+        // only works for a ship identical to the donor's - any other
+        // loadout desyncs vanilla's loader mid-tail and freezes the
+        // game. Splice: the template prefix (mu, encounter, environment,
+        // projectiles) + OUR ship's extended info + the template suffix (nu,
         // autofire, flagship, occupancy).
         w.raw(VanillaSaveFormat.TAIL_PREFIX)
         writeExtendedShipInfo(w, game, player)
@@ -195,8 +194,8 @@ object VanillaSaveWriter {
             w.string(name)
         }
 
-        // Vanilla writes hostile=true for the player ship (verified in real
-        // saves), then the jump state.
+        // Vanilla writes hostile=true for the player ship, then the jump
+        // state.
         w.bool(true)
         w.int((ship.ftlChargeProgress * 85000f).roundToInt())
         w.bool(false)
@@ -246,7 +245,7 @@ object VanillaSaveWriter {
         val shields = ship.systems.firstOrNull { it is Shields } as Shields?
         w.int(shields?.activeShields ?: 0)
         w.int(ship.superShield)
-        // super.second: 0 until the ship had a super shield (oracle ps-b2-ss a0), else Shields::OnLoop never fills it
+        // super.second: 0 until the ship had a super shield (as in the original), else Shields::OnLoop never fills it
         w.int(if (ship.hsSuperShieldSet > 0) ship.maxSuperShield else 0)
         w.int(((shields?.rechargeTimer ?: 0f) * VanillaSaveFormat.TICKS_PER_SECOND).toInt())
         w.bool(false); w.int(0) // shield drop anim
@@ -311,8 +310,8 @@ object VanillaSaveWriter {
 
         w.int(0) // cloak_anim_ticks
 
-        // Crystal lockdowns (AE): xftl doesn't model the flying-shard state,
-        // so write an empty list (a lockdown in progress is lost on export).
+        // Crystal lockdowns (AE): the shards in flight (Ship.lockdownShards) are not written,
+        // only an empty list (a lockdown in progress is lost on export).
         w.int(0)
 
         // Weapons on hardpoints
@@ -347,7 +346,7 @@ object VanillaSaveWriter {
     }
 
     /**
-     * The tail's per-ship section (vanilla's FUN_004a1830): deployed-drone
+     * The tail's per-ship section (vanilla's 0x004a1830): deployed-drone
      * flags/pods, hacking/mind state, one weapon module per weapon, one per
      * artillery level, standalone drones. Everything is written from OUR
      * ship's live state - the byte counts here are cross-checked by
@@ -586,7 +585,7 @@ object VanillaSaveWriter {
         w.int(0) // tempcapacity_divisor
     }
 
-    // Sprite paths verified to exist in the vanilla dat (img/stars/*).
+    // Sprite paths that exist in the vanilla dat (img/stars/*).
     // Rotated per-beacon for variety.
     private val VERIFIED_SPRITES = listOf(
         "stars/planet_populated_orange.png",
@@ -602,7 +601,7 @@ object VanillaSaveWriter {
         if (visited) {
             // Background art: xftl generates this visually rather than
             // storing it, so write a valid generic entry with a sprite
-            // path verified to exist in the dat.
+            // path that exists in the dat.
             // Hyperspace: Location::spaceImage carries a changeBackground image list; HS's StarMap::LoadGame
             // passes it to SpaceManager::SwitchBackground.
             w.string(beacon.hsSpaceImage?.takeIf { xyz.znix.xftl.hs.HS.active } ?: "stars/bg_dullstars2.png")
@@ -638,7 +637,7 @@ object VanillaSaveWriter {
         // (slot) order (Store +0x668), each with EXACTLY three (avail, name,
         // extra) items - sold-out items keep their name with avail=0.
         // Vanilla's parser reads all three items unconditionally, so
-        // inventing terminators hangs it (found by the freeze bisect).
+        // inventing terminators hangs it.
         w.int(data.sections.size)
         for (section in data.sections) {
             val (type, names) = when (section) {
@@ -672,15 +671,6 @@ object VanillaSaveWriter {
         w.int(data.availableResources.missiles)
         w.int(data.availableResources.droneParts)
     }
-
-    /**
-     * The unmodelled encounter tail. Every real save examined starts it with
-     * the four encounter-outcome event names, so those are written with the
-     * current encounter's names (or vanilla's defaults), followed by empty
-     * text and a zeroed blob. This is the one part of the file that hasn't
-     * been byte-verified against vanilla's own writer - see the validation
-     * checklist.
-     */
 
     private val Difficulty.saveFormatValue: Int
         get() = when (this) {

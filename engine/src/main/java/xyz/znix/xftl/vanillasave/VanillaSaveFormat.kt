@@ -7,9 +7,7 @@ import java.io.ByteArrayOutputStream
  * format 11) and the fixed field ordering it uses.
  *
  * All integers are little-endian int32, booleans are stored as int32 0/1, and
- * strings are length-prefixed UTF-8. This layout was verified against nine
- * real saves (see saveformat-ref/model11.py in the project workspace), which
- * is the executable spec this code was written from.
+ * strings are length-prefixed UTF-8.
  */
 object VanillaSaveFormat {
     const val FILE_FORMAT = 11
@@ -68,7 +66,7 @@ object VanillaSaveFormat {
     /**
      * A byte-exact encounter tail (everything from unknown_mu onward,
      * including the mu int) taken from a REAL vanilla 1.6.14 save.
-     * Proven to load under our header by the Q_H bisect test.
+     * Loads under our header.
      */
     val TEMPLATE_TAIL: ByteArray = java.util.Base64.getDecoder().decode(
         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIwAAAGV2ZW50X05FQlVMQV9QSVJBVEVfU01VR0dMRV9jMl90ZXh0/////wIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAPgqAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BAAAAAAAAAAAAAAAAAAAA6AMAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////wAAAAAAAAAAAAAAAAAAAADoAwAAGPz//xj8////////AAAAAAAAAADgLgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////AQAAAAAAAAAAAAAAAAAAAOgDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8AAAAAAAAAAAAAAAAAAAAA6AMAABj8//8Y/P///////wAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAADB1AAAAAAAAAAAAAA=="
@@ -84,8 +82,8 @@ object VanillaSaveFormat {
      * it against the ship section (the weapon-module count must equal the
      * ship's weapon list). Pasting the template verbatim therefore only
      * works for a ship identical to the donor's - any other loadout
-     * desynced vanilla's loader mid-tail (the phone->vanilla freeze). The
-     * writer splices its own extended info between these two proven byte
+     * desyncs vanilla's loader mid-tail (vanilla freezes on the save). The
+     * writer splices its own extended info between these two template byte
      * runs instead.
      */
     val TAIL_PREFIX: ByteArray = TEMPLATE_TAIL.copyOfRange(0, 131)

@@ -132,7 +132,7 @@ object NativeTargetable {
 
     fun speed(target: Any): FPoint = when (target) {
         is AbstractProjectile -> target.nativeFrameSpeed
-        // SpaceDrone::GetSpeed belongs to the drone bodies (agent B's surface); not modelled here.
+        // A drone target counts as still: its SpaceDrone::GetSpeed (AbstractExternalDrone.measuredVelocity) is not read here.
         else -> xyz.znix.xftl.math.ConstFPoint.ZERO
     }
 }

@@ -12,7 +12,7 @@ import xyz.znix.xftl.hs.HsConfig
  * asks for those two images gets the replacement); the logo (MainMenu::glowy) is drawn at `logo_x`/`logo_y`
  * (default 820, 60) and a splash image `main_menus/splash_<name>.png` picked in MainMenu::Open is drawn just before
  * it, at full opacity. The Windows build of HS also takes the Into the Breach button out of the menu (Open), which
- * hides its banner and animation; the oracle (Windows FTL 1.6.9 + HS) shows no banner.
+ * hides its banner and animation; the original (Windows FTL 1.6.9 + HS) shows no banner.
  *
  * The splash pick uses the game's global random32() like HS: one draw `% count` over the splash images without a
  * `chance`, then one `% 10000 <= chance` draw per image with a chance, the first hit replacing the pick.

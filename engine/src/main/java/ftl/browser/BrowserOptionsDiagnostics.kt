@@ -181,7 +181,7 @@ object BrowserOptionsDiagnostics {
                 press(Input.KEY_1)
                 check(game.shipUI.diagnosticDialogue == null) { "BrowserOptionsDiagnostics.kt:175" }
             }
-            return "PASS native gameplay defaults, legacy/malformed profile fallback, all dialog modes/save restore, physical numbers independent of weapon shortcuts, mouse/key 0.3-second boundaries, retained event-chain time, focus pause/return preserving explicit pause and saves; beacon rendering and browser focus have separate interface acceptance"
+            return "PASS native gameplay defaults, legacy/malformed profile fallback, all dialog modes/save restore, physical numbers independent of weapon shortcuts, mouse/key 0.3-second boundaries, retained event-chain time, focus pause/return preserving explicit pause and saves; beacon rendering and browser focus are checked by tests/options-ui.mjs"
         } catch (error: Throwable) {
             throw IllegalStateException("Gameplay options [$phase]: ${error.message}", error)
         } finally {

@@ -2,8 +2,8 @@
 ** The standard libraries of this runtime: base, coroutine, table, string, math and utf8. Hyperspace's lua/linit.c lists
 ** base, table, string, math, utf8 and bit32, an edited copy of Lua 5.3's linit.c, but its Windows build does not compile
 ** that file: the original has every Lua 5.3 library without LUA_COMPAT_5_2 (no bit32, no math.pow), os, io, debug,
-** coroutine and package too (oracle ps-m1-ev lib rows). hslibs.c adds io, os, debug and package on a private file
-** system with no shell (oracle ps-m1b-libs); hslua.c chains debug.sethook with the instruction cap.
+** coroutine and package too. hslibs.c adds io, os, debug and package on a private file
+** system with no shell; hslua.c chains debug.sethook with the instruction cap.
 ** Copyright (C) 1994-2018 Lua.org, PUC-Rio. MIT license, see third_party/notices/Lua-LICENSE.txt.
 */
 #define linit_c

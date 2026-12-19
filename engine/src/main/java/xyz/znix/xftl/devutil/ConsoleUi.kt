@@ -294,7 +294,7 @@ class ConsoleUi(val game: InGameState, val touch: Boolean) {
         }
 
         /**
-         * The new `get` and `unlock` commands stand out: each letter its own hue, the hues moving along with time,
+         * The featured `get` and `unlock` commands stand out: each letter its own hue, the hues moving along with time,
          * with a soft glow of the same colours behind.
          */
         @JvmStatic
@@ -314,7 +314,7 @@ class ConsoleUi(val game: InGameState, val touch: Boolean) {
             }
         }
 
-        /** Is this the name of one of the new rainbow commands? */
+        /** Is this the name of one of the featured rainbow commands? */
         @JvmStatic
         fun featured(commands: List<DebugConsole.Cmd>, word: String) = ConsoleRegistry.find(commands, word)?.featured == true
     }

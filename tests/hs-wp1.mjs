@@ -1,5 +1,5 @@
 import {hangMs} from './lib/hang.mjs';
-// WP1 check: boot the real launch path (vanilla assets, or the Multiverse session from the loader's preload),
+// Hyperspace Lua events and scene check: boot the real launch path (vanilla assets, or the Multiverse session from the loader's preload),
 // then run hsWp1Probe's parts: chains (Lua internal events: equipment, augmentations, hazard label, flash, dangerous environment) and scene
 // (SwitchPlanet draws, removeHazards / removeNebula scene). Test-only.
 //   [FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload>] [HSC_PARTS=chains,scene] node /app/tests/hs-wp1.mjs

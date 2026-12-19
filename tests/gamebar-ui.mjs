@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 
-// The website's Back and Pause buttons are gone. Where a test used them it now sends the engine's semantic Back, the
-// call the Escape key reaches (InGameState.cancelMenu or the menu state's Escape): it closes the open window or, in
-// the flight with none open, opens the pause window. A browser keeps the physical Escape for leaving fullscreen, so
-// the physical key is exercised windowed, in escapeExitUiChecks below.
+// Tests send the engine's semantic Back, the call the Escape key reaches (InGameState.cancelMenu or the menu state's
+// Escape): it closes the open window or, in the flight with none open, opens the pause window. A browser keeps the
+// physical Escape for leaving fullscreen, so the physical key is exercised windowed, in escapeExitUiChecks below.
 // Two frames first: typed keys wait in the engine's input queue and the real Escape key would queue behind them.
 export const back=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
  ).then(()=>page.evaluate(()=>{window.ftlEngine.menuCancel();document.getElementById('game').focus();}));
-// Pressing Fullscreen while fullscreen now leaves it, so tests only press it when they are not there yet.
+// Pressing Fullscreen while fullscreen leaves it, so tests only press it when they are not there yet.
 export async function enterFullscreen(page){
  if(!await page.evaluate(()=>!!document.fullscreenElement))await page.locator('#fullscreen').click();
  await page.waitForFunction(()=>document.fullscreenElement?.id==='game-container');
@@ -37,12 +36,12 @@ export async function gameBarUiChecks(page,{pass,name}){
  for(const id of ['game-debug','debug-mark'])assert.ok(await page.locator('#'+id).isVisible(),'#'+id+' missing from the Debug menu');await page.locator('#debug-menu > summary').click();
  assert.equal(await page.locator('#save-close').textContent(),'Save and close');
  assert.ok(await page.locator('#hide-header').isHidden(),'Hide header is only for fullscreen');
- // Exporting a save moved out of the bar: the Saves panel imports backups and each save's menu downloads one.
+ // The bar has no Export button: the Saves panel imports backups and each save's menu downloads one.
  assert.equal(await page.locator('#saves-panel #backup-import').count(),1);assert.equal(await page.locator('#saves-panel #new-save').count(),1);assert.equal(await page.locator('#recovery-export').count(),0);
  assert.equal(await page.locator('#fullscreen').textContent(),'Fullscreen');
  pass('Game bar has no Back/Pause/Export, Save and close replaces Export and Hide header waits for fullscreen');
 
- // F1: the button toggles and its label follows the real fullscreen state, whoever changes it.
+ // The button toggles and its label follows the real fullscreen state, whoever changes it.
  await page.locator('#fullscreen').click();
  await page.waitForFunction(()=>document.fullscreenElement?.id==='game-container'&&document.getElementById('fullscreen').textContent==='Exit fullscreen');
  assert.ok(await page.locator('#hide-header').isVisible(),'Hide header must show in fullscreen');
@@ -55,7 +54,7 @@ export async function gameBarUiChecks(page,{pass,name}){
  assert.equal(await page.evaluate(()=>document.activeElement?.id),'game','Focus returns to the game after the toggle');
  pass('Fullscreen toggles on press and keeps its label in step when the browser leaves fullscreen');
 
- // T5: Hide header hides the bar so the canvas fills the screen; the top edge brings it back temporarily.
+ // Hide header hides the bar so the canvas fills the screen; the top edge brings it back temporarily.
  await enterFullscreen(page);await frames(page);
  let g=await geometry(page);
  assert.ok(g.barBottom>0&&g.canvasTop>=g.barBottom-1&&g.canvasHeight<g.height,'The header takes room above the canvas in fullscreen');
@@ -81,7 +80,7 @@ export async function gameBarUiChecks(page,{pass,name}){
  pass('Hide header gives the canvas the whole screen, the top edge or keyboard focus reveals it and it returns with the window');
 }
 
-/** F2: the Console button closes an open console, and the game keeps the keyboard. Needs a run. */
+/** The Console button closes an open console, and the game keeps the keyboard. Needs a run. */
 export async function consoleToggleUiCheck(page,{pass,name}){
  const open=()=>page.evaluate(()=>JSON.parse(window.ftlEngine.debugSnapshot()).console===true);
  const wait=value=>page.waitForFunction(v=>(JSON.parse(window.ftlEngine.debugSnapshot()).console===true)===v,value);
@@ -100,8 +99,8 @@ export async function consoleToggleUiCheck(page,{pass,name}){
 }
 
 /**
- * Every screen can be left with the physical Escape key (or its own control), so removing the website Back button
- * strands nobody. Run windowed: a browser keeps Escape for leaving fullscreen first.
+ * Every screen can be left with the physical Escape key (or its own control), so the bar needs no Back button.
+ * Run windowed: a browser keeps Escape for leaving fullscreen first.
  */
 export async function escapeExitUiChecks(page,{snapshot,state,windowIs,click,pass,name}){
  await leaveFullscreen(page);

@@ -4,7 +4,7 @@ Mods built for FTL Hyperspace (Multiverse and its add-ons) run Lua scripts liste
 `<scripts>`. The browser engine runs them unchanged on Lua 5.3.6 compiled to WebAssembly, with the script API of FTL-Hyperspace
 (GPL-3.0-or-later) commit 1b05a07, ported from that commit, not the CC BY-SA 1.23.2 tag (its `lua/` and `.i` files are
 identical), and SWIG 4.0.1 binding semantics. Nothing of this is loaded in vanilla play. ftlman's merge-time patch
-scripts (`*.append.lua`) run in a separate module, `web/vendor/ftlman-lua.wasm` (docs/MODS.md, Lua patch scripts).
+scripts (`*.append.lua`) run in a separate module, `web/vendor/ftlman-lua.wasm` ([MODS.md](MODS.md#lua-patch-scripts-ftlman-xappendlua)).
 
 ## Pieces
 
@@ -31,17 +31,19 @@ The CSP allows `'wasm-unsafe-eval'` (WebAssembly compilation only; no JavaScript
 ## Generating the API tables
 
 ```sh
-git -C <FTL-Hyperspace clone> archive 1b05a07 lua src libzhlgen third_party/rapidxml | tar -x -C .build/hs-1b05a07
-sh tools/hs-bindgen/swig.sh .build/hs-1b05a07 .build/hsgen        # SWIG 4.0.1 in hs-lua-swig:focal, no network
-node tools/hs-bindgen/bindgen.mjs .build/hsgen/swig .build/hs-1b05a07 .   # writes hs-lua/gen/* and LuaApi.kt
+git -C <FTL-Hyperspace clone> archive 1b05a07 lua src libzhlgen third_party/rapidxml | tar -x -C <work>/hs-1b05a07
+sh tools/hs-bindgen/swig.sh <work>/hs-1b05a07 <work>/hsgen        # SWIG 4.0.1 in hs-lua-swig:focal, no network
+node tools/hs-bindgen/bindgen.mjs <work>/hsgen/swig <work>/hs-1b05a07 .   # writes hs-lua/gen/* and LuaApi.kt
 sh hs-lua/build.sh                                                   # rebuilds web/vendor/hs-lua.wasm
 ```
+
+`<work>` is any local scratch folder that Git ignores.
 
 The generator parses SWIG's own Lua wrappers (not the `.i` files), so the bridge has exactly SWIG's members: per
 class `.get/.set/.fn` tables and bases, static namespaces, constants (integers) and enums, argument checks
 (`"Error in %s (arg %d), expected '%s' got '%s'"`), arity errors, overload dispatch order, the unsigned checks,
 immutable attributes, `__eq` on the pointer, `__tostring`, and each module's `%luacode` (run with
-`luaL_loadstring`, as SWIG does). 332 types, 1732 attributes, 2252 methods, 82 internal-event rows.
+`luaL_loadstring`, as SWIG does). 332 types, 1733 attributes, 2252 methods, 82 internal-event rows.
 
 ## Bridge
 
@@ -58,13 +60,13 @@ immutable attributes, `__eq` on the pointer, `__tostring`, and each module's `%l
   thousand live handles instead of growing past a million. When the slots run out, a full collection runs first;
   exposing beyond that raises a Lua error.
 - A run that ends (new run, load, main menu) gets a full collection: a handle keeps its object alive, so a finished
-  game stays whole until Lua finalizes the last userdata naming any part of it, and Lua's small heap gave its collector
-  no reason to hurry (about 1.6 MB per Continue on Android, up to 230 MB). `hsRuntimeProbe("reload-handles [n]")`
+  game stays whole until Lua finalizes the last userdata naming any part of it, and without it Lua's small heap gives its collector
+  no reason to hurry (it grows with every Continue). `hsRuntimeProbe("reload-handles [n]")`
   fails when handles grow with reloads.
 - Attribute reads/writes call `hsLuaGetn/Gets/Geto/Setn/Sets/Seto(handle, attrId)`; methods call
   `hsLuaCall(methodId, nArgs)`, which reads arguments from the Lua stack (`LuaArgs`) and pushes results (`LuaPush`).
   SWIG 4.0.1 pushes every C number as a Lua float (`lua_pushnumber`), so `tostring(ship.iShipId)` is "0.0"; enum and
-  integer constants and HS's own event arguments (`lua_pushinteger`) are integers. Checked against the oracle
+  integer constants and HS's own event arguments (`lua_pushinteger`) are integers, as in the original
   (members, methods, `playerVariables`, constants, ON_KEY_DOWN's key). Setter type errors read like SWIG's
   (`Error in CFPS::speedLevel (arg 2), expected 'int' got 'string'`, no location), immutable members like HS's
   (`<chunk>:<line>: This variable is immutable`).
@@ -90,12 +92,11 @@ immutable attributes, `__eq` on the pointer, `__tostring`, and each module's `%l
   bBoostable/bNeedsPower/iRequiredPower by system id, lock timer 5000 ms, flash tracker 0.75 s). Per-frame fields
   (bOccupied, bManned, computerLevel, ...) are recomputed each frame; a script's write holds until the system's next
   update, as ShipSystem::OnLoop clears them. Methods with native bodies (PartialRepair, AddLock, GetPowerCap,
-  GetLevelDescription, ...) are in `LuaAdaptersWP5Systems`; the probe `tools/hs-oracle/tracer/data/hs_oracle/wp5-sys.lua`
-  and `compare-wp5-sys.py` compare them with the oracle.
+  GetLevelDescription, ...) are in `LuaAdaptersWP5Systems` and behave as in the original.
 - Destroyed objects: HS hands Lua raw pointers (a stale read is undefined). Here a userdata keeps its object
   reachable and reads its last state; `Handles.invalidate(o)` makes it stale (reads fail with an error).
 
-Other workstreams add members for their features through `LuaReg` in their own packages (thin adapters over their
+Feature packages add members for their features through `LuaReg` in their own packages (thin adapters over their
 models); `LuaAdaptersMore.statBoostDefs` and `LuaVariables.player/meta` are the hand-over points for stat boosts and
 player/meta variables.
 
@@ -112,7 +113,7 @@ player/meta variables.
 - Removed globals as in HS: `collectgarbage dofile load loadfile newproxy rawequal rawget rawset`. Libraries: every
   standard library of Lua 5.3 **without** LUA_COMPAT_5_2 (no `bit32`, no `math.pow`, `ldexp`, `cosh`, `log10`), with
   `coroutine`, `io`, `os`, `debug` and `package`/`require`, as the original has them (HS 1.23.2's own `lua/linit.c` is not
-  compiled into its Windows build; oracle `ps-m1-ev` lib and glob rows). `io`, `os`, `debug` and `package` run on a
+  compiled into its Windows build; its libraries and globals match the original's). `io`, `os`, `debug` and `package` run on a
   private file system with no shell: see [Files, programs and the sandbox](#files-programs-and-the-sandbox). `os.clock`
   counts seconds from the runtime's first start, as MSVC's `clock()` counts from the process start (Multiverse's
   `tutorial.lua` pulses its outlines with it). `print` and `log` join arguments with four spaces; `print` also feeds
@@ -128,9 +129,9 @@ player/meta variables.
 
 The original Hyperspace runs mod scripts with Lua 5.3.5's full libraries on the player's machine: `io` reads and writes
 any file (the working folder is the game's), `os.execute`/`io.popen` run programs, `os.getenv` reads the environment,
-`require` loads Lua files from the game's folder, `debug` reaches everything (oracle session `ps-m1b-libs`, probe
-`tools/hs-oracle/tracer/data/hs_oracle/ps-m1b.lua`; 244 rows, `tests/hs-lua/libs-native.txt`). Here the same functions,
-with the same return values and messages, run on a private file system (the user's decision, 2026-11-08):
+`require` loads Lua files from the game's folder, `debug` reaches everything (the original's values are in
+`tests/hs-lua/libs-native.txt`). Here the same functions,
+with the same return values and messages, run on a private file system:
 
 - **Files.** One folder per account on this device, shared by every mod (as the original's game folder), kept by the
   host: IndexedDB `ftl-lua-files` in the browser (`web/lua-files.mjs`), `files/lua-files/<account>/` on Android (one
@@ -142,15 +143,14 @@ with the same return values and messages, run on a private file system (the user
   and spaces dropped, `<>:"|?*` and control characters are "Invalid argument". The folder has no subfolders, so a path
   with one is "No such file or directory" (as natively for a folder that is not there); absolute paths (`/x`, `\x`,
   `C:...`) and `..` above the folder are "Permission denied". An open file cannot be removed or renamed and a rename
-  does not replace an existing file (Windows; oracle rows `remove-open`, `rename-onto`). A write-only file reads as at
+  does not replace an existing file (Windows, as in the original). A write-only file reads as at
   its end, writes to a read-only file are taken and dropped (msvcrt). errno numbers and texts are msvcrt's (2, 13, 17, 22,
   28) on every build. The standard input is empty; `io.write`/`io.stdout`/`io.stderr` go to the game's log, line by line.
   Clear: the Mods panel (web), Mods screen (Android).
 - **Programs.** No shell, as Lua built for a system without one: `os.execute()` is `false`, `os.execute(cmd)` is
   `nil, "No such file or directory", 2`, `io.popen` raises `'popen' not supported` (Lua's own message; no mode check
   first, as Lua 5.3.5, the original's). `os.getenv` is `nil`. `os.tmpname` returns a name of the shape msvcrt's `tmpnam`
-  gives (`\sXX.`, the root of the drive), which cannot be opened here either (natively it is not writable: oracle
-  `tmpname-writable`). `os.setlocale` keeps "C" (`""` and `"C"` return "C", anything else `nil`).
+  gives (`\sXX.`, the root of the drive), which cannot be opened here either (natively it is not writable). `os.setlocale` keeps "C" (`""` and `"C"` return "C", anything else `nil`).
 - **os.exit**: the original closes FTL. Here the script stops (every instruction raises until its callback ends), no
   callback or script runs after it, and the game ends without another save, back to the launcher with a message naming
   the mod (`hs_exit_*`, `HsLua.tick`, `window.ftlLuaExit` in `web/app.mjs`, `AndroidHost.luaExit`).
@@ -179,8 +179,8 @@ with the same return values and messages, run on a private file system (the user
   (`_G["i" .. "o"]`), a library handed over by another script; those calls still run in the sandbox. Each script counts
   for the last archive that has its file. The prompt names per mod what it uses in plain words and offers Run and
   Don't run (web: `lua-consent-dialog`, Android: the launcher's AlertDialog); Don't run goes back to the launcher with
-  nothing started. It is the only question about scripts, for Custom and catalogue mods alike (Android's earlier
-  "Run scripts from a Custom mod?" is gone; a mod whose scripts use none of these starts without a question). Run is kept per mod version (archive SHA-256) and account (web: `localStorage`
+  nothing started. It is the only question about scripts, for Custom and catalogue mods alike (no separate
+  question for Custom mods; a mod whose scripts use none of these starts without a question). Run is kept per mod version (archive SHA-256) and account (web: `localStorage`
   `ftl-lua-consent:<account>`; Android: `lua-consent` preferences) and can be taken back with Ask again in the Mods panel.
   No script can answer it or reach the setting: both live in the page or the app, and the runtime has no call for them.
 - **"Disable Lua sandboxing (dangerous)"** (Android Settings > Advanced; per device, off by default; the website has no
@@ -217,7 +217,7 @@ listed sandbox value, then the sandbox checks), `tests/hs-lua/lua-scan.mjs`, `Lu
 | POWER_REQ, POWER_READY, PREPARE/ACTIVATE/CANCEL_POWER, POWER_(RESOURCE_)ON_UPDATE, POWER_(RESOURCE_)ENABLE_INIT | `CrewPowers.kt` | ActivatedPower(Resource) methods |
 | CONSTRUCT_SHIP_SYSTEM | end of `AbstractSystem.initialise` (`HsSystemState.constructed`), as `ShipSystem` | ShipSystem::constructor (System_Extend.cpp) |
 | DAMAGE_SYSTEM | `Ship.damage`, where the system damage is applied (`HsWeaponsLua.damageSystem`) | ShipManager::DamageSystem (-100) |
-| (WP2 classes: CustomShipSelect, ShipButtonDefinition/List, CustomShipUnlocks, CustomAchievementTracker, CustomShipDefinition containers, CrewPlacementDefinition, Equipment adders, BlueprintManager.GetShipBlueprint, ShipBlueprint, SettingValues) | `LuaAdaptersWP2` | not events; left unregistered: GetHotkey, ShipButton members, CustomShipGenerator.CreateShip, hover selection getters (-1) |
+| (hangar classes: CustomShipSelect, ShipButtonDefinition/List, CustomShipUnlocks, CustomAchievementTracker, CustomShipDefinition containers, CrewPlacementDefinition, Equipment adders, BlueprintManager.GetShipBlueprint, ShipBlueprint, SettingValues) | `LuaAdaptersWP2` | not events; left unregistered: GetHotkey, ShipButton members, CustomShipGenerator.CreateShip, hover selection getters (-1) |
 | HAS_EQUIPMENT (-1000), HAS_AUGMENTATION, GET_AUGMENTATION_VALUE | `LuaAdaptersWP1` chains on `HsReq.hasEquipment`, `HsAugments.count` / `value` | integer results only for the first two (`lua_isinteger`), any number for the value; the value chain runs on a ship without the augment too (from 0) |
 | DANGEROUS_ENVIRONMENT | `InGameState.isInDanger` and `space:DangerousEnvironment()` (`LuaAdaptersWP1.dangerousEnvironment`) | the first callback returning a value decides, false included |
 | GET_BEACON_HAZARD | `JumpWindow` (map marker for every beacon, hazard line of the tooltip) | a string is the line, any other non-nil value only the marker |
@@ -231,14 +231,13 @@ formula, `SpeedFactor = dt * (16 + 7 * speedLevel)` clamped to [0, 0.5], and the
 seconds (vanilla keeps `min(dt, 1/32)`); `speedEnabled` false makes speedLevel count as 0 (HS's CFPS::OnLoop hook).
 ON_TICK fires once per real frame, not after each input event's zero step.
 
-Not wired yet (registrations are accepted and listed by `hsProfile`): see `.build/hs/reports/lua.md` (Round 2) for
-the list with owners. POWER_TOOLTIP fires from the crew power button tooltip (`HsCrewUi.powerTooltip`);
+Callbacks of events the engine does not fire are accepted and listed by `hsProfile`. Crew events that do fire: POWER_TOOLTIP fires from the crew power button tooltip (`HsCrewUi.powerTooltip`);
 CONSTRUCT_CREWMEMBER fires after a crew member or boarding-drone pawn is built, CREW_CLONE when the clone bay
 finishes (before the skill loss), RE_CREW_MEMBER_HEALTH around the health bar (`LuaCrewEvents`).
 
-Objects a script reaches beside the events (sweep M1, oracle `ps-m1-ev`):
+Objects a script reaches beside the events, as in the original:
 - `Hyperspace.ships.enemy` keeps an enemy that escaped until the player leaves the beacon (WorldManager keeps
-  `playerShip->enemyShip`): no longer looped, no crew, `bJumping` and `bDestroyed` set.
+  `playerShip->enemyShip`): not looped, no crew, `bJumping` and `bDestroyed` set.
 - `combatControl.droneControl.boxes`: one box per drone slot (DroneBox): icon `weapbox_icon_D_<iconImage>` on
   `weapbox_inner_dronebox`, hotKey 5 + i, iconColor 150 with a drone; empty: `weapbox_inner_droneoff`, hotKey -1, 255.
   Writes to a drone box's place and sizes read back but do not move the drone bar (reported unsupported).
@@ -265,8 +264,7 @@ read comes from, so a write to a definition (blueprint, crew power, ship definit
 A blueprint write reaches ships built later only: `Ship` keeps what it read when built, and `myBlueprint` is the ship's own copy.
 A member natively recomputed each frame holds until the frame ends (`LuaStored.frame`). `LuaWriteThrough` and `LuaStruct.onWrite`
 carry a field write of a value member (a point, a colour, a sector name) on to the engine. A member with no adapter still reads back
-what was written (`LuaWritable`) with no other effect; the hs-oracle sessions `hw-*` (`sessions/gen-hs-writes.py`) compare what
-writes do, `setter-cov` lists the members without an adapter.
+what was written (`LuaWritable`) with no other effect; what each write does is as in the original.
 
 Trackers and animations the game runs: `Shields.shieldsDown`, `shieldsUp`, `superShieldUp` and `Door.forcedOpen`, `gotHit` are
 engine state (`Shields.ShieldTracker`, game seconds; paused means stopped) copied both ways with the Lua members each frame, so a
@@ -275,43 +273,38 @@ frame for 7 s and hits do nothing meanwhile; `gotHit` has no picture. `shieldsDo
 coordinates (around `Shields.center`). `ArmamentBox` location, xOffset, nameOffset, nameWidth, `ShipGraph.shipBox`, `Ship.engineAnim`
 and `Door.doorAnim` move or change what the engine draws; `doorAnimLarge` holds with no picture. `WeaponAnimation.fireLocation`
 moves where a shot starts; mount position, mirror, rotate, slide, renderPoint, fireMountVector, `currentFiringAngle`, `localPosition`,
-`isArtillery` do not (hw-e-*). Drone images are the engine's pictures. `WeaponSystem:AddWeapon` follows the native list: a slot in the
+`isArtillery` do not. Drone images are the engine's pictures. `WeaponSystem:AddWeapon` follows the native list: a slot in the
 list replaces (old cost returned, power released), any other slot appends while slots remain and returns 0; nothing goes to cargo.
 `boostAnim`, `hackSparks`, `Fire` animations revert the next frame, `explosionAnim` becomes a random pick the next frame.
 `SystemBox.location` moves the box, its clicks and its wire, `pSystem` makes it show and control that system.
 `Ship.lockdowns[i]` is a copy (writes stay on that copy); `GetShards` hands out the shards themselves. `HasEquipment` counts a weapon
 `AddWeapon` had no slot for. Writing `cooldown.first` up to full doesn't charge a weapon: the bar is full, it doesn't fire.
 `ProjectileFactory.cooldown` reads scaled by `cooldownModifier` (manning, or 1.5 - 0.25 x power on artillery, whose charge a write moves;
-`WEAPON_COOLDOWN_MOD` fires for artillery too; writing the pair back, `w.cooldown = c`, takes `c.first` in that scale too: ps-fu3 vol). `Ship.shipImage` moves the mounts ahead of their rotation, not the hull. `ForceDecreasePower`
+`WEAPON_COOLDOWN_MOD` fires for artillery too; writing the pair back, `w.cooldown = c`, takes `c.first` in that scale too). `Ship.shipImage` moves the mounts ahead of their rotation, not the hull. `ForceDecreasePower`
 takes bars (shields a layer) without changing the demand, so the system climbs back next frame while the reactor allows. A written
 `currentFiringAngle` holds until the weapon fires. `ShipRepairDrone.repairBeams` holds the waves while the drone repairs: each climbs 1.2/s, a
 new one starts when the last passes 0.25. `crewList[i]` is a copy; `roomDefs[i]` is not. A `ShipBlueprint` file name that isn't a file is only a
 string until a ship is built from it. `weaponVisual.anim.currentFrame` follows the charge, also on a written animation.
-`.build/hs-writes/members.tsv` holds each member's class; the open differences are in `.build/hs/reports/hs-writes.md`.
 
 ## Tests
 
 - `node tests/hs-lua/semantics.mjs`: callback order, HALT/PREEMPT, rewriting, plain results, errors, registration
   checks, render pre/post, instruction cap, on_load (same script as the browser probe).
-- `node tests/hs-lua/libs.mjs`: io, os, debug and package against the original (probe `ps-m1b.lua`, rows
-  `libs-native.txt`) and the sandbox's checks (paths, no shell, size cap, cap with hooks, debug limits, os.exit, kept folder).
+- `node tests/hs-lua/libs.mjs`: io, os, debug and package against the original (rows `libs-native.txt`) and the sandbox's checks (paths, no shell, size cap, cap with hooks, debug limits, os.exit, kept folder).
 - `node tests/hs-lua/lua-scan.mjs`: the launcher's scan (`lua-scan-cases.json`, also run by Android's `LuaScanTest`).
 - `node tests/hs-lua/bench.mjs 2000`: bridge cost with a JS host.
 - `node tests/hs-lua/mv-load.mjs [MV data dir]`: loads MV's scripts against a lenient mock and lists members touched
   while loading that have no Kotlin adapter (mod data is read in place, never copied).
-- Tests page mode `hs-lua` (`hsLuaProbe`): the bench load against real engine objects in a flagship fight (gate
-  < 0.5 ms per MV-sized frame), whole frames with and without Lua, per-crossing costs, and the semantics script.
+- Tests page mode `hs-lua` (`hsLuaProbe`): the bench load against real engine objects in a flagship fight (limit
+  0.5 ms per MV-sized frame), whole frames with and without Lua, per-crossing costs, and the semantics script.
 
 ## Known differences
-- Uninitialised C++ members read 0 here (HS: whatever memory held), e.g. `Hyperspace.Point()` and `Rect()`.
 
+- Uninitialised C++ members read 0 here (HS: whatever memory held), e.g. `Hyperspace.Point()` and `Rect()`.
 - Hash seed is fixed (HS's varies per run), so `pairs` order is deterministic here.
-- `tostring(userdata)` prints our handle, not a C++ address.
-- Rendering adapters, Button and Animation timing follow FTL's model as read from HS's headers; not yet compared
-  with the original.
-- Natively a SWIG userdata reads nil for every member after a failed write to an immutable member (`p.iShipId = 3`
-  on a ShipManager; a fresh `Hyperspace.ships.player` works); here the object keeps working (oracle `ps-m1-ev`
-  `err|break-immutable`).
-- `ProjectileFactory.lastTargets` of an AI ship's weapon is empty here after its volley; natively it keeps one point
-  per shot (oracle `ps-m1-ev` `lt` rows: 1 and 3).
+- `tostring(userdata)` prints the port's handle, not a C++ address.
+- Rendering adapters, Button and Animation timing follow FTL's model from HS's headers.
+  Not verified against the original.
+- Natively a SWIG userdata reads nil for every member after a failed write to an immutable member (such as a
+  ShipManager's `iShipId`; the object fetched again works); here the object keeps working.
 - The `.table` of a destroyed object stays until the run ends (HS clears it in the destructor); only memory differs.

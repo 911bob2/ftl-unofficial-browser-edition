@@ -261,7 +261,7 @@ object LuaAdaptersWeapons {
             val blueprint = arg.obj(2) as AbstractWeaponBlueprint
             val position = point(arg.obj(3))
             val target = point(arg.obj(6))
-            // A space or destination with no ship (oracle hw-clb): the shot exists with those numbers, hits nothing and is gone
+            // A space or destination with no ship (as in the original): the shot exists with those numbers, hits nothing and is gone
             // at once when already in its destination space, else soon after it leaves.
             val spaceShip = LuaAdapters.shipManager(arg.int(4))
             val destinationShip = LuaAdapters.shipManager(arg.int(7))
@@ -269,7 +269,7 @@ object LuaAdaptersWeapons {
             val destination = destinationShip ?: space
             val context = HsProjectileConstruction.Context(position, target, space, arg.int(5))
             // A laser weapon's blast is its LaserProjectile, which a save writes with its target room so that Continue
-            // reloads it (HS keeps a script's laser blast across a save: oracle hs-gaps proj1 / proj2)
+            // reloads it (HS keeps a script's laser blast across a save, as in the original)
             val projectile = HsProjectileConstruction.with(context) {
                 (blueprint as? xyz.znix.xftl.weapons.LaserBlueprint)?.LaserProjectile(destination.rooms.first())
                     ?: LaserBlastProjectile(blueprint, destination.rooms.first())

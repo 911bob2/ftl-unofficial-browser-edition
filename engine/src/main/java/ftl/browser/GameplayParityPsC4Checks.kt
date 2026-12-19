@@ -15,7 +15,7 @@ import xyz.znix.xftl.systems.Drones
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Parity sweep C4 (drones): the defence drone target types (DefenseDrone::ValidTargetObject 0x421020 and Hyperspace's
+ * Drones: the defence drone target types (DefenseDrone::ValidTargetObject 0x421020 and Hyperspace's
  * hook), the ion intruder's pulse as an area hit (IonDrone::GetRoomDamage 1.6.9 0x4374b0), the player's boarding
  * drone at the end of a fight (DroneSystem::OnLoop 0x639a50, Hyperspace's BOARDER_RECOVERY) and the crew drone light
  * colours (CrewDrone::OnRender 0x4410a0).
@@ -46,7 +46,7 @@ internal object GameplayParityPsC4Checks {
 
     /**
      * BlueprintManager::ProcessDroneBlueprint: LASERS 4, DRONES 3, anything else 1; Hyperspace's hook goes through
-     * every `<target>`: ASTEROIDS 2, SOLID 5, ALL 6 (O-M2-3). ValidTargetObject per type and Targetable class
+     * every `<target>`: ASTEROIDS 2, SOLID 5, ALL 6. ValidTargetObject per type and Targetable class
      * (1 missile, 2 asteroid, 3 drone, 4 laser, 5 other, 6 pod).
      */
     private fun targetTypes(): String {
@@ -152,7 +152,7 @@ internal object GameplayParityPsC4Checks {
         return "drone light colours"
     }
 
-    /** CustomDroneManager::ParseDroneNode: `<ability ai>` is read; the last crewBlueprint and tooltipName win (O-M2-3). */
+    /** CustomDroneManager::ParseDroneNode: `<ability ai>` is read; the last crewBlueprint and tooltipName win. */
     private fun abilityParse(): String {
         val d = Element("drone").setAttribute("name", "PS_C4_ABILITY")
         d.addContent(Element("crewBlueprint").setText("first"))

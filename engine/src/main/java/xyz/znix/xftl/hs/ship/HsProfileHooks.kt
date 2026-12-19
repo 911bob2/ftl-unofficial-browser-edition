@@ -43,7 +43,7 @@ object HsProfileHooks {
         flush(profile)
     }
 
-    /** Event `<unlockCustomShip silent>` (events workstream): UnlockShip(ship, silent, true, true). */
+    /** Event `<unlockCustomShip silent>` (event code): UnlockShip(ship, silent, true, true). */
     @JvmStatic
     fun eventUnlock(profile: SaveProfile, ship: String, silent: Boolean, difficulty: Difficulty) {
         bind(profile)

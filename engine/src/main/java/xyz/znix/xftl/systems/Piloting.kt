@@ -43,7 +43,7 @@ class Piloting(blueprint: SystemBlueprint) : SubSystem(blueprint) {
         }
 
     /**
-     * ShipSystem +0x45 (bManned): ShipManager::OnLoop (0x4aa670) resets it to the automated flag, then the crew loop
+     * ShipSystem +0x45 (bManned): ShipManager::UpdateCrewMembers (0x4aa670) resets it to the automated flag, then the crew loop
      * (0x47b190) sets it for every crew member in the system's room that CrewMember::CanMan - alive, not dying, not
      * stunned - wherever in the room they stand. GetDodgeFactor (0x49fe90) and the FTL charge read this flag. So an
      * automated ship (ShipManager +0x4d9: the crew-killed flagship, a ship whose blueprint has no crew, the player's

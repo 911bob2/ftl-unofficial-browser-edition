@@ -13,15 +13,14 @@ import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 import xyz.znix.xftl.weapons.AbstractWeaponInstance
 
 /**
- * Weapon charge bars and the charge kept by a reload (Android reports: weapons drawn "ready" with the bar about two
- * thirds full, and "green after Continue").
+ * Weapon charge bars and the charge kept by a reload.
  *
- * The weapon box's charge frame (WeaponBox, 1.6.14 FUN_00507590; the iPad's box draws the same frame at the large
+ * The weapon box's charge frame (WeaponBox, 1.6.14 0x00507590; the touch layout's box draws the same frame at the large
  * size) is `33 * cooldown.second / the longest cooldown.second * cooldownModifier` pixels, where cooldown.second is the
  * charge time scaled by the modifier (ProjectileFactory::SetCooldownModifier), and its bar is that frame scaled by
  * first / second, in the box's status colour unless the weapon is aimed. The box turns the charged colour when
- * chargeLevel > 0 (WeaponBox::StatusColor), that is at a full bar. The oracle (wr-a/b, Multiverse Kestrel) shows the
- * charge, its cooldown second (base x 0.9 when manned) and the charged state kept as they were across Save and quit
+ * chargeLevel > 0 (WeaponBox::StatusColor), that is at a full bar. The original (Multiverse Kestrel) keeps the
+ * charge, its cooldown second (base x 0.9 when manned) and the charged state as they were across Save and quit
  * and Continue.
  */
 internal object GameplayWeaponBarChecks {
@@ -157,7 +156,7 @@ internal object GameplayWeaponBarChecks {
         return "reload keeps " + after.joinToString(" ")
     }
 
-    /** With no ship at the beacon a powered weapon charges and turns charged at a full bar, as in the original (oracle wr-c). */
+    /** With no ship at the beacon a powered weapon charges and turns charged at a full bar, as in the original. */
     private fun chargesWithoutEnemy(main: MainGame, container: GameContainer): String {
         val state = fixture(main, container, enemy = false)
         check(state.enemy == null) { "The fixture has a ship" }

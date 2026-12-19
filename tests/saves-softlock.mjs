@@ -125,7 +125,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     await page.evaluate(q => { navigator.storage.estimate = async () => ({quota: q, usage: 0}); }, lowQuota);
     assert.ok(await refusedBig('the estimate is too small') < 10000, 'an up-front refusal has to be immediate');
     await page.evaluate(() => { delete navigator.storage.estimate; });
-    // The estimate leaves room but the browser refuses the write, as seen when Chromium's quota drops. A test cannot make a
+    // The estimate leaves room but the browser refuses the write, as happens when Chromium's quota drops. A test cannot make a
     // browser run out on demand (Chromium's quota override does not bind in this context), so the write is made to fail
     // the way a full store fails it: the transaction aborts with QuotaExceededError.
     await page.evaluate(() => {
@@ -133,7 +133,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
       IDBObjectStore.prototype.put = function (...args) { const r = put.apply(this, args); if (this.name === 'archives') queueMicrotask(() => this.transaction.abort()); return r; };
       Object.defineProperty(IDBTransaction.prototype, 'error', {configurable: true, get: () => new DOMException('refused', 'QuotaExceededError')});
     });
-    // (The file is read before the write: Firefox took 36 s for 679 MB with other containers running. The old hang was 600 s.)
+    // (The file is read before the write, which takes tens of seconds for a file this size.)
     assert.ok(await refusedBig('the browser refuses the write') < 90000, 'a refused write has to fail fast');
     await page.goto(origin + '/?view=play'); await ready(page);
     await openDetails(page, '#mods-panel');

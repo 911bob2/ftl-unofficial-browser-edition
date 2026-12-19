@@ -21,7 +21,7 @@ import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 import kotlin.math.abs
 
 /**
- * Parity sweep bug piece B4 (a player's reports on 2.1.0, Hyperspace on Android). Every mode (vanilla, F2, F3):
+ * HUD, animation and map rules, in every mode:
  * - bomb launchers: `<delayChargeAnim>` (0.98 on every bomb launcher's weaponAnim) is read into
  *   WeaponAnimation::fDelayChargeTime (AnimationControl::ImportAnimations 1.6.9 0x589de0, copied by GetWeapon 0x588340),
  *   and SetChargedLevel (1.6.14 0x4608b0) shows frame (int)(chargedFrame * max(0, (charge - delay) / (1 - delay))): the
@@ -30,9 +30,9 @@ import kotlin.math.abs
  *   draws a CustomDeath race's own death sheet (the Zoltan's 64 px green explosion) alone, its corner at 17 - size / 2
  *   from the 35 px frame's: centred on the crew member. Checked by pixels against that placement.
  * - lock ring: SystemBox::OnRender (1.6.14 0x4d8eb0) stencils the lock timer from -85 degrees (5 past the top), so the
- *   last segment leaves the first 5 degrees clear; the touch layout's box draws the ring too (it showed the number only):
+ *   last segment leaves the first 5 degrees clear; the touch layout's box draws the ring too:
  *   checked by two renders of the touch HUD that differ only in the lock timer.
- * - touch cooldown bar: the iPad's box shows whole segments of its mask (rows from 20n + 10 - 4k down).
+ * - touch cooldown bar: the touch box shows whole segments of its mask (rows from 20n + 10 - 4k down).
  * - reactor column: SystemControl::RenderPowerBar (1.6.9 0x4bb6a0) puts the battery's unused bars at the bottom, a 24 x 3
  *   fill in an (230, 110, 30) outline. Checked on the rendered HUD.
  * - beacon map: StarMap::OnRender (1.6.9 0x5d9ab0) draws the nebula clouds before the connections and beacons.
@@ -155,7 +155,7 @@ internal object GameplayParityPsB4Checks {
         var steps = 0
         while (crew.currentAction != AbstractCrew.Action.DYING && steps++ < 20) main.update(container, 0.02f)
         check(crew.currentAction == AbstractCrew.Action.DYING) { "the Zoltan did not start dying" }
-        // A few frames in, so the explosion has grown. In F3, Multiverse's instant heal out of combat
+        // A few frames in, so the explosion has grown. Under Multiverse, its instant heal out of combat
         // (instant-clone-heal.lua, DirectModifyHealth(9999) every SHIP_LOOP) must not bring the dying Zoltan back:
         // DirectModifyHealth does nothing at 0 health (1.6.9 0x46eb20).
         repeat(3) { main.update(container, 0.05f) }
@@ -283,9 +283,9 @@ internal object GameplayParityPsB4Checks {
     }
 
     /**
-     * B4b: turning the battery on posts event 11 (1.6.14 0x62e410); SystemControl's flashBatteryPower (2 s) and
+     * Turning the battery on posts event 11 (1.6.14 0x62e410); SystemControl's flashBatteryPower (2 s) and
      * flashTracker (0.66 s, looping; constructor 1.6.9 0x4b85b0) then turn the battery's reactor bars white in the second
-     * half of each 0.66 s (RenderPowerBar). HS oracle ps-b4b-flash shows the white bars after the start.
+     * half of each 0.66 s (RenderPowerBar). HS shows the white bars after the start.
      */
     private fun batteryFlash(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -313,10 +313,10 @@ internal object GameplayParityPsB4Checks {
 
     // ---- beacon map
     /**
-     * B4b: the ship marker on the beacon map. StarMap::Open (1.6.9 0x5c6520) picks the player's and the flagship's marker
+     * The ship marker on the beacon map. StarMap::Open (1.6.9 0x5c6520) picks the player's and the flagship's marker
      * angles with random32() % 360; OnRender (0x5d9ab0) takes 1.125 degrees per speed-factor unit off each frame (18 a
      * second, wrapping to 360 at 0) and draws the 64 x 64 primitive made at (-10, -32) (constructor 0x5cc560) turned by
-     * that angle about the beacon. Ours turned 2 pi / 20 "degrees" a second from 0..10 (upright) and drew at (-8, -32).
+     * that angle about the beacon.
      */
     private fun mapMarkers(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -359,7 +359,7 @@ internal object GameplayParityPsB4Checks {
         val beacons = layers.indexOf("beacons")
         check(clouds >= 0 && lines >= 0 && beacons >= 0) { "layers drawn: $layers" }
         check(clouds < lines && lines < beacons) { "map layers in the order $layers: StarMap::OnRender draws the clouds first" }
-        // B4b: a sector with no recorded clouds (an old or imported save) draws its per-beacon puffs in the clouds'
+        // A sector with no recorded clouds (an old or imported save) draws its per-beacon puffs in the clouds'
         // place, before the lines.
         val saved = ArrayList(sector.nebulaClouds)
         val nebula = state.currentBeacon.neighbours.first()
@@ -420,7 +420,7 @@ internal object GameplayParityPsB4Checks {
         check(loaded.currentBeacon.getEnvironment(loaded).type == EnvironmentType.NORMAL) {
             "after a reload the flagship's beacon has ${loaded.currentBeacon.getEnvironment(loaded).type}"
         }
-        // B4b: the flagship moves on, the player leaves and comes back: CreateLocation runs on every arrival and the
+        // The flagship moves on, the player leaves and comes back: CreateLocation runs on every arrival and the
         // location's own (fleet) event is back, its ASB with it (StarMap::UpdateBoss 1.6.9 0x5d0b80 only moves the
         // boss flag). Ours clears a location's scene when the player leaves (ClearLocation).
         val lb = loaded.currentBeacon
@@ -444,7 +444,7 @@ internal object GameplayParityPsB4Checks {
     }
 
     /**
-     * B4b: the out-of-fuel wait in the last stand brings the flagship onto the fleet beacon the player waits at: the
+     * The out-of-fuel wait in the last stand brings the flagship onto the fleet beacon the player waits at: the
      * wait arrives again (CheckForNewLocation 1.6.9 0x5f4fa0, CreateLocation 0x5f2be0) and the boss event has no
      * environment, so the ASB the player waited in stops.
      */

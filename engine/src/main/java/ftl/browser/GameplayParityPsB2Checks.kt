@@ -14,13 +14,13 @@ import xyz.znix.xftl.weapons.DroneBlueprint
 import kotlin.math.atan2
 
 /**
- * User bug B2: beams against a Zoltan shield. Every mode (vanilla, F2, F3), both directions (the player's beam at the
+ * Beams against a Zoltan shield. Every mode, both directions (the player's beam at the
  * enemy's super shield and the enemy's at the player's), a beam weapon and a beam drone:
  * - BeamWeapon::OnUpdate (1.6.14 0x438880, 1.6.9 0x435c90) sets bDamageSuperShield when the swipe passes 0.33 and,
  *   for a length over 20, 0.8; on that frame BeamWeapon::CollisionCheck (1.6.14 0x438c30, 1.6.9 0x436040) calls
  *   DamageShield with max(1, damage) and a new selfId (Globals::GetNextSpaceId), which Shields::CollisionReal
  *   (0x6336f0) takes off the super shield. A beam's own frame hits carry 0 damage and the beam's selfId, so they only
- *   move its flash. HS oracle ps-b2-p / -ew / -ed: 1 damage and 0 damage beams take 2 points each, Halberd 4, the
+ *   move its flash. In the original, 1 damage and 0 damage beams take 2 points each, Halberd 4, the
  *   drone's 2 per beam, at either ship.
  * The target's super shield is put back to 5 after each frame, so no beam gets through it.
  */
@@ -42,10 +42,9 @@ internal object GameplayParityPsB2Checks {
             case("weaponAtPlayer") { weapon(main, container, enemyTarget = false) }
             case("droneAtEnemy") { drone(main, container, enemyTarget = true) }
             case("droneAtPlayer") { drone(main, container, enemyTarget = false) }
-            // B2b (O-B2-4): the same drone from an enemy built from a player blueprint
+            // The same drone from an enemy built from a player blueprint
             case("droneFromPlayerBlueprint") { drone(main, container, enemyTarget = false, enemyBlueprint = "PLAYER_SHIP_CIRCLE") }
             case("playerBlueprintEnemySide") { playerBlueprintEnemySide(main, container) }
-            // B2b (O-B2-3)
             case("superShieldFill") { superShieldFill(main, container) }
             case("superShieldNativeSave") { superShieldNativeSave(main, container) }
         } finally {
@@ -166,9 +165,9 @@ internal object GameplayParityPsB2Checks {
     }
 
     /**
-     * B2b, O-B2-4: WorldManager::CreateShip (1.6.14 0x6149c0) gives the enemy side's ship iShipId 1 whatever its
-     * blueprint (1.6.14 capture bv-td: PLAYER_SHIP_CIRCLE_3 loaded as an enemy fights the player with its beam drone; HS
-     * oracle ps-b2-side: PLAYER_SHIP_STEALTH and PLAYER_SHIP_SALT_3 as enemies are iShipId 1, shoot and board the
+     * WorldManager::CreateShip (1.6.14 0x6149c0) gives the enemy side's ship iShipId 1 whatever its
+     * blueprint (1.6.14: PLAYER_SHIP_CIRCLE_3 as an enemy fights the player with its beam drone; in HS,
+     * PLAYER_SHIP_STEALTH and PLAYER_SHIP_SALT_3 as enemies are iShipId 1, shoot and board the
      * player). The enemy built from a player blueprint is on the enemy side, its crew are intruders on the player's
      * ship, and it stays so across a save; the player's own blueprint is untouched.
      */
@@ -192,10 +191,10 @@ internal object GameplayParityPsB2Checks {
     }
 
     /**
-     * B2b, O-B2-3: Shields::OnLoop (1.6.14 0x6342b0, 1.6.9 0x60e310): with ENERGY_SHIELD, super.second 0 gives
+     * Shields::OnLoop (1.6.14 0x6342b0, 1.6.9 0x60e310): with ENERGY_SHIELD, super.second 0 gives
      * super.first 5 and super.second 5; Shields::Jump (0x6340e0) and saves keep super.second. So an augment gained in a
      * fight fills the shield at once, an emptied shield stays empty when the augment is removed and added again, and a
-     * save does not refill it (HS oracle ps-b2-ss, 1.6.14 bv-tw / bv-td: AUG then LOAD, full in the first frame).
+     * save does not refill it (HS and 1.6.14: full in the first frame after the augment is gained).
      */
     private fun superShieldFill(main: MainGame, container: GameContainer): String {
         var state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -219,8 +218,8 @@ internal object GameplayParityPsB2Checks {
     }
 
     /**
-     * B2b, O-B2-3, the original's save: it keeps super.first and super.second (0 on a ship that never had a super
-     * shield, HS oracle ps-b2-ss a0 0|0), so an exported ship without the augment fills when it gains one, and an
+     * The original's save: it keeps super.first and super.second (0 on a ship that never had a super
+     * shield), so an exported ship without the augment fills when it gains one, and an
      * imported hit shield (3 of 5) stays 3 (Shields::OnLoop 0x6342b0 fills only while super.second is 0).
      */
     private fun superShieldNativeSave(main: MainGame, container: GameContainer): String {

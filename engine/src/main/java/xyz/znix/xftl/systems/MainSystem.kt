@@ -49,6 +49,14 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
      */
     private val selectedPowerSources = HashMap<EnergySource, Int>()
 
+    /** Hyperspace: powerState.first written by a script. */
+    fun hsWritePowerSupplied(v: Int) {
+        val delta = v - powerSupplied
+        powerSupplied = v
+        powerSelected += delta
+        targetPower += delta
+    }
+
     /**
      * The power this system is actually running at: the sum of everything in
      * [selectedPowerSources]. This is at most [powerSelected] - the two differ
@@ -62,27 +70,19 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
      * All gameplay behaviour must read THIS, not [powerSelected] - that's the
      * demand, used for button state, power-bar highlights and re-powering.
      */
-    /** Hyperspace: powerState.first written by a script. */
-    fun hsWritePowerSupplied(v: Int) {
-        val delta = v - powerSupplied
-        powerSupplied = v
-        powerSelected += delta
-        targetPower += delta
-    }
-
     var powerSupplied: Int = 0
         protected set
 
     /**
      * ShipSystem::Powered (vtable +0xac, 0x00756980): GetEffectivePower (reactor, battery and Zoltan bars) above
-     * zero; Shields::Powered (0x00630850) needs two. FUN_0063b8a0 gates both the crew slot icon and manning
+     * zero; Shields::Powered (0x00630850) needs two. 0x0063b8a0 gates both the crew slot icon and manning
      * (CrewMember 0x0047b190) on it.
      */
     protected open val minimumPoweredLevel: Int get() = 1
     val isNativePowered: Boolean get() = powerSupplied >= minimumPoweredLevel
 
     /**
-     * ShipSystem::RenderPowerBoxes (1.6.14 FUN_0063c310) draws a main system's crew slot only while
+     * ShipSystem::RenderPowerBoxes (1.6.14 0x0063c310) draws a main system's crew slot only while
      * BlockedBoosted(true) does not block it: powered, and no status cap below the level or power loss.
      */
     override val manningIconPowered: Boolean get() = isNativePowered && !statusBlocksBoost(true)
@@ -106,17 +106,16 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
     /**
      * Hyperspace Lua ShipSystem::SetBonusPower(amount, permanentPower 0): the bonus (Zoltan) power instead of the
      * crew's until HS's ShipManager::OnLoop sets the crew's count again at the start of the next frame
-     * (CustomCrew.cpp; cleared by [Ship.update]). Oracle wp4-power-calls: a bonus that displaces reactor bars
+     * (CustomCrew.cpp; cleared by [Ship.update]). In the original a bonus that displaces reactor bars
      * leaves them off once it goes. (Natively the weapons it powered then stay powered on the reactor; here
-     * WeaponPowerManager switches them off with the bonus: not matched yet.)
+     * WeaponPowerManager switches them off with the bonus: a known difference.)
      */
     @JvmField var hsLuaBonusPower: Int? = null
 
     /**
      * Hyperspace Lua ShipSystem::ForceBatteryPower(power) (0x7568f0; WeaponSystem 0x635630 also sets
      * iStartingBatteryPower): only the battery field (+0x1a4) is written, so GetEffectivePower adds it, unclamped,
-     * until the next ShipManager loop reconciles the battery bars with the ship's battery (oracle: 0 on a ship
-     * without one). Not one of the engine's power sources; cleared by [Ship.update].
+     * until the next ShipManager loop reconciles the battery bars with the ship's battery (0 on a ship without one). Not one of the engine's power sources; cleared by [Ship.update].
      */
     @JvmField var hsLuaBatteryPower: Int? = null
 
@@ -207,7 +206,7 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
         // ShipSystem::RenderPowerBoxes (1.6.14 0x63c310; Hyperspace's CustomSystems.cpp rewrite the same): while the box
         // is hovered and no hacking pulse runs, each bar below the cap and the damage has icons/bar_backgroundglow.png
         // twice behind it, the primitive ShipSystem's constructor (0x642370) makes at (-10, -12) from the bar, 35 x 32;
-        // a damaged or capped bar has none (native ps-fu4-van fu4-glow gl-h-cap).
+        // a damaged or capped bar has none (as in native 1.6.14).
         fun drawGlow() {
             if (!hoverGlow || isHackActive) {
                 return
@@ -308,7 +307,7 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
             // ShipSystem::CheckForRepower1 (0x63ac40) only overwrites the player's power (lastUserPower +0x16c) when
             // the reactor refuses a bar. A cap below it, or a shield step that does not fit under the cap, ends the
             // climb and keeps the player's power, so a later repair (PartialRepair) or the end of an ion lock climbs
-            // the rest of the way (HS oracle ps-c1-pw2: shields 8 damaged to 7 run 6 and come back to 8 when repaired).
+            // the rest of the way (in Hyperspace shields 8 damaged to 7 run 6 and come back to 8 when repaired).
             // The climb goes bar by bar, so a reactor that runs out mid-step leaves a shield system on an odd total.
             val shortOfReactor = nextValue < reachable
             if (shortOfReactor && nextValue % 2 == 1) keptPowerAfterLoss = nextValue
@@ -360,18 +359,6 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
     }
 
     /**
-     * Attempt to set the power to a given level.
-     *
-     * When increasing the power, this is atomic - the power will either be
-     * increased to [level], or it will be left the same - it won't be partially
-     * increased if it's not possible to increase it all the way.
-     *
-     * This does NOT check [isPowerLocked] - that must be checked by the caller
-     * if appropriate.
-     *
-     * Returns true if the change was made, or false if that was not possible.
-     */
-    /**
      * Hyperspace Lua (ShipSystem::IncreasePower / DecreasePower / ForceIncreasePower / ForceDecreasePower): the power
      * goes to [level] by the engine's rules; [user] also makes it the player's target (ShipSystem::lastUserPower).
      */
@@ -401,6 +388,18 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
         if (next > powerSelected) setSystemPower(next)
     }
 
+    /**
+     * Attempt to set the power to a given level.
+     *
+     * When increasing the power, this is atomic - the power will either be
+     * increased to [level], or it will be left the same - it won't be partially
+     * increased if it's not possible to increase it all the way.
+     *
+     * This does NOT check [isPowerLocked] - that must be checked by the caller
+     * if appropriate.
+     *
+     * Returns true if the change was made, or false if that was not possible.
+     */
     protected fun setSystemPower(level: Int): Boolean {
         // Are we already there?
         if (level == powerSelected)

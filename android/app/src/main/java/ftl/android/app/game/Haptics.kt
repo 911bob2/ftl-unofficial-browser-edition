@@ -39,9 +39,9 @@ class Haptics private constructor(
     enum class Kind { PRIMITIVES, AMPLITUDE, ON_OFF, NONE }
 
     /**
-     * The kinds of vibration a moment can have: the name it is saved under (never change one), the name in the list and
-     * what it feels like. [finer]: what it plays as on a motor that is only on or off, when it needs amplitudes to be
-     * itself (null: its own rhythm is still recognisable there).
+     * The kinds of vibration a moment can have: the name it is saved under (saves keep it, so a renamed one loses the
+     * player's choice), the name in the list and what it feels like. [finer]: what it plays as on a motor that is only
+     * on or off, when it needs amplitudes to be itself (null: its own rhythm is still recognisable there).
      */
     enum class Pattern(val key: String, val title: String, val text: String, val finer: Pattern? = null) {
         TICK("tick", "Tick", "a short click"),
@@ -79,8 +79,8 @@ class Haptics private constructor(
 
     /**
      * Everything that can vibrate: the engine's number for it (TouchHaptics, GameHaptics), the name it is saved under
-     * (never change one), its group, title, its own kind of vibration ([pattern]; the player may pick another), and its
-     * strength in the Everything and Light presets.
+     * (saves keep it, so a renamed one loses the player's choice), its group, title, its own kind of vibration
+     * ([pattern]; the player may pick another), and its strength in the Everything and Light presets.
      */
     enum class Moment(val id: Int, val key: String, val group: Group, val title: String, val pattern: Pattern, val full: Strength, val light: Strength = Strength.OFF) {
         POWER(TouchHaptics.POWER, "power", Group.TOUCH, "System power", Pattern.TICK, Strength.STRONG, Strength.STRONG),
@@ -475,7 +475,7 @@ class Haptics private constructor(
             return Turn(plan, natural, priority(moment, settings.level(moment)), moment.patient)
         }
 
-        /** The share of the vibrator's full strength: the overall strength's (as the ticks always had it) times the moment's own. */
+        /** The share of the vibrator's full strength: the overall strength's (as for the touch ticks) times the moment's own. */
         fun intensity(master: Strength, level: Strength): Float {
             if (master == Strength.OFF || level == Strength.OFF) return 0f
             return floatArrayOf(0.35f, 0.65f, 1f)[master.ordinal - 1] * floatArrayOf(0.5f, 0.75f, 1f)[level.ordinal - 1]

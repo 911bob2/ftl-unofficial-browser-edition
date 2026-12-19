@@ -59,7 +59,7 @@ export async function audioClockChecks(){
     await new Promise(resolve=>setTimeout(resolve,0));await new Promise(resolve=>setTimeout(resolve,0));
     assert.equal(audio.call('getSource',missing,0x1010),0x1011,'A missing track must not play or end');
     audio.call('deleteSource',missing);
-    // A sound that is there but failed to load once (a request that failed, report 106) is asked for again when it is
+    // A sound that is there but failed to load once (a request that failed) is asked for again when it is
     // next played, once its wait is over: it must not stay silent until the page is reloaded. A missing file is never
     // asked for.
     const tick=async()=>{for(let i=0;i<4;i++)await new Promise(resolve=>setTimeout(resolve,0));};

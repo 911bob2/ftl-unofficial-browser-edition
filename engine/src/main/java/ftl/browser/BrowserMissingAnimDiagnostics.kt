@@ -18,7 +18,7 @@ import xyz.znix.xftl.sys.GameContainer
 /**
  * Crew whose race leaves out animation strips: the fight goes on, damage lands, consoles get manned, fires put out and
  * systems repaired, and nothing stops on the missing name. `hsRuntimeProbe("ma <race>")` writes the same steps as
- * tools/hs-oracle's missing-anims sessions.
+ * recorded runs of the original.
  */
 object BrowserMissingAnimDiagnostics {
     private const val DT = .05f
@@ -140,7 +140,7 @@ object BrowserMissingAnimDiagnostics {
         return if (crew in b.player.crew) -1f else t
     }
 
-    /** `hsRuntimeProbe("ma <race>")`: the oracle's steps, one line each. */
+    /** `hsRuntimeProbe("ma <race>")`: the script's steps, one line each. */
     fun trace(main: MainGame, container: GameContainer, race: String): String {
         val b = Bench(main, container, null, BrowserDiagnostics.freshState(main, container, "PLAYER_SHIP_HARD", Difficulty.NORMAL))
         val crew = b.recruit(race)

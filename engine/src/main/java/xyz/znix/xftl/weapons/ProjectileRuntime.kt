@@ -1,6 +1,6 @@
 // Ported from HS GPL-3.0-or-later 1b05a07 CustomDamage.cpp, with native 1.6.9
 // SpaceManager::UpdateProjectile 0x41a190 and WorldManager::OnLoop 0x5f6520.
-// Shared vanilla order verified in 1.6.14 WorldManager 0x61b930 / SpaceManager 0x41f3c0.
+// Shared vanilla order as in 1.6.14 WorldManager 0x61b930 / SpaceManager 0x41f3c0.
 package xyz.znix.xftl.weapons
 
 import xyz.znix.xftl.hs.weapons.*
@@ -104,7 +104,7 @@ object ProjectileRuntime {
      * (OnRenderSpecific draws only for spaceId == currentSpace, LaserBlast 0x456980): with ForceRenderLayer [forced]
      * not -1 only that layer; otherwise layer 2 when the owner is [space] (a departing shot), and layer 1 when the
      * owner is another space or the destination is [space] - so a body owned by the space it is aimed at draws in
-     * both passes. Layer 0 draws everything unforced. Measured by the native bodies capture (render matrix).
+     * both passes. Layer 0 draws everything unforced. As in the original 1.6.14.
      */
     @JvmStatic
     fun nativeLayer(owner: Int, destination: Int, forced: Int, space: Int, layer: Int): Boolean {
@@ -192,7 +192,7 @@ object ProjectileRuntime {
                     val space = projectile.hsCurrentSpace ?: currentSpace
                     // UpdateProjectile offers every ship to CollisionCheck; the base body ignores other spaces, but
                     // BombProjectile's override only tests targetId, so a bomb still in its launch space arrives
-                    // (the HS oracle's CreateBomb is in space 0 after its first UpdateProjectile).
+                    // (in Hyperspace CreateBomb is in space 0 after its first UpdateProjectile).
                     val receiver = if (projectile is BombProjectile) projectile.targetShip ?: space else space
                     if (projectile is BombProjectile || projectile.hsCurrentSpaceId == HsWeapons.shipId(receiver))
                         projectile.hsResolveShipCollision(receiver, dt)

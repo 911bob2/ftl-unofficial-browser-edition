@@ -72,7 +72,7 @@ class Event(
     private val uniqueRegistry: UniqueEventRegistry? = null
 ) : IEvent {
     /**
-     * `unique="true"` (event+0x15d): EventGenerator::CreateEvent (0x5dce90)
+     * `unique="true"` (event+0x15d): EventGenerator::GetEvent (0x5dce90)
      * takes a unique event out of the base-event map the first time it
      * creates it, so it is produced at most once per session.
      */
@@ -117,7 +117,7 @@ class Event(
     val unlockShip: String? = elem.getChild("unlockShip")?.getAttributeValue("id")
     val secretSector: Boolean = elem.getChild("secretSector") != null
 
-    /** `<crewMember amount class>` as written (Hyperspace reads stuff.crew / crewType). */
+    /** `<crewMember amount class>` as written (Hyperspace's stuff.crew / crewType). */
     val crewMemberAmount: Int = elem.getChild("crewMember")?.getAttributeValue("amount")?.let(::atoiCompat) ?: 0
     val crewMemberClass: String? = elem.getChild("crewMember")?.getAttributeValue("class")
 
@@ -544,7 +544,7 @@ class Event(
 
     init {
         // Check for and print out warnings for unknown elements
-        // Hyperspace content is checked by hs.events (HsEventFiles.checkEventNode), which knows HS's tags.
+        // Hyperspace content is checked by the hs.events parser, which knows Hyperspace's tags.
         if (!xyz.znix.xftl.hs.HS.active) for (child in elem.children) {
             if (child.name in KNOWN_TAGS)
                 continue
@@ -855,7 +855,7 @@ class EventText(
 }
 
 class ImageList(val name: String, val images: List<EnvironmentImage>) {
-    // This makes sense in the context of Beacon.getEnvironmentImages
+    // [seed] is a random draw from the environment code (AbstractEnvironment); NONE and an empty list pick nothing.
     fun getRandom(seed: Int): EnvironmentImage? {
         if (this == NONE)
             return null
@@ -901,7 +901,7 @@ internal fun atoiCompat(s: String): Int {
 
 /**
  * EventsParser::ParseBoolean (1.6.9 0x5be000; its callers ProcessEvent, ProcessChoice, ProcessShipEvent): only
- * "true", "TRUE" and "True" are true, anything else (other cases, spaces) is false. Hyperspace reads its own
- * attributes with it too.
+ * "true", "TRUE" and "True" are true, anything else (other cases, spaces) is false. Hyperspace's own
+ * attributes go through it too.
  */
 fun parseBoolean(value: String?): Boolean = value == "true" || value == "TRUE" || value == "True"

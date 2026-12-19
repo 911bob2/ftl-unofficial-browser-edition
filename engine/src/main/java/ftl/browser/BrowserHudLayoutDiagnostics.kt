@@ -15,10 +15,10 @@ import xyz.znix.xftl.sys.GameContainer
 
 /**
  * Settings > Screen's layout (docs/HUD_LAYOUT.md), engine side: on the touch layout (Android's canvas: a tablet's 4:3,
- * 16:9, the Galaxy S23 Ultra's 19.3:9, a 20:9 phone and the widest canvas, 2.5:1) and on the mouse layout (the website's
+ * 16:9, a 19.3:9 phone, a 20:9 phone and the widest canvas, 2.5:1) and on the mouse layout (the website's
  * frame for a window of 16:9, 19.3:9, 2.2:1, 21:9 and 4:3), in Original, Wide and Custom, a new run with an enemy:
  *
- * - Original keeps every group where it always was (no shift, the 1280 x 720 frame on the website);
+ * - Original keeps every group where the original game has it (no shift, the 1280 x 720 frame on the website);
  * - Wide and Custom keep every group on the frame, add no overlap between groups the 4:3 / 16:9 base does not have, and
  *   cover no more of the player's ship than the base does; the enemy's rooms stay in the target box;
  * - what takes the pointer is what is drawn: every system box, the top row's buttons, pause and options (touch: a tap
@@ -39,13 +39,13 @@ internal object BrowserHudLayoutDiagnostics {
         Size("21:9", false, 2560, 1080), Size("4:3", false, 1600, 1200),
     )
 
+    /** The same test arrangement for another check (GameplayParityTargetShipChecks): a touch canvas [w] wide, or the mouse layout. */
+    internal fun customPlacesFor(touch: Boolean, w: Int): Map<Group, Place> = customPlaces(Size("", touch, w, 0))
+
     /**
      * A Custom arrangement that differs from Wide: the crew list in the left middle; touch: the status bar in the top
      * middle, mouse: the target box in the right middle and the status bar a little in from the corner.
      */
-    /** The same test arrangement for another check (GameplayParityTargetShipChecks): a touch canvas [w] wide, or the mouse layout. */
-    internal fun customPlacesFor(touch: Boolean, w: Int): Map<Group, Place> = customPlaces(Size("", touch, w, 0))
-
     private fun customPlaces(size: Size): Map<Group, Place> = if (size.touch) mapOf(
         // the status bar in the top middle; on the 4:3 tablet's canvas it stays in its corner: the bar with a mod's pieces
         // in its row (Multiverse's) reaches below the target box's top, so in the middle it would cover more of the box
@@ -183,7 +183,7 @@ internal object BrowserHudLayoutDiagnostics {
         if (!size.touch) HudLayout.desktopFrame(size.w, size.h).let { BrowserCanvasShot.size(it[0], it[1]) }
     }
 
-    /** One size in one mode; [base] null: this is the base, whose layout is returned through [baseLayout]. */
+    /** The base case's layout: [case] with a null `base` sets it, the other cases compare with it. */
     private var baseLayout: Layout? = null
 
     private fun case(main: MainGame, container: GameContainer, failures: MutableList<String>, size: Size, mode: HudLayout.Mode, base: String?): String {
@@ -414,7 +414,7 @@ internal object BrowserHudLayoutDiagnostics {
         return "arranger words: " + (if (fallbacks.isEmpty()) "every language's glyphs present" else "English for " + fallbacks.joinToString(", "))
     }
 
-    /** The arranger on the touch S23 Ultra canvas and on the mouse 21:9 frame: snap, Done, Cancel, the text form. */
+    /** The arranger on the touch canvas of a 19.3:9 phone and on the mouse 21:9 frame: snap, Done, Cancel, the text form. */
     private fun arranger(main: MainGame, container: GameContainer, failures: MutableList<String>): String {
         val out = ArrayList<String>()
         for (size in listOf(touchSizes[2], deskSizes[3])) {

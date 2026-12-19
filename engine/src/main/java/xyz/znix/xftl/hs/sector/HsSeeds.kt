@@ -111,7 +111,7 @@ object HsSeeds {
     /** `Global::seededRng` (clock-seeded in HS): the source of a run seed nobody typed. */
     private var seededRng: HsMt19937? = null
 
-    /** Diagnostics (the twin probe's `rng`): the next run seed comes from the generation stream again, as on a new page. */
+    /** Diagnostics (`rng`): the next run seed comes from the generation stream again, as on a new page. */
     fun diagnosticResetRunSeedSource() { seededRng = null }
 
     /**
@@ -167,7 +167,7 @@ object HsSeeds {
     @JvmField var previousSectorSeed = 0
 
     /**
-     * Seeds.cpp StarMap::GetNewLocation on a jump to the next sector (round 6): the hook runs when the jump starts,
+     * Seeds.cpp StarMap::GetNewLocation on a jump to the next sector: the hook runs when the jump starts,
      * with currentLoc already the map's dummyNewSector location (-500, -500) and currentSectorSeed still the sector
      * being left (GenerateMap runs after the jump), so the new sector's start beacon begins with that quest seed.
      * Nothing in Hyperspace sets it again until the next jump (the NewGame hook only runs at the start of a run).

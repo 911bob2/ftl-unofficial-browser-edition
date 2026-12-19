@@ -8,7 +8,7 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.systems.BackupBattery
 
 /**
- * Round-4 jump and new-game flow: the starting power (ShipSystem ctor 0x642370, CreateSystems order, Zoltan bonus on
+ * Jump and new-game flow: the starting power (ShipSystem ctor 0x642370, CreateSystems order, Zoltan bonus on
  * top), the fuel ShipManager::JumpLeave (0x49c9c0) takes, the jumping flag (+0x4d8: systems idle, shots miss), the
  * 2 s jump tracker and its fade, the arrival hold, Shields::Jump (0x6340e0) keeping the charge, BatterySystem::Jump
  * (0x62e1d0), ShipManager::Wait (0x49d300) and CheckGameover (0x52c900) not running while jumping.
@@ -43,7 +43,7 @@ internal object GameplayParityFlow3Checks {
         state.player.mainSystems.associate { it.codename to maxOf(it.powerSelected, it.forcedPower) }
 
     /**
-     * The starting power of a new ship, as the original shows it (live captures of each ship's first beacon): one bar
+     * The starting power of a new ship, as the original shows it (in a recorded run, at each ship's first beacon): one bar
      * per system, two for the shields, none for the weapons and drones, in creation order while the reactor lasts; a
      * Zoltan's bar comes on top. The shields start charged.
      */
@@ -200,7 +200,7 @@ internal object GameplayParityFlow3Checks {
      * CommandGui::OnLoop (1.6.14 0x536770) locks the jump button with no fuel only while CombatControl's current target
      * is hostile (0x577a40, Targetable::hostile), so the button stays active, on the desktop and the touch layout
      * alike. It opens the map with WAIT and the distress toggle (StarMap::OnLoop: outOfFuel = fuel < 1); the toggle
-     * outlives a save; the wait clears the ship as a jump does (ClearLocation 0x614d00, oracle r24-nofuel) and with the
+     * outlives a save; the wait clears the ship as a jump does (ClearLocation 0x614d00) and with the
      * beacon on draws NO_FUEL_DISTRESS (StarMap 0x5f4510); fuel ends it all.
      */
     private fun noFuelBesideNeutralShip(main: MainGame, container: GameContainer): String {

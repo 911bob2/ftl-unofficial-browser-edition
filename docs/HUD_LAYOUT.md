@@ -9,7 +9,7 @@ arranger and its texts).
 
 | Mode | Frame | Groups |
 | --- | --- | --- |
-| Original | Website 1280×720 with `object-fit: contain` (bars on other window shapes). Android: Settings > Screen > Picture. | Where the game draws them. |
+| Original | Website 1280×720 with `object-fit: contain` (bars on other window shapes). Android: Settings > Screen > Original ([ANDROID.md](ANDROID.md#screen)). | Where the game draws them. |
 | Wide | The whole window or screen. Website: the view's shape at 720 high (wider than 16:9) or 1280 wide (taller), kept between 4:3 and 32:9. Android: a W×768 canvas, W from the screen's shape between 4:3 and 2.5:1. | Left groups to the left safe edge, right groups to the right one, keeping their margins; the ships apart (below). |
 | Custom | As Wide. | Where the player put them; a group without a place stands where Wide puts it. |
 
@@ -67,9 +67,10 @@ the script's own spot; over the place a cluster left it reads off screen, so a b
 
 Custom's places are kept per mod setup (`Setup.key`: vanilla, Hyperspace, Multiverse, any other mod list) on the device,
 since each setup has its own pieces: every save of a setup shares one arrangement, a setup without one starts from Wide.
-Website `localStorage` `ftl-hud-layout` `{mode, setups: {key: places}}`; Android `screen.xml` `places@<key>`. The one
-arrangement kept before (its setup not recorded) moves at the first game start to every setup this device or browser has
-saves for and the one starting (`movedTo` / `placesMovedTo` record which); setups added later start from Wide.
+Website `localStorage` `ftl-hud-layout` `{mode, setups: {key: places}}`; Android `screen.xml` `places@<key>`.
+An arrangement stored without a setup is copied at the first game start to every setup without its own among those
+this device or browser has saves for and the one starting (`movedTo` / `placesMovedTo` record which), then removed;
+setups added later start from Wide.
 
 ### The ships
 

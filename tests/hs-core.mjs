@@ -1,7 +1,7 @@
 import {hangMs} from './lib/hang.mjs';
-// Hyperspace core check (hscore workstream): boot the real launch path (Launch FTL -> main menu), then check the HS
+// Hyperspace core check: boot the real launch path (Launch FTL -> main menu), then check the HS
 // gate, the capability report and modded run/profile save round trips (hsCoreProbe). Test-only. Modded runs get
-// window.ftlModSession from the loader's preload (.build/hs/tools/mod-session-preload.mjs, FTL_HS_MOD_SESSION) and
+// window.ftlModSession from the loader's preload (FTL_HS_MOD_SESSION) and
 // the modded assets as /assets; without them the same checks run in vanilla. Usage inside the app image:
 //   [FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload>] HS_REPORT=/out/x.json node /app/tests/hs-core.mjs
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ try{
  if(process.env.HS_REPORT)await writeFile(process.env.HS_REPORT,JSON.stringify(report,null,1));
  console.log('capability: modded='+report.modded+' hyperspace='+report.hyperspace+' unsupported keys='+report.unsupported.length+' names='+report.byName.length+' ignored='+report.ignored.length+' config='+JSON.stringify(report.config));
  assert.equal(report.modded,!!session);assert.equal(report.hyperspace,!!session&&session.hyperspace);
- // HS_EXPECT=mv: the typed values of Multiverse 5.5.1's data/hyperspace.xml (read by hand from that file).
+ // HS_EXPECT=mv: the typed values of Multiverse 5.5.1's data/hyperspace.xml.
  if(process.env.HS_EXPECT==='mv'){const v=report.config.values;
   assert.deepEqual({forceDlc:v.forceDlc,seedsEnabled:v.seedsEnabled,defaultCheckCargo:v.defaultCheckCargo,ion:[v.controllableIonDroneDelay,v.controllableIonDroneDelayInitial],
    dummy:v.dummyEquipmentSlotsOpacity,invertCaps:v.consoleInvertCaps,rounding:v.advancedCrewTooltipRounding,purchaseLimit:v.purchaseLimit,

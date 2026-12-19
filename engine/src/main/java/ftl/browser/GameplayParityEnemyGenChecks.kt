@@ -14,18 +14,18 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Enemy ship generation (ShipGenerator::CreateShip 0x620fd0 port, see docs/ENEMY_GENERATION.md): known answers from
- * native ship samples, the sector-one shield ceiling, the sector windows of blueprint lists, determinism and the
- * native threshold roll.
+ * Enemy ship generation (ShipGenerator::CreateShip 0x620fd0 port): known answers for the original's ship generation
+ * (reference samples), the sector-one shield ceiling, the sector windows of blueprint lists, determinism and the native
+ * threshold roll.
  */
 internal object GameplayParityEnemyGenChecks {
     /**
-     * A native sample: the ship event (or, for a console `SHIP <list>` sample, the blueprint list and the recovered
-     * stream state before CreateShip), difficulty, world level, ship-event seed -> what the original built. [sample]
-     * names the native dump in the ignored `.build/gameplay-1to1/native` / `scan/native-gen` folders. [draws] is the
-     * number of generator draws the native ring shows from CreateShip (0x6251e5) to its first post-creation draw
-     * (ship animation), the combat drones' WorldManager::AddShip hops included (the player's Kestrel has none); 0 where
-     * the ring ended first.
+     * A reference sample: the ship event (or, for a blueprint-list sample, the blueprint list and the
+     * stream state before CreateShip), difficulty, world level, ship-event seed -> what the original builds. [sample]
+     * names the sample. [draws] is the number of generator draws a recorded run
+     * of the original shows from the ShipAI constructor's draw (at 0x6251e5) in WorldManager::CreateShip (0x6149c0) to its first post-creation draw (ship animation), the combat
+     * drones' WorldManager::AddShip hops included (the player's Kestrel has none); 0 where
+     * the recorded run has no such draw.
      */
     private class Case(
         val spec: String?, val difficulty: Difficulty, val sector: Int, val seed: Int, val sample: String, val draws: Int,
@@ -33,7 +33,7 @@ internal object GameplayParityEnemyGenChecks {
     )
 
     // Hull, scrap pool, reactor, system levels in native id order, weapons and drones in pick order, drone parts and
-    // crew count, copied from the native ship dumps (enemy generation samples and real first-sector arrivals; crew
+    // crew count, as recorded runs of the original show them (enemy generation samples and real first-sector arrivals; crew
     // names are left out because they depend on the player's crew names). The stream includes the ship construction
     // draws (Ship::OnInit, AddSystem, the random enemy console slots, weapons, drones, fires).
     private val AE_CASES = listOf(
@@ -41,14 +41,14 @@ internal object GameplayParityEnemyGenChecks {
             "ROCK_FIGHT_P_DLC hull=17 scrap=1205 reactor=23 [shields:8,engines:4,oxygen:1,weapons:7,pilot:3,teleporter:1,cloaking:1,clonebay:1] w=[ION_2,MISSILES_3,LASER_BURST_1,BOMB_1] d=[] parts=0 crew=4"),
         Case("REBEL", Difficulty.NORMAL, 1, 1492159524, "enemygen-e-normal-ae-s008", 109,
             "REBEL_SKINNY hull=11 scrap=237 reactor=9 [shields:3,engines:2,oxygen:1,weapons:3,pilot:1] w=[SHOTGUN,LASER_BURST_1] d=[] parts=0 crew=3"),
-        // 116 creation draws and the COMBAT_BEAM's two PickDestination hops of WorldManager::AddShip (ret 0x4272d5).
+        // 116 creation draws and the COMBAT_BEAM's two PickDestination hops of WorldManager::AddShip.
         Case("REBEL", Difficulty.NORMAL, 0, 209709959, "enemygen-e-normal-ae-s007", 118,
             "REBEL_FAT hull=9 scrap=175 reactor=10 [shields:2,engines:2,oxygen:1,weapons:2,drones:3,pilot:2] w=[MISSILES_1,LASER_BURST_1] d=[COMBAT_BEAM,ANTI_DRONE] parts=4 crew=3"),
         Case("PIRATE", Difficulty.EASY, 4, 1943381924, "enemygen-e-easy-ae-s004", 122,
             "MANTIS_FIGHTER_P hull=12 scrap=453 reactor=19 [shields:5,engines:2,oxygen:2,weapons:3,medbay:2,pilot:2,teleporter:1] w=[LASER_CHARGEGUN,ION_STUN] d=[] parts=0 crew=3"),
         Case("PIRATE_BRIBER", Difficulty.HARD, 0, 727316529, "gen-n0-hard-ae-j1", 95,
             "ROCK_SCOUT_P hull=8 scrap=175 reactor=10 [shields:2,engines:1,oxygen:1,weapons:2,pilot:2] w=[MISSILES_1,LASER_BURST_1] d=[] parts=0 crew=2"),
-        // 132 creation draws and the COMBAT_BEAM's two hops (four draws, ret 0x4272d5 / 0x427285, from angle 67).
+        // 132 creation draws and the COMBAT_BEAM's two hops (four draws, from angle 67).
         Case(null, Difficulty.NORMAL, 4, 0, "enemygen-m-normal-ae-1-s064", 136,
             "ZOLTAN_BOMBER hull=11 scrap=602 reactor=21 [shields:5,engines:4,oxygen:1,weapons:5,drones:3,pilot:1,doors:1] w=[MISSILES_3,LASER_BURST_2_A] d=[COMBAT_BEAM] parts=2 crew=4", list = "SHIPS_ZOLTAN", state = "-6981595672619710477"),
         Case(null, Difficulty.NORMAL, 8, 0, "enemygen-m-normal-ae-2-s008", 0,
@@ -176,7 +176,7 @@ internal object GameplayParityEnemyGenChecks {
     private fun firstSectorShields(state: InGameState): Int {
         // One spec per ship list, in sectors one and two (levels 0 and 1) on every difficulty: the shields never exceed
         // the native ceiling. The ceiling alone decides: a 2-bar start with a max of 10 may reach 4 bars at level 1, as
-        // native samples show (JELLY_CROISSANT_DLC and CRYSTAL_BOMBER_DLC with 4 bars in hard sector two).
+        // the original's samples show (JELLY_CROISSANT_DLC and CRYSTAL_BOMBER_DLC with 4 bars in hard sector two).
         val specs = state.eventManager.getShips().filter { !it.fixedBlueprint }.distinctBy { it.autoBlueprint }
         var checked = 0
         for (spec in specs) for (difficulty in Difficulty.values()) for (sector in 0..1) for (seed in 1..1) {
@@ -257,7 +257,7 @@ internal object GameplayParityEnemyGenChecks {
     /**
      * ShipManager 0x4ae2f0 chooses a crew member's room before 0x4a24a0 draws the name, the timer and the colours:
      * a member beyond the priority list takes `random32() % room count`, and the very next draw is its own name
-     * (`names[random32() % names]`, sorted flat table). Over many seeds some member must satisfy both at once; the old
+     * (`names[random32() % names]`, sorted flat table). Over many seeds some member must satisfy both at once; the other
      * order (room after the colours) can only match by chance.
      */
     private fun crewRoomDrawOrder(state: InGameState): String {
@@ -311,7 +311,7 @@ internal object GameplayParityEnemyGenChecks {
     }
 
     private fun thresholdRoll(): String {
-        // RandomAmount::Roll (0x5caf40): chance draw `random32() % 100 < 100 * chance` gives 0, then min + draw % (max + 1 - min).
+        // The RandomAmount roll (0x5caf40): chance draw `random32() % 100 < 100 * chance` gives 0, then min + draw % (max + 1 - min).
         fun amount(min: Int, max: Int, chance: String?): RandomWithChance {
             val e = Element("escape")
             e.setAttribute("min", min.toString())

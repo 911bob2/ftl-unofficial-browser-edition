@@ -10,16 +10,16 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep FU4 (HUD, menus, store and touch follow-ups), vanilla and modded:
+ * HUD, menus, store and touch rules, vanilla and modded:
  * - CommandGui::ClearLocation (1.6.14 0x532940) empties the crew selection (its CrewControl step 0x503110): the console's
- *   LOAD drops it, a jump does not (native capture ps-fu4-van fu4-sel).
+ *   LOAD drops it, a jump does not (as in the original).
  * - CrewAnimation::OnRender (1.6.14 0x477f20): a selected crew member of the player's is tinted (0.5, 1, 0.5); hovered
  *   only, it is not.
  * - ShipInfo::augList is a std::map: the augments are listed by name (AugmentEquipBox::CheckContents 1.6.9 0x52bf80).
  * - ShipSystem::RenderPowerBoxes' return (1.6.14 0x63c310): the crew-slot icon lifts the tooltip column by 16 (outline
  *   and white) or 24 (green and yellow).
  * - The armament tooltips name the settings hotkey weapon<n> / drone<n> of the box's own number; Hyperspace's
- *   ArmamentHotkey hooks move only the keys (oracle ps-fu4-w5: fifth weapon "Hotkey: None", drone boxes 5 and 6).
+ *   ArmamentHotkey hooks move only the keys (in HS: fifth weapon "Hotkey: None", drone boxes 5 and 6).
  * - CommandGui::MouseMove (1.6.14 0x535e00): while a target is being picked (CombatControl::UpdateTarget 0x57dd70) the
  *   system boxes and the jump, ship, store and options buttons get no mouse, so a click on them does nothing.
  * - AchievementTracker::OnLoop (1.6.9 0x42e630): a popup already queued shows after the option is switched off.
@@ -109,7 +109,7 @@ internal object GameplayParityPsFu4Checks {
 
     /**
      * Hyperspace's ShipObject::AddAugmentation hook (CustomEquipment.cpp, priority 1000): with the augment slots full the
-     * Lua call returns false and adds nothing, so no augment already there moves out (oracle ps-m3-a sys|autofed: the
+     * Lua call returns false and adds nothing, so no augment already there moves out (in HS: the
      * fourth, SHIP_AUTO_FED, has no effect and UPG_TELEPORTER_POWER keeps the teleporter's bonus power).
      */
     private fun luaAugmentCap(main: MainGame, container: GameContainer): String {

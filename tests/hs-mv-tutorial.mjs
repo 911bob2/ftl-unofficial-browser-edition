@@ -1,7 +1,7 @@
 import {hangError,hangMs} from './lib/hang.mjs';
 import {flush,gameWait,steppedClock} from './lib/input.mjs';
 // Multiverse's tutorial (MV 5.5.1: <disableDefaultTutorial>, data/mv_scripts/tutorial.lua) from the real main menu,
-// against the original (oracle session bt-mv-tutorial4 in tools/hs-oracle/sessions/bugs-tests.json). Screenshots of each
+// against a recorded run of the original. Screenshots of each
 // step go to MVT_OUT; the probe lines come from the page's engine snapshot.
 //   FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload> [MVT_OUT=/out] node /app/tests/hs-mv-tutorial.mjs
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ const session=JSON.parse(await readFile(process.env.FTL_HS_MOD_SESSION,'utf8'));
 const browser=withOnboarding(await chromium.launch({headless:true,args:['--disable-dev-shm-usage']}),origin),context=await browser.newContext({viewport:{width:1280,height:720}}),page=await context.newPage();
 // Every Lua log line to the page console (the engine only warns about errors there by itself).
 await context.addInitScript(()=>{window.ftlHsLuaLog=(kind,text)=>console.log('[Lua] '+text);});
-// The session's pauses are game time (lib/input.mjs): the oracle waited N seconds of a full-speed game.
+// The session's pauses are game time (lib/input.mjs): a wait of N s is N seconds of a full-speed game, however slow the page.
 await steppedClock(context);
 const errors=[],logs=[];page.setDefaultTimeout(120000);
 page.on('pageerror',e=>errors.push('PAGE '+e.message));page.on('crash',()=>errors.push('PAGE CRASHED'));
@@ -74,7 +74,7 @@ const STEPS=[["lua", "BT.box('start')"],
  ["wait", 2],
  ["lua", "BT.box('fight_start')"],
  ["shot", "10-fight-start"],
- // After the first jump (oracle session ps-u5-mvt in tools/hs-oracle/sessions/ps-u5-mv-tutorial.json).
+ // After the first jump (a second recorded run of the original).
  ["lua", "BT.pt('b1')"],
  ["click", 572, 48],
  ["wait", 2],
@@ -152,7 +152,7 @@ const STEPS=[["lua", "BT.box('start')"],
  ["lua", "BT.cont()"],
  ["wait", 4],
  ["shot", "30-menu"]];
-// The original's answers to BT.box (oracle bt-mv-tutorial4, trace t4.jsonl; from the first jump on, oracle ps-u5-mvt, t5.jsonl).
+// The original's lessons and first text boxes (recorded runs of the original: before and from the first jump on).
 const NATIVE=[
  {"k":"tbox","tag":"auto","key":"tutorial_start","n":1,"x":850,"y":50,"h":220.0},
  {"k":"tbox","tag":"start","key":"tutorial_start","n":1,"x":850,"y":50,"h":220.0},
@@ -217,7 +217,7 @@ try{
  await click(1070,423);await gameWait(page,3);
  const s=await snap();await writeFile(join(out,'snapshot.json'),JSON.stringify(s,null,1));
  assert.equal(s.state,'InGameState','the tutorial runs');assert.equal(s.ship,'PLAYER_SHIP_TUTORIAL');
- // The steps of the oracle session bt-mv-tutorial4: the same clicks and keys, the same Lua probes of tutorial.lua's text
+ // The script's steps: clicks and keys, and Lua reads of tutorial.lua's text
  // boxes (BT.box logs the current lesson and its first box), BT.cont for a lesson that only waits for its Continue.
  const key=async k=>{await page.locator('#game').press(k);await flush(page);await gameWait(page,0.25);};
  // A choice box's answer: wait until the box takes input, press, then until it is gone or another opened (true then).
@@ -233,7 +233,7 @@ try{
   while(!logs.slice(from).some(l=>l.includes('"k":"'+k+'"')&&l.includes('"tag":"'+tag+'"'))){if(Date.now()>end)throw hangError('the '+k+' line tagged '+tag,120000);await page.waitForTimeout(50);}};
  // The console key opens the console, and in the open console it types its character (HS's InputBox takes every typed
  // character; only Escape closes it). Each press is handled (key() flushes) before the next look, so a press still
- // queued in the page can no longer type a '\' in front of the command (`\LUA ...`: unknown, nothing logged).
+ // queued in the page cannot type a '\' in front of the command (`\LUA ...`: unknown, nothing logged).
  const command=async c=>{for(let i=0;!await consoleOpen();i++){assert.ok(i<40,'the console opens');await key('Backslash');await gameWait(page,0.25);}
   const line='LUA '+c,from=logs.length;
   await page.keyboard.type(line,{delay:5});await flush(page);
@@ -242,22 +242,22 @@ try{
   const probe=/^BT\.(box|pt)\('(\w+)'\)$/.exec(c);if(probe)await traced(from,probe[1]==='box'?'tbox':'pt',probe[2]);
   await gameWait(page,0.5);
   // HS's console box closes on Enter (InputBox::TextEvent, TEXT_CONFIRM); the port's console stays open to show its
-  // output (docs/CONSOLE.md), so it is closed here before the next click goes to the game, as in the oracle session.
+  // output (docs/CONSOLE.md), so it is closed here before the next click goes to the game.
   if(await consoleOpen()){await key('Escape');await gameWait(page,0.25);}
   assert.ok(!await consoleOpen(),'the console closes');};
- // Lua runs through HS's console command LUA, as the oracle's lua step types it.
+ // Lua runs through HS's console command LUA, typed into the console.
  await command(BOX);await command(CONT);await command(WATCH);await command(PT);
  for(const step of STEPS){
   if(step[0]==='click')await click(step[1],step[2]);else if(step[0]==='key')await key(step[1]);else if(step[0]==='lua')await command(step[1]);
   else if(step[0]==='wait')await gameWait(page,step[1]);else if(step[0]==='shot')await shot(step[1]);
   // tutorial.lua draws its boxes in the SHIP_STATUS render event, which the original draws after the enemy's target
-  // window: the box's white frame over the target window stays white (oracle ps-u5-mvt 14-fight-icon, frame 4 px wide).
+  // window: the box's white frame over the target window stays white (as in the original, frame 4 px wide).
   else if(step[0]==='white'){for(let i=1;i<step.length;i+=2){const c=await pixel(step[i],step[i+1]);assert.ok(c.every(v=>v>=235),'the tutorial box frame at '+step[i]+','+step[i+1]+' is '+c+', not white over the target window');}}
   else if(step[0]==='move'){const [px,py]=await at(step[1],step[2]);await page.mouse.move(px,py);await flush(page);}
   else if(step[0]==='movetrace'){const line=logs.map(l=>l.slice(l.indexOf('{'))).find(l=>l.includes('"k":"'+step[1]+'"')&&l.includes('"tag":"'+step[2]+'"'));
    assert.ok(line,'no '+step[1]+' line tagged '+step[2]);const p=JSON.parse(line);const [px,py]=await at(p.x,p.y);await page.mouse.move(px,py);await flush(page);await gameWait(page,0.3);}
   else if(step[0]==='mdown'){await page.mouse.down();await flush(page);await gameWait(page,0.15);}else if(step[0]==='mup'){await page.mouse.up();await flush(page);await gameWait(page,0.4);}
-  // The oracle's choice-box steps: pick answers the box showing now, choose answers boxes in turn ("1*": 1 until none opens).
+  // The choice-box steps: pick answers the box showing now, choose answers boxes in turn ("1*": 1 until none opens).
   else if(step[0]==='pick'){assert.ok(await answer(step[2]),'pick '+step[1]+': no box opened next');}
   else if(step[0]==='choose'){const keys=step[1].split(' '),repeat=keys.at(-1).endsWith('*');if(repeat)keys[keys.length-1]=keys.at(-1).slice(0,-1);
    for(let i=0;i<40;i++){const k=keys[Math.min(i,keys.length-1)],opened=await answer(k),last=i>=keys.length-1;if(last&&(!repeat||!opened))break;assert.ok(opened,'choose '+step[1]+': press '+(i+1)+' opened no box');}}

@@ -16,7 +16,7 @@ import xyz.znix.xftl.rendering.Graphics
  * LockdownShard::Update (0x48b330), once per Ship::OnLoop: lifeTime counts up by the frame's seconds; the shard moves
  * by Globals::GetNextPoint (0x5ca360: `speed` pixels a frame, snapping to the goal when closer than that) and starts its
  * animation on arrival; once the animation is done it plays backwards over the rest of the 12 seconds
- * (`tracker.time = 12 - lifeTime`), and when that is done the shard goes (Ship::OnLoop 0x494af0 erases it).
+ * (`tracker.time = 12 - lifeTime`), and when that is done the shard goes (Ship::OnLoop, at 0x494af0, erases it).
  * Shards are drawn after the doors (Ship::OnRenderWalls), the frame's top left at (x - 9, y - 14).
  *
  * Hyperspace (CustomLockdowns.cpp, 1b05a07) rewrites Update: lifeTime starts at the lockdown definition's duration

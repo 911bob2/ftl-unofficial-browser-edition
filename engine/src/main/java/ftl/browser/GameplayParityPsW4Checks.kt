@@ -12,8 +12,8 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.weapons.IRoomTargetingWeapon
 
 /**
- * Parity sweep W4 (enemy ships, enemy AI and the flagship): rule checks for what the sweep fixed.
- * - WeaponControl::OnLoop (1.6.14 0x56c1a0, 1.6.9 0x553da0) and the oracle (ps-w4-ai): a powered weapon's aim at an
+ * Enemy ships, enemy AI and flagship rule checks.
+ * - WeaponControl::OnLoop (1.6.14 0x56c1a0, 1.6.9 0x553da0) and the original: a powered weapon's aim at an
  *   escaping enemy stays through the countdown and the jump-away, and the weapon fires at the jumping ship once
  *   charged; the leaving ship plays jumpLeave (ShipManager::JumpLeave 0x49c9c0).
  * - CombatAI::OnLoop (1.6.14 0x62c510): no hacking probe or pulse while either ship is jumping or the target is dying.

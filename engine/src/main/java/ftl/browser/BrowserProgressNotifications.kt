@@ -145,8 +145,8 @@ class BrowserProgressNotifications(private val main: MainGame) {
 
     /**
      * ScoreKeeper::UnlockShip (1.6.14 0x448410) takes a ship type index; a name that is no ship has none (GetShipId -1),
-     * so nothing is unlocked and no popup or sound comes. Such a popup used to look for img/achievements/null_<n>.png,
-     * which stopped the game (a missing image is an error in this loader).
+     * so nothing is unlocked and no popup or sound comes. Such a popup would look for img/achievements/null_<n>.png,
+     * which would stop the game (a missing image is an error in this loader).
      */
     private fun shows(notice: SaveProfile.ProgressNotification): Boolean {
         val ship = notice.ship ?: return true

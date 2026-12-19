@@ -13,13 +13,13 @@ import xyz.znix.xftl.weapons.AbstractWeaponInstance
 import kotlin.math.abs
 
 /**
- * Round 6 weapon fixes: where a projectile leaves the ship follows the slot the weapon is in now (it was fixed for
- * good the first time the weapon updated, so a dragged weapon kept firing from its old mount), missiles start 16
+ * Weapon rules: where a projectile leaves the ship follows the slot the weapon is in now (a dragged weapon must
+ * not keep firing from its old mount), missiles start 16
  * pixels along the firing direction (ProjectileFactory::Update 0x40dc80), and the Ctrl override of autofire
  * (WeaponControl 0x56bd40 / 0x56c1a0 / 0x56b530, WeaponBox::StatusColor 0x506a80).
  *
- * The Kestrel numbers below were read off the original running the same loadout: its Burst Laser Mk II shots
- * flew along screen y 249.6 (slot 3) and 407.6 (slot 2), the Artemis along 283, a constant 169.6 below the
+ * The Kestrel numbers below are the original's with the same loadout: its Burst Laser Mk II shots
+ * fly along screen y 249.6 (slot 3) and 407.6 (slot 2), the Artemis along 283, a constant 169.6 below the
  * ship-space y of 80, 238 and 114 here (kestral.xml mounts plus the ship's hull and room offset of -59,-33).
  */
 internal object GameplayParityWeapons6Checks {
@@ -83,7 +83,7 @@ internal object GameplayParityWeapons6Checks {
         return "fire points of 4 mounts"
     }
 
-    /** The cached position of the old code followed the weapon's first slot for ever. */
+    /** The spawn point follows the slot, not a cached position. */
     private fun spawnFollowsSlot(main: MainGame, container: GameContainer): String {
         val state = fixture(main, container)
         val weapons = state.player.weapons!!

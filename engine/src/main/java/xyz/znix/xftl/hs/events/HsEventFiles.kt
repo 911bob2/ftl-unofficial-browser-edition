@@ -21,7 +21,7 @@ import xyz.znix.xftl.hs.HS
  * ([HsConfig.passRoot]); after an early-pass error HS reads no event files, after a main-pass error no PostProcess.
  */
 object HsEventFiles {
-    /** Steps 1: returns the HS event files in load order (missing ones skipped, as LoadFile returns null). */
+    /** Step 1: returns the HS event files in load order (missing ones skipped, as LoadFile returns null). */
     fun beforeVanilla(hs: HsEventParser, fullRoot: Element?, df: Datafile): List<String> {
         val files = ArrayList<String>()
         val cfg = HS.config

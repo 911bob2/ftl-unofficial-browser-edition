@@ -6,7 +6,7 @@ import xyz.znix.xftl.sector.Sector
 import xyz.znix.xftl.weapons.BeamBlueprint
 
 /** Explicit diagnostic fields for tutorial input and failures. Read-only;
- * no commands, private instruction text, random draws or saved state changes. */
+ * no commands, instruction text from the game data, random draws or saved state changes. */
 object BrowserTutorialUiState {
     fun snapshot(main: MainGame, game: InGameState): String {
         if (!main.isTutorialRunning || main.currentState !== game) return "null"

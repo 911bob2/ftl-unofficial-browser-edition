@@ -21,7 +21,7 @@ import java.nio.ByteBuffer
 import kotlin.math.abs
 
 /**
- * Round 6, jump agent. The ship's jump-away animation (ShipManager::OnRender 0x4a3c00 -> Ship::OnRenderJump
+ * Jump. The ship's jump-away animation (ShipManager::OnRender 0x4a3c00 -> Ship::OnRenderJump
  * 0x48cad0, CommandGui::RenderStatic 0x535070): the zoom curve, the flash, and the planet scene shrinking with the
  * ship, on the player's leave and arrival and on an enemy ship.
  *
@@ -30,11 +30,11 @@ import kotlin.math.abs
  * what is drawn or drawn from a random stream, so the checks compare the staged load pixel for pixel with a plain
  * one, and the random streams before and after.
  *
- * And the hangar's Advanced Edition toggle, which used to rebuild the game content and the hangar on every click.
+ * And the hangar's Advanced Edition toggle, which must not rebuild the game content and the hangar on every click.
  */
 internal object GameplayParityJump6Checks {
     private val SCALES_OF_PLAY = listOf(0.25f, 0.4f, 0.625f, 0.75f, 0.875f, 0.95f, 1.0667f, 1.2f, 4f / 3f)
-    /** Rounding of a filtered sample: 1 of 255 was measured on a desktop GPU and on the software renderer of the tests. */
+    /** Rounding: a filtered sample rounds up to 1 of 255 apart between renderers. */
     private const val WORST_FILTERED_DIFFERENCE = 2
 
     fun run(main: MainGame, container: GameContainer, graphics: Graphics): String {
@@ -216,7 +216,7 @@ internal object GameplayParityJump6Checks {
         return "staged load of ${paths.size} pictures (up to $maxCalls slices)"
     }
 
-    /** One clear, one draw of [image] at [scale] in a corner of the frame, and the frame read back. */
+    /** One clear, one draw of [image] at [scaleX] by [scaleY] in a corner of the frame, and the frame read back. */
     private fun drawScaled(graphics: Graphics, image: Image, scaleX: Float, scaleY: Float): ByteArray {
         val savedTint = Graphics.tint
         GL11.glClearColor(0f, 0f, 0f, 1f)
@@ -267,7 +267,7 @@ internal object GameplayParityJump6Checks {
     }
 
     /**
-     * A texture of the image's own size draws what the old power-of-two texture with repeated edge pixels drew, both
+     * A texture of the image's own size draws what a power-of-two texture with repeated edge pixels draws, both
      * loaded from each picture. Without a filter at 1:1 and 2:1, the frames are the same; at 3:2 a fragment can land on the
      * line between two texels and take either, so a pixel may only come from next door. Through the transform at
      * the scales of play (the jump zoom's 0.25 to 0.95, the touch layout's 0.75 and 0.875, and the stretched canvases),
@@ -429,7 +429,7 @@ internal object GameplayParityJump6Checks {
     /**
      * Starting a jump queues the target's pictures, a fraction of a second of frames loads them, and the arrival
      * finds them already in the cache. Loading them draws nothing from either random stream, and the jump itself
-     * goes on as before.
+     * goes on unchanged.
      */
     private fun jumpPrefetch(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -460,8 +460,8 @@ internal object GameplayParityJump6Checks {
 
     /**
      * The hangar's Advanced Edition toggle only flips the choice: the button state, the saved setting and the
-     * hangar's own contents (28 ships with AE, 18 without) change at once, and the game content, which costs half a
-     * second to build, is left alone until a run starts. Flipping back and forth reuses the loaded blueprints; a
+     * hangar's own contents (28 ships with AE, 18 without) change at once, and the game content, which is slow
+     * to build, is left alone until a run starts. Flipping back and forth reuses the loaded blueprints; a
      * run started with the content's own mode never rebuilds it, and one started with the other mode rebuilds it
      * to match.
      */

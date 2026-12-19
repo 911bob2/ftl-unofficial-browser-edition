@@ -13,13 +13,13 @@ import java.io.File
  * much without a word. The last two leave the marks read here at the next start.
  */
 object MemoryNotice {
-    /** A phone sold as 2 GB reports about 1.8 GB, one sold as 3 GB about 2.8. */
+    /** A device reporting less RAM than this (a phone sold as 2 GB) gets the warning (docs/ANDROID.md#memory). */
     const val LOW_RAM_BYTES = 2500L shl 20
 
-    /** The Multiverse run was measured to fit a 192 MB Java heap and not a 128 MB one. */
+    /** The Java heap a Multiverse run needs (docs/ANDROID.md#memory). */
     const val LOW_HEAP_BYTES = 192L shl 20
 
-    /** By size, so that a large mod is treated alike under any name: Multiverse is 700 MB, Hyperspace alone 10. */
+    /** By size, so that a large mod is treated alike under any name: Multiverse is far above it, Hyperspace alone far below. */
     const val LARGE_MODS_BYTES = 100L shl 20
 
     const val TOO_SMALL_TITLE = "This device may run out of memory"

@@ -1,6 +1,6 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 src/game/Gameplay/World/CustomEvents.h (GPL-3.0-or-later; this engine is
 // AGPL-3.0-or-later, see third_party/notices). Plain data the parser fills and the runtime reads; the Lua
-// workstream wraps these as Hyperspace.CustomEventsParser / CustomEvent members.
+// code wraps these as Hyperspace.CustomEventsParser / CustomEvent members.
 package xyz.znix.xftl.hs.events
 
 /** HS `TextString`: a text id looked up in the text library, or a literal. */

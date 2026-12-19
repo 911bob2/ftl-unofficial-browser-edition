@@ -23,8 +23,6 @@ import kotlin.math.abs
  * - the blueprint's weapons and drones (0x4b12c0), as [weapon] and [drone];
  * - the blueprint crew (0x4ae2f0, only a ship that skips CreateShip has any);
  * - Spreader<Fire>::OnInit: per room tile a fire, an animation start then Fire 0x4997d0, as [fires].
- *
- * Measured on 1017 native ship creations (round 1 samples and round 3 arrivals); see the gen fix report.
  */
 internal object ShipConstructionDraws {
     /** Ship::OnInit's draws, before any system exists. */
@@ -86,7 +84,7 @@ internal object ShipConstructionDraws {
 
     /**
      * A space drone's constructor (0x426930; 1.6.9 0x422d00) draws twice: first its current angle (SpaceDrone+0x16c),
-     * `random32() % 360` degrees, which the drone targeting below starts from (ret 0x426e25 in the native trace), then
+     * `random32() % 360` degrees, which the drone targeting below starts from, then
      * AnimationControl::GetAnimation for "explosion_random".
      */
     private fun spaceDrone(info: Drones.DroneInfo?) {

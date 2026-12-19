@@ -10,7 +10,7 @@ import xyz.znix.xftl.sector.ImageList
  * while the ship is still jumping away (see [xyz.znix.xftl.game.ImagePrefetcher]).
  *
  * This only names files. It does not build the environment: the nebula's set-up, for one, depends on the frame that
- * creates it, so that stays where it was. The picks are made at the arrival from the game's stream (see
+ * creates it, so the environment builds it itself. The picks are made at the arrival from the game's stream (see
  * [BeaconScene]), so before it every picture the beacon's lists hold is named; neither choice changes what is drawn.
  */
 object EnvironmentAssets {

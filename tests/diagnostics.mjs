@@ -11,7 +11,7 @@ async function waitUntil(check,label,timeout=30000){const end=Date.now()+hangMs(
 const initial=new Map((await readFile(fixture+'/bootstrap-credentials.txt','utf8')).trim().split(/\r?\n/).map(l=>l.split('\t')));
 const licenses=await fetch(origin+'/Licenses');assert.equal(licenses.status,200);const notices=await licenses.text();
 for(const name of ['GNU GENERAL PUBLIC LICENSE','GNU AFFERO GENERAL PUBLIC LICENSE','daisyUI-LICENSE.txt','Tailwind-LICENSE.txt','fflate-LICENSE.txt','Roboto-LICENSE.txt'])assert.ok(notices.includes(name));
-assert.equal((await fetch(origin+'/api/assets/manifest')).status,401);pass('License notices are readable without exposing private game assets');
+assert.equal((await fetch(origin+'/api/assets/manifest')).status,401);pass('License notices are readable without exposing server game assets');
 class Client {
   cookies=new Map();csrf='';
   async request(path,method='GET',body,headers={}){const r=await fetch(origin+'/api'+path,{method,headers:{Origin:origin,Cookie:[...this.cookies].map(([k,v])=>k+'='+v).join('; '),...(method!=='GET'?{'X-CSRF-TOKEN':this.csrf}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},body:body?JSON.stringify(body):undefined});for(const cookie of r.headers.getSetCookie()){const pair=cookie.split(';')[0],index=pair.indexOf('=');this.cookies.set(pair.slice(0,index),pair.slice(index+1));}return r;}
@@ -54,8 +54,8 @@ const browser=withOnboarding(await chromium.launch({headless:true}),origin);cons
 try {
 console.log('UI sign-in');
 // The recorder module (web/debug.mjs) arrives late on a slow device: held back 3 s here, so the clicks below come before
-// it. The boxes must wait for it (disabled until its handlers are set); a click on a box without its handler was lost
-// (O-INFRA-5) and the wait for "Recording" below then ran out.
+// it. The boxes must wait for it (disabled until its handlers are set); a click on a box without its handler would be lost
+// and the wait for "Recording" below would run out.
 const lateRecorder=async route=>{await new Promise(r=>setTimeout(r,3000));await route.continue();};
 await page.route('**/web/debug.mjs*',lateRecorder);
 await page.goto(origin);await page.locator('#login-form [name=username]').fill('user01');await page.locator('#login-form [name=password]').fill(password);await page.locator('#login-form button').click();await page.locator('#launch-panel').waitFor({state:'visible'});

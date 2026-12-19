@@ -80,8 +80,8 @@ class Ship(
      * The target box's boss frame (CombatControl's boss_visual): CombatControl::AddEnemyShip (1.6.14 0x57ce70) sets it
      * for a ship whose blueprint is named BOSS_SPECIAL (the Advanced Edition's "Flagship Construction") or BOSS_DEMO,
      * and for a boss (CompleteShip::IsBoss); CommandGui::AddEnemyShip (0x5326b0) moves the player's ship 50 left for the
-     * same ships. The touch layout's box does the same. Hyperspace adds its `<bossShip>` list (oracle r31s-f2, r31s-f3:
-     * boss_visual true for both names, in vanilla data and Multiverse).
+     * same ships. The touch layout's box does the same. Hyperspace adds its `<bossShip>` list (both names count as the
+     * boss, in vanilla data and Multiverse).
      */
     val isUsingBossUI: Boolean get() = (boss?.useBossShipUI ?: false) || hsBossShip != null || type.name == "BOSS_SPECIAL" || type.name == "BOSS_DEMO"
 
@@ -109,7 +109,7 @@ class Ship(
     @JvmField var hsHullShiftX = 0
     @JvmField var hsHullShiftY = 0
 
-    /** Hyperspace: WeaponSystem::slot_count and DroneSystem::slot_count written by a script: what fits; the weapons on board stay (oracle hw-sl). */
+    /** Hyperspace: WeaponSystem::slot_count and DroneSystem::slot_count written by a script: what fits; the weapons on board stay (as in the original). */
     @JvmField var hsWeaponSlots: Int? = null
     @JvmField var hsDroneSlots: Int? = null
 
@@ -199,7 +199,7 @@ class Ship(
 
     /** The centre of the hull image, in ship-local coordinates - useful as
      *  a pivot for rendering effects like the beacon-arrival animation
-     *  (issue #4). */
+     *  (Pocket Wormhole issue #4). */
     val hullCentreX: Float
         get() = hullOffset.x + hullWidth / 2f
 
@@ -208,7 +208,7 @@ class Ship(
         get() = hullOffset.y + hullHeight / 2f
 
     /** The left/right edges of the hull image, in ship-local coordinates:
-     *  the beacon-arrival flare sweeps between the two (issue #4). */
+     *  the beacon-arrival flare sweeps between the two (Pocket Wormhole issue #4). */
     val hullLeftX: Float
         get() = hullOffset.x.toFloat()
     val hullRightX: Float
@@ -216,7 +216,7 @@ class Ship(
 
     /** Extra transparency applied to the whole ship while rendering: 1 is
      *  fully opaque, 0 invisible. Used by the beacon-arrival animation
-     *  (issue #4); reset it to 1 when done! */
+     *  (Pocket Wormhole issue #4): the jump render sets it for its pass and then puts the previous value back. */
     var renderAlpha: Float = 1f
     val cloakImage: Image? = type.cloakImage?.let { sys.getImg(it) }
     val gibs: List<ShipGib.Instance>
@@ -642,10 +642,13 @@ class Ship(
      */
     var startSoundsMuted = false
 
-    /** ShipManager::GetDodgeFactor excludes the cloak bonus, which GetDodged adds separately. */
-    /** Diagnostics only (native replays): a dodge factor standing in for the native ship's manning. */
+    /**
+     * Diagnostics only (compared with a recorded 1.6.14 run): a fixed dodge factor in place of the one engines and
+     * piloting give.
+     */
     var browserDiagnosticDodge: Int? = null
 
+    /** ShipManager::GetDodgeFactor excludes the cloak bonus, which GetDodged adds separately. */
     val dodgeFactor: Int
         get() {
             browserDiagnosticDodge?.let { return it }
@@ -659,7 +662,7 @@ class Ship(
                 evasion *= engines.evasionMultiplier
             }
 
-            // HS 1b05a07 CustomDamage.cpp286 wraps InternalEvents.cpp337 in the actual oracle:
+            // HS 1b05a07 CustomDamage.cpp:286 wraps InternalEvents.cpp:337 in the original:
             // callback result first, then the current projectile's accuracy (including direct Lua queries).
             return if (xyz.znix.xftl.hs.HS.active)
                 xyz.znix.xftl.hs.weapons.HsWeaponHooks.dodgeFactor(this, evasion.toInt()) -
@@ -890,18 +893,10 @@ class Ship(
     }
 
     /**
-     * ShipManager::InstantPowerShields (0x49d710): power the shields up as
-     * far as the reactor and the system allow, then charge every bubble at
-     * once (Shields::InstantCharge 0x631870). The original does this whenever
-     * a shield system is added to a ship, and once more at the end of
-     * ShipGenerator::CreateShip, so ships never start with their shields
-     * charging.
-     */
-    /**
      * The player's starting target power (ShipSystem ctor 0x642370): one bar, two for the shields, none for
      * the weapons and drones; capped at the system's level. An enemy keeps the reactor bars it was built with
      * ([browserPowerAtCreation]: the ctor's target is the level at construction, so a level the generator adds
-     * later stays unpowered; native c5-PW: ZOLTAN_FIGHTER_P oxygen and engines at 1 of 2).
+     * later stays unpowered; native: ZOLTAN_FIGHTER_P oxygen and engines at 1 of 2).
      */
     fun browserStartingTargetPower(system: MainSystem): Int {
         val target = when (system) {
@@ -982,7 +977,7 @@ class Ship(
             val before = system.powerSelected
             system.increasePower()
             if (system.powerSelected == before) {
-                // Hyperspace Lua: PowerManager::failedPowerup records the refused bar (oracle wp5-sys, artillery
+                // Hyperspace Lua: PowerManager::failedPowerup records the refused bar (as in the original, artillery
                 // added with a full reactor)
                 if (xyz.znix.xftl.hs.HS.active && powerAvailable <= 0) xyz.znix.xftl.hs.systems.HsPower.of(this).failedPowerup = true
                 break
@@ -1016,7 +1011,7 @@ class Ship(
      * ShipManager::CreateSystems (0x4a96f0) on an AI ship: each system takes its reactor bars as AddSystem makes it,
      * in the blueprint's systemList order ([browserPowerAtCreation]); the shields too, through AddSystem's
      * InstantPowerShields at their own place in that list. [loadDefaultContents] powered the shields before the
-     * rest, so they give their bars back first. MV oracle rows (r27-ships): MU_UNION_REFUEL_DETECTIVE (reactor 7,
+     * rest, so they give their bars back first. In Multiverse, MU_UNION_REFUEL_DETECTIVE (reactor 7,
      * oxygen listed before the shields) starts with oxygen 2 and shields 4, MU_MONK_WAT (reactor 4 when built, the
      * shields last) with oxygen 1 and the shields powered only by the end-of-CreateShip InstantPowerShields.
      */
@@ -1035,6 +1030,14 @@ class Ship(
         shields?.instantCharge()
     }
 
+    /**
+     * ShipManager::InstantPowerShields (0x49d710): power the shields up as
+     * far as the reactor and the system allow, then charge every bubble at
+     * once (Shields::InstantCharge 0x631870). The original does this whenever
+     * a shield system is added to a ship, and once more at the end of
+     * ShipGenerator::CreateShip, so ships never start with their shields
+     * charging.
+     */
     fun instantPowerShields() {
         val system = shields ?: run {
             if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.systems.HsSuperShield.detachedInstantCharge(this)
@@ -1054,7 +1057,7 @@ class Ship(
 
     // Ship::OnInit (0x00496720) gives the player's Kestrel and Federation hulls two
     // looping 4-frame, 0.5s thruster animations, started at random points, which
-    // Ship::OnRenderBase (0x0048cad0) draws over the hull base.
+    // Ship::OnRenderBase (0x48d200) draws over the hull base.
     private val thrusterOffsets: List<ConstPoint>? = when {
         !type.isPlayerShip -> null
         type.layout in listOf("kestral", "kestral_2", "kestral_3") -> listOf(ConstPoint(60, 39), ConstPoint(60, 305))
@@ -1150,7 +1153,7 @@ class Ship(
             }
         }
         // SpaceManager's render pass (0x41a8b0, layer 2, before the ship): every drone of this space draws here too,
-        // and again over the ship (measured: OnRender in both passes, native 1.6.14 drone-order probe).
+        // and again over the ship (as in the original 1.6.14: OnRender in both passes).
         for (drone in xyz.znix.xftl.drones.DroneRuntime.renderOrder(externalDrones)) drone.renderExternal(g)
 
         if (!isDead) {
@@ -1208,7 +1211,7 @@ class Ship(
             }
         }
         // SpaceManager's render pass (0x41a8b0, layer 2, before the ship): every drone of this space draws here too,
-        // and again over the ship (measured: OnRender in both passes, native 1.6.14 drone-order probe).
+        // and again over the ship (as in the original 1.6.14: OnRender in both passes).
         for (drone in xyz.znix.xftl.drones.DroneRuntime.renderOrder(externalDrones)) drone.renderExternal(g)
 
         // Draw the shield and the flashes of the shots it stopped; a destroyed ship has none.
@@ -1469,7 +1472,7 @@ class Ship(
         if (level == 0) {
             // Do nothing, shields disabled
         } else {
-            // Native: a stopped shieldsUp hides the bubble (oracle hw-o2v).
+            // Native: a stopped shieldsUp hides the bubble.
             val up = shields?.upTracker?.let { if (it.running) it.progress else 0f } ?: 1f
             if (up < 1f) {
                 g.pushTransform()
@@ -1617,7 +1620,7 @@ class Ship(
     }
 
     /**
-     * ShipManager +0x7ee (ShipManager::OnLoop 0x4aa9d1): does this ship carry a crewmember on the player's side
+     * ShipManager +0x7ee (ShipManager::OnLoop, at 0x4aa9d1): does this ship carry a crewmember on the player's side
      * or one under mind control (CrewMember vtable +0x9c)? While a ship is cloaked, CombatControl::SelectRoom
      * (0x57eba0) only lets the player pick one of its rooms when this holds.
      */
@@ -1626,7 +1629,7 @@ class Ship(
 
     /**
      * Can the player pick one of this ship's rooms (weapon aim, beam start, teleporter, hacking, mind control)?
-     * The hover pass of CombatControl::MouseMove (0x57dd70) and CombatControl::SelectRoom (0x57eba0) select no
+     * The hover pass of CombatControl::UpdateTarget (0x57dd70) and CombatControl::SelectRoom (0x57eba0) select no
      * room on a dying ship (+0x499) or on a cloaked one (vtable +0x10, 0x49b100) without [hasPlayerPresence].
      */
     val roomsSelectableByPlayer: Boolean
@@ -1780,7 +1783,7 @@ class Ship(
     private var destructionSoundPlayed = false
     private val destructionExplosions = ArrayList<FloatingAnimation>()
 
-    /** For the parity checks: the explosions on the wreck and whether the hull has blown apart. */
+    /** For the diagnostics checks: the explosions on the wreck and whether the hull has blown apart. */
     val diagnosticDestruction: Pair<Int, Boolean> get() = Pair(destructionExplosions.size, destructionSoundPlayed)
     /** Diagnostics: the wreck's tracker time (s). */
     val diagnosticDestructionTime: Float get() = destructionTime
@@ -1975,8 +1978,8 @@ class Ship(
     /**
      * Once a save is loaded: the weapons' and drones' power as native ShipManager::ImportShip leaves it. The rooms'
      * crew lists are filled first: they are otherwise refreshed only in [Room.update], after the first
-     * [updateAvailablePower], so the first update after a load saw no Zoltan in any room, dropped every Zoltan bar
-     * and switched off the weapons those bars held (native ImportShip adds the crew in their rooms with the ship).
+     * [updateAvailablePower], so the first update after a load would see no Zoltan in any room, drop every Zoltan
+     * bar and switch off the weapons those bars hold (native ImportShip adds the crew in their rooms with the ship).
      */
     fun afterSaveLoad() {
         for (room in rooms) room.updateCrewInRoom()
@@ -1990,8 +1993,8 @@ class Ship(
      * WorldManager::CheckStatusEffects (1.6.9 0x5eea10, 1.6.14 0x613a10) ends with ShipManager::OnLoop (through
      * 0x4a2830 / 0x4ada30) on every enemy ship and then the player's, after it applied the event's statuses; it runs
      * for every event CreateLocation, UpdateLocation and LoadGame load, with or without statuses. So the crew pass sees
-     * a new cap at once, while the box is open and the game paused (native 1.6.14 capture ps-fu1-van fu1-eng f-event:
-     * evasion 10 % under an engine cap with the box open). Hyperspace runs it at SpeedFactor 0 (CustomEvents.cpp 7101
+     * a new cap at once, while the box is open and the game paused (so the evasion
+     * already follows an engine cap while the box is open). Hyperspace runs it at SpeedFactor 0 (CustomEvents.cpp 7101
      * "Fixes time advancement during events"); here it is a zero-time update in every mode (vanilla's one frame of time
      * is left out). The crew AI is ShipAI's, not ShipManager's, so it does not run.
      */
@@ -2011,15 +2014,15 @@ class Ship(
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.systems.Hacking.hsShipSoundLoop(this) // HS hackLoopHS
         if (dt > 0f && health <= 0) nativeDestroyed = true
         // Hyperspace Lua: Spreader<Fire>::count / roomCount are recounted by the spreader's loop, not by SetFire
-        // (oracle wp5-ship: StartFire while paused leaves count at 0)
+        // (so a fire started while paused is not counted until the loop runs)
         if (dt > 0f && hs != null) {
             // Lua SetSystemPowerLoss: the stored loss reaches CheckMaxPower in this loop
             hs?.lua?.pendingLoss?.let { p -> if (p.isNotEmpty()) { for ((sys, loss) in HashMap(p)) sys.scriptedPowerLoss = loss; p.clear() } }
             xyz.znix.xftl.hs.ship.HsNavAugments.nanobots(this, dt)
             hs?.lua?.let {
                 it.lastEngineStatus = xyz.znix.xftl.hs.lua.LuaAdaptersWP5Ship.engineStatus(this)
-                // OnLoop zeroes damageCloaked while the ship is not cloaked (oracle sweep-world-ys1: 0 a second after a
-                // write); tempVision is read and cleared by CheckVision, after the rooms (below)
+                // OnLoop zeroes damageCloaked while the ship is not cloaked (a written value is gone by the
+                // next loop); tempVision is read and cleared by CheckVision, after the rooms (below)
                 if (!isCloakActive) it.ints.remove(xyz.znix.xftl.hs.lua.LuaApi.A_ShipManager_damageCloaked)
             }
             hsFireRoomCount = IntArray(rooms.size) { i -> rooms[i].fires.count { it != null } }
@@ -2027,13 +2030,13 @@ class Ship(
         }
         // Hyperspace ShipManager::OnLoop (CustomCrew.cpp) sets every system's bonus power from its crew again, and
         // the loop reconciles battery bars a script forced: the Lua per-call values end here. The weapons do it
-        // through their RemoveBatteryPower (oracle wp4-power-calls: the last weapon goes off, its bars taken from
+        // through their RemoveBatteryPower (in the original: the last weapon goes off, its bars taken from
         // the battery, so its reactor bars stay with the system).
         for (s in systems) if (s is xyz.znix.xftl.systems.MainSystem) {
             s.hsLuaBonusPower = null
             // Weapons and drones: RemoveBatteryPower (ShipManager's battery check 0x49c510 calls it while a system
             // holds battery bars over the battery's supply) once per loop while bars are left. It takes bars only
-            // from the items it switches off, so bars can stay (oracle wp4-power-calls: two battery bars on two
+            // from the items it switches off, so bars can stay (in the original: two battery bars on two
             // drones turn one drone off per call and end at 0; on the weapons a cost-2 weapon takes both at once
             // and the weapon still on keeps its reactor bar).
             val manager = when (s) {
@@ -2083,7 +2086,7 @@ class Ship(
         for (door in doors) {
             door.update(dt)
         }
-        // Ship::OnLoop (0x494af0): the lockdown shards after the doors and rooms; a finished one is erased
+        // Ship::OnLoop (0x493f70, at 0x494af0): the lockdown shards after the doors and rooms; a finished one is erased
         if (lockdownShards.isNotEmpty()) {
             for (shard in lockdownShards) shard.update(dt)
             lockdownShards.removeAll { it.done }
@@ -2152,7 +2155,7 @@ class Ship(
         // POWER_DRAIN and runs CheckMaxPower and CheckForRepower on every system; SHIP_LOOP comes after it (its hook has
         // priority -100, InternalEvents.cpp). A script's addition there takes power only when the script calls
         // CheckMaxPower itself (Multiverse's sys-limit.lua does); otherwise it only lowers GetMaxPower until the next
-        // loop (HS oracle ps-c1-ex: engines and shields keep 8 bars under an added loss of 1 and 3, GetMaxPower 7 and 5).
+        // loop (in Hyperspace engines and shields keep 8 bars under an added loss of 1 and 3).
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.systems.HsSysExt.resetLoop(this)
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.systems.HsSysExt.commit(this)
         // Hyperspace SHIP_LOOP: ShipManager::OnLoop hook, after the original
@@ -2609,7 +2612,7 @@ class Ship(
                 sys.shakeForHullDamage(hullDamage)
         }
         // Hyperspace ShipManager::DamageSystem: DAMAGE_SYSTEM may pre-empt the system damage. DamageArea calls DamageSystem
-        // for every room it hits, one without a system too (HS oracle ps-fu6-fight: DAMAGE_SYSTEM for the player's room 19).
+        // for every room it hits, one without a system too, as in Hyperspace.
         if (!(xyz.znix.xftl.hs.HS.luaActive && xyz.znix.xftl.hs.weapons.HsWeaponsLua.damageSystem(this, target.id, damage)))
             target.system?.dealDamage(if (casingNegates) 0 else resisted.effectiveSysDamage, appliedIonDamage)
         if (damage.lockdown) {
@@ -2812,7 +2815,7 @@ class Ship(
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaEvents.jumpLeave(this)
     }
 
-    /** FUN_0048ca90 from JumpLeave and Wait: the door health is reset while no non-drone boarder is aboard. */
+    /** 0x0048ca90 from JumpLeave and Wait: the door health is reset while no non-drone boarder is aboard. */
     private fun resetDoorsForJump() {
         if (crew.none { it is LivingCrew && it.mode == AbstractCrew.SlotType.INTRUDER }) {
             for (door in doors) {
@@ -2948,7 +2951,7 @@ class Ship(
         crew.add(crewMember)
         crewMember.jumpTo(freeSpace)
 
-        // ShipManager::AddCrewMember (0x4a24a0) with the starting-crew flag (OnInit's crew loop, 0x4ae2f0): an
+        // ShipManager::AddCrewMemberFromBlueprint (0x4a24a0) with the starting-crew flag (OnInit's crew loop, 0x4ae2f0): an
         // anaerobic crew member empties its room's oxygen (OxygenSystem::EmptyOxygen 0x62cbe0) on a ship with
         // an oxygen system. Later recruits keep the room's air.
         if (initial && crewMember.codename == "anaerobic" && oxygen != null)
@@ -3090,7 +3093,7 @@ class Ship(
      * The original keeps a ship's augments in a std::map (ShipInfo::augList) and every augment box shows the n-th entry of
      * ShipObject::GetAugmentationList (AugmentEquipBox::CheckContents 1.6.9 0x52bf80; Hyperspace's CustomEquipment and
      * hidden-augment list use the same map), so the equipment window, the store's sell tab and the save list them by
-     * name, wherever an augment was bought or dropped (the 1.6.14 save of Stealth A: ADV_SCANNERS, SYSTEM_CASING).
+     * name, wherever an augment was bought or dropped (so ADV_SCANNERS comes before SYSTEM_CASING, whichever came first).
      */
     fun sortAugmentsByName() {
         if (augments.zipWithNext().any { (a, b) -> a.name > b.name }) augments.sortBy { it.name }
@@ -3171,8 +3174,8 @@ class Ship(
     }
 
     /**
-     * A save from 2.3.1 or before can hold weapons on the hardpoints of a player ship without a weapon system (the old
-     * [addBlueprint] put them there); the original never has that, so a load moves each to where Equipment::AddWeapon
+     * A save from 2.3.1 or before can hold weapons on the hardpoints of a player ship without a weapon system; the
+     * original never has that, so a load moves each to where Equipment::AddWeapon
      * would have put it: a free cargo box, else the over-capacity box, else EQUIP_FULL's 25 scrap. The weapons already
      * existed, so no ProjectileFactory draw.
      */
@@ -3441,7 +3444,7 @@ class Ship(
             // for the player's ship, outside cloaking, and with either an enemy
             // ship present or a living intruder aboard: ShipManager+0x7f0 is the
             // number of living hostile crew (GetIntruder and not IsDead, counted
-            // by ShipManager::OnLoop 0x4aa7xx, so asteroids train only while
+            // by ShipManager::OnLoop, so asteroids train only while
             // boarders are on the ship). CrewMember::CheckSkills turns it into
             // experience.
             if (isPlayerShip && !isCloakActive && !sys.isCurrentlyLoadingSave &&
@@ -3492,7 +3495,7 @@ class Ship(
      * who is manning a system (on either ship) with a skill that is not maxed
      * learns from the global events: the pilot and engine skills once for a
      * dodge, shields once for any lost bubble, weapons once per fired weapon.
-     * The pilot's evasion record counts inside that same gate.
+     * The pilot's evasion record counts inside that same check.
      */
     private fun checkSkills() {
         if (!isPlayerShip)
@@ -3644,8 +3647,8 @@ class Ship(
         // update takes it off, but the destroyed event's box holds the game and its autosave comes first) is not
         // written: the original writes a crew drone's body only with its pod, in its owner's drone list
         // (BoarderPodDrone::SaveState 1.6.14 0x420a70; CrewDrone::SaveState 0x775d30 writes nothing), and a ship that
-        // is gone not at all (WorldManager::SaveGame 0x61a3a0). An ID without its object made the run unloadable
-        // ("Missing object for ID", release 2.2.4).
+        // is gone not at all (WorldManager::SaveGame 0x61a3a0). An ID without its object makes the run unloadable
+        // ("Missing object for ID").
         val savedPawns = crew.mapNotNull { it as? AbstractIndoorsDrone.Pawn }.filter { it.isSavedWithDrone && globalRefs.isRegistered(it.drone.ownerShip) }
         for (crew in this.crew) {
             if (crew is AbstractIndoorsDrone.Pawn && crew !in savedPawns) continue

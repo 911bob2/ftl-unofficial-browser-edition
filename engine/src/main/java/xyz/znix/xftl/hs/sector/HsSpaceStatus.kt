@@ -114,7 +114,7 @@ object HsSpaceStatus {
             else -> Triple(Colour(255, 50, 50), "red", "warning_environment_danger")
         }
         val text = game.translator[key]
-        // MV empties warning_environment_danger; nothing is drawn then (oracle r2-ships).
+        // MV empties warning_environment_danger; nothing is drawn then (as in the original).
         if (text.isEmpty()) return
         val f = font?.takeIf { fontGame === game } ?: NativeFonts.font(game::getFont, 52).also { font = it; fontGame = game }
         val x = X + textOffset

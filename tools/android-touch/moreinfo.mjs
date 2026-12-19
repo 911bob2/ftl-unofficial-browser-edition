@@ -28,10 +28,10 @@ function check(ok, what, detail = '') {
     return ok;
 }
 
-/** Canvas units to landscape screen pixels (the picture fills the height, centred). */
 // `wm size <w>x<h>` (the tablet shape) gives an override size, which input events use.
 const wm = /Override size: (\d+)x(\d+)/.exec(d.shell('wm size'));
 const size = wm ? { panelW: Number(wm[1]), panelH: Number(wm[2]) } : d.size;
+/** Canvas units to landscape screen pixels (the picture fills the height, centred). */
 function screen(s, cx, cy) {
     const { panelW, panelH } = size;
     const scale = Math.min(panelW, panelH) / s.canvasH;

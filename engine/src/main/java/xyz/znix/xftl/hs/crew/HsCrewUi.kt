@@ -203,7 +203,7 @@ object HsCrewUi {
         return if (w > 0) w + 3 else 0
     }
 
-    /** The layout for [c]'s box at ([boxX], [boxY]) of size [boxW] x [boxH], or null for a box HS leaves alone. */
+    /** The layout for [c]'s box at ([boxX], [boxY]) of height [boxH], or null for a box HS leaves alone. */
     @JvmStatic
     fun layout(c: AbstractCrew, boxX: Int, boxY: Int, boxH: Int): BoxLayout? {
         if (!CustomCrewManager.isRace(c.codename)) return null

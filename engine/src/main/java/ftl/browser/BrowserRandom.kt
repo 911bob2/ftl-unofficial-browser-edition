@@ -5,7 +5,7 @@ import kotlin.random.Random
 object BrowserRandom : Random() {
     private const val MASK = (1L shl 48) - 1
     private var state = (System.nanoTime() xor 0x5DEECE66DL) and MASK
-    /** Diagnostics only (native 1.6.14 replays): draw from [NativeRandom], so a seeded native draw order replays. */
+    /** Diagnostics only (compared with recorded 1.6.14 runs): draw from [NativeRandom], so the draw order matches the original's. */
     @JvmField var nativeStream = false
     override fun nextBits(bitCount: Int): Int {
         if (bitCount == 0) return 0

@@ -44,7 +44,7 @@ object LuaStored {
         put(o, a, v)
         frameValues += Frame(o!!, a)
     }
-    /** Runs [f] when the next frame ends (the original's next OnLoop looked at the written value). */
+    /** Runs [f] when the next frame ends (the original's next OnLoop reads the written value). */
     fun onNextFrame(f: () -> Unit) { nextFrame += f }
 
     /** One game frame has run. */
@@ -149,8 +149,8 @@ object LuaWritable {
 }
 
 /**
- * The members hyperspace.i leaves writable that the earlier packages bound read-only: what a write does in the original
- * (tools/hs-oracle sessions prod-hs.json, PH.*). Installed last. A member with no case here goes through
+ * The members hyperspace.i leaves writable that the other adapters bind read-only: what a write does in the original.
+ * Installed last. A member with no case here goes through
  * [LuaWritable]: the value is kept and read back, a struct or vector member copied through its fields' setters.
  */
 object LuaAdaptersWritable {
@@ -176,7 +176,7 @@ object LuaAdaptersWritable {
         boolGetter(A.A_CrewMember_intruder) { o -> (c(o) as? LivingCrew)?.hsMindControlled == true || LuaAdapters.crewShipId(c(o)) != (LuaReg.numGet[A.A_CrewMember_currentShipId]?.get(o) ?: 0.0).toInt() }
         if (LuaReg.strGet[A.A_CrewMember_species] == null) LuaReg.strGet[A.A_CrewMember_species] = StrGet { c(it).hsSpecies }
         if (LuaReg.strGet[A.A_CrewMember_type] == null) LuaReg.strGet[A.A_CrewMember_type] = StrGet { c(it).hsSpecies }
-        // The next frame's UpdateMovement / manning pass recomputes these (oracle ph-ci rows).
+        // The next frame's UpdateMovement / manning pass recomputes these (as in the original).
         for (a in intArrayOf(A.A_CrewMember_bActiveManning, A.A_CrewMember_iManningId, A.A_CrewMember_iRoomId, A.A_CrewMember_bSuffocating, A.A_CrewMember_intruder)) numFrame(a)
         LuaReg.strSet[A.A_CrewMember_species] = StrSet { o, v -> LuaStored.frame(o, A.A_CrewMember_species, v) }
         // bDead: the next frame's ship loop drops the crew member: out of the game, currentShipId -1, one fewer aboard.
@@ -186,7 +186,7 @@ object LuaAdaptersWritable {
                 val x = c(o)
                 LuaAdaptersWrites.movedAway = true
                 LuaStored.onNextFrame {
-                    // Health stays as it was (oracle hw-cd): the member only leaves the ship's list.
+                    // Health stays as it was (as in the original): the member only leaves the ship's list.
                     LuaAdaptersWrites.leaveShip(x)
                     LuaStored.put(x, A.A_CrewMember_bOutOfGame, true)
                     LuaStored.put(x, A.A_CrewMember_currentShipId, -1.0)
@@ -202,12 +202,12 @@ object LuaAdaptersWritable {
             val x = c(o) as? LivingCrew ?: throw LuaError("expected a living crew member")
             val g = LuaAdapters.inGame() ?: return@NumSet
             // Natively any number is stored; a crew member of a ship that is not there (3, or 1 with no enemy) hangs
-            // the original at the next fight (oracle ps-m1 run 3, err|break-crew-immutable). Here it is refused.
+            // the original at the next fight. Here it is refused.
             val owner = when (v.toInt()) { 0 -> g.player; 1 -> g.enemy; else -> null }
                 ?: return@NumSet xyz.znix.xftl.hs.HS.unsupported("lua", "attribute", "CrewMember.iShipId write of ${v.toInt()} (no such ship)")
             x.ownerShip = owner
         }
-        // currentShipId: CountCrew stops counting the member at once, the next frame's loop takes it off the ship's list (oracle hw-cs2).
+        // currentShipId: CountCrew stops counting the member at once, the next frame's loop takes it off the ship's list (as in the original).
         LuaReg.numSet[A.A_CrewMember_currentShipId] = NumSet { o, v ->
             val x = c(o)
             LuaAdaptersSweepCrew.setCurrentShipId(x, v.toInt())
@@ -216,7 +216,7 @@ object LuaAdaptersWritable {
                 LuaStored.onNextFrame { LuaAdaptersWrites.leaveShip(x) }
             }
         }
-        // bOutOfGame: set with bDead when the death animation ends (oracle hw-dtw).
+        // bOutOfGame: set with bDead when the death animation ends (as in the original).
         LuaReg.numGet[A.A_CrewMember_bOutOfGame]?.let { before ->
             LuaReg.numGet[A.A_CrewMember_bOutOfGame] = NumGet { o ->
                 if (before.get(o) != 0.0) 1.0 else LuaReg.numGet[A.A_CrewMember_bDead]?.get(o) ?: 0.0
@@ -246,7 +246,7 @@ object LuaAdaptersWritable {
             }
         }
         // The frame's movement pass sets intruder from the mind control flag too: away from its own ship XOR mind
-        // controlled (oracle ph-ci3: a controlled crew member at home reads 1; ps-c2-mc: a controlled boarder reads 0).
+        // controlled (as in the original: a controlled crew member at home counts as an intruder, a controlled boarder does not).
         LuaReg.numGet[A.A_CrewMember_intruder]?.let { before ->
             LuaReg.numGet[A.A_CrewMember_intruder] = NumGet { o ->
                 val controlled = (c(o) as? LivingCrew)?.isMindControlled == true
@@ -270,8 +270,8 @@ object LuaAdaptersWritable {
     // ---------------------------------------------------------------- ShipSystem
     private fun systems() {
         fun s(o: Any?) = o as? AbstractSystem ?: throw LuaError("expected ShipSystem")
-        // SetBonusPower's field: the frame's crew count replaces it (oracle ph-s s1/s2).
-        // iBonusPower: counts in GetEffectivePower until the next frame's power pass recomputes it (oracle ph-s s1-bonus, s2-sh).
+        // SetBonusPower's field: the frame's crew count replaces it (as in the original).
+        // iBonusPower: counts in GetEffectivePower until the next frame's power pass recomputes it (as in the original).
         LuaReg.numSet[A.A_ShipSystem_iBonusPower] = NumSet { o, v -> LuaStored.frame(s(o), A.A_ShipSystem_iBonusPower, v) }
         LuaReg.numSet[A.A_ShipSystem_iBatteryPower] = NumSet { o, v -> LuaWritableSystems.batteryPower(s(o), v.toInt()) }
         // iHackEffect: above 1 the system is locked (ShipSystem::GetLocked); it stays until the hacking system changes it.
@@ -281,7 +281,7 @@ object LuaAdaptersWritable {
     // ---------------------------------------------------------------- ProjectileFactory
     private fun weapons() {
         fun w(o: Any?) = o as? AbstractWeaponInstance ?: throw LuaError("expected ProjectileFactory")
-        // ProjectileFactory::Update recomputes these from the blueprint, the system and the aim every frame (oracle ph-p p1/p2).
+        // ProjectileFactory::Update recomputes these from the blueprint, the system and the aim every frame (as in the original).
         for (a in intArrayOf(A.A_ProjectileFactory_baseCooldown, A.A_ProjectileFactory_iBonusPower, A.A_ProjectileFactory_iHackLevel,
             A.A_ProjectileFactory_fireWhenReady, A.A_ProjectileFactory_targetId)) numFrame(a)
         // The weapon's own copies, made when it is built: the blueprint's later writes do not reach them.
@@ -404,7 +404,7 @@ object LuaAdaptersWritable {
 object LuaWritableSystems {
     /**
      * iBatteryPower with no battery system behind it: it counts as power this frame; the next frame's power pass takes it
-     * back and the system draws the bars from the reactor instead (oracle ph-s s1-batt/s2-en).
+     * back and the system draws the bars from the reactor instead (as in the original).
      */
     fun batteryPower(s: AbstractSystem, power: Int) {
         val m = s as? xyz.znix.xftl.systems.MainSystem ?: return

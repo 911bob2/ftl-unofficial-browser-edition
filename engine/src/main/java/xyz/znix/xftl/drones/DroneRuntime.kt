@@ -153,8 +153,8 @@ object DroneRuntime {
         space.removeAll { body -> body.ownerShip.let { it == null || it !in present } }
         // SpaceManager::AddShip (0x41d3b0) appends all of a ship's space drones at once. A new location
         // (WorldManager::ClearLocation, then the location's ship and then the player: 0x6183a0, 0x61ab80) rebuilds
-        // the list as [the enemy's drones, the player's drones]; a ship that turns up later is appended. Measured on
-        // native 1.6.14 (drone-order probe: the enemy drone first, then the player's, all in the first frame).
+        // the list as [the enemy's drones, the player's drones]; a ship that turns up later is appended. As in the
+        // original 1.6.14 (the enemy drone first, then the player's, all in the first frame).
         val beacon: Any? = game.currentBeacon
         val newLocation = beacon !== lastBeacon
         lastBeacon = beacon
@@ -197,7 +197,7 @@ object DroneRuntime {
     }
 
     /**
-     * Diagnostics (drone-order replay): the letters the native 1.6.14 drone-order probe logs. A frame starts with S,
+     * Diagnostics (drone order): the drone steps as letters, in the order 1.6.14 runs them. A frame starts with S,
      * then D<ship> per body in SpaceManager::drones order, C per drone shot, M once the projectile loop is over (the
      * ships update next), L/R<ship> per render pass and drone. Each drone shot's first move is reported with the
      * phase it moved in ("projectiles": the next frame's projectile loop, as native; "ship": a ship update).
@@ -314,11 +314,11 @@ object DroneRuntime {
 
     /**
      * A run became the current state (MainGame.setCurrentState: a new game, a loaded save, the tutorial): the bodies
-     * of ships of other runs leave the per-ship maps now. The space loop drops them as well ([spaceLoop]: a ship whose
-     * `sys` is not the running game is gone), but only on the new run's first unpaused frame; until then these static
-     * maps kept every replaced run alive, with its map, events and ships (a page that starts or loads runs without
-     * playing them grew by a whole run each time). Only entries of another [InGameState] go, so the loop finds the
-     * same maps as before.
+     * of ships of other runs leave the per-ship maps here. The space loop drops them as well ([spaceLoop]: a ship whose
+     * `sys` is not the running game is gone), but only on the new run's first unpaused frame; without this, these static
+     * maps would keep every replaced run alive until then, with its map, events and ships (a page that starts or loads runs without
+     * playing them would grow by a whole run each time). Only entries of another [InGameState] go, so the loop finds the
+     * same maps for its own run.
      */
     @JvmStatic
     fun runInstalled(game: InGameState) {

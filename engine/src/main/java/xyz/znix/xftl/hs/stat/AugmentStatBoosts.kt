@@ -16,8 +16,8 @@ object AugmentStatBoosts {
     @JvmField val defs = LinkedHashMap<String, ArrayList<StatBoostDefinition>>()
 
     /**
-     * The ship's augments with hidden ones (augListWithHidden). The ships workstream owns hidden augments
-     * (HsAugments.augListWithHidden) and should set this; until then the fallback counts the slotted augments plus
+     * The ship's augments with hidden ones (augListWithHidden). The ship code sets this to
+     * HsAugments.augListWithHidden (HsShips); before that the default counts the slotted augments plus
      * the `<hiddenAug>` entries of the ship's `<customShip>` (start of run only: events that add or remove hidden
      * augments are not seen).
      */
@@ -27,7 +27,7 @@ object AugmentStatBoosts {
         defs.clear()
     }
 
-    /** ParseCustomAugmentNode, `<statBoosts>` children only (the rest is the ships workstream's). */
+    /** ParseCustomAugmentNode, `<statBoosts>` children only (the rest is the ship code's). */
     fun parseAugmentsNode(node: Element) {
         for (aug in node.children) {
             if (aug.name != "aug") continue

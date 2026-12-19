@@ -1,6 +1,6 @@
 package ftl.saves
 
-/** A recovery snapshot of a save in the account (docs/SAVES.md, "Recovery snapshots"): the server keeps the last ten. */
+/** A recovery snapshot of a save in the account (docs/SAVES.md, "Server API"): the server keeps the last ten. */
 data class Snapshot(val revision: Long, val createdUtc: String, val kind: String)
 
 /** Saves > ⋯ > Recovery snapshots, the same on the website and in the app. */

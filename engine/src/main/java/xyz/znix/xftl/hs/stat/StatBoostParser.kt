@@ -20,7 +20,7 @@ object StatBoostDefs {
     /** Engine hook: the names in a `<blueprintList>` (BlueprintManager::GetBlueprintList; empty if none). */
     @JvmField var blueprintList: (String) -> List<String> = { emptyList() }
 
-    /** Engine hook: custom system ids (CustomUserSystems, systems workstream) for `all` system lists. */
+    /** Engine hook: custom system ids (CustomUserSystems, system code) for `all` system lists. */
     @JvmField var customSystemIds: () -> List<Int> = { emptyList() }
 
     /** Engine hook: custom system names to ids (CustomUserSystems::NameToSystemId); null = not custom. */
@@ -46,7 +46,7 @@ object StatBoostDefs {
 
     /**
      * HS gives realBoostIds in its parse order: the weapon blueprints (ProcessWeaponBlueprint) before hyperspace.xml's
-     * crew and augments (oracle sweep-crew2: zoltan_devotee's power boost is 560, the weapons have 541). The weapons
+     * crew and augments, so the weapons' boosts get the lower ids. The weapons
      * are parsed first (HsWeapons.loadContent), in the original's blueprint order, so every realBoostId is HS's and
      * the same on every platform. Called once hyperspace.xml's crew and augments are parsed: builds the tables for
      * saves made with the browser's earlier numberings, hyperspace.xml first (no `ids`) and the weapons first in the

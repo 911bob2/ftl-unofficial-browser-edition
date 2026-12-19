@@ -9,7 +9,7 @@ import xyz.znix.xftl.weapons.AbstractWeaponInstance
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Parity sweep follow-up FU3 (weapons, drones and combat): the HUD weapon tooltip's crew damage
+ * Weapons, drones and combat: the HUD weapon tooltip's crew damage
  * (WeaponBlueprint::GetDescription), drones equipped while a ship is at the beacon (ShipManager::CreateSpaceDrone and
  * SetTarget, DroneSystem::PowerDrone's CanBeDeployed test), and Hyperspace's enemy aim with more shots than rooms
  * (CombatAI::UpdateWeapons rewrite).
@@ -61,9 +61,9 @@ internal object GameplayParityPsFu3Checks {
     /**
      * A combat or boarding drone equipped while another ship is at the beacon: vanilla's CreateSpaceDrone gives it no
      * target and SetTarget only runs when a ship comes, so DroneSystem::PowerDrone refuses it until the next ship
-     * (1.6.14: ps-fu3-van fv-drone). A drone equipped before the ship came, and any drone once the next ship is
+     * (as in 1.6.14). A drone equipped before the ship came, and any drone once the next ship is
      * there, launches. Hyperspace's CreateSpaceDrone hook aims a new combat drone at the current target, so it
-     * launches; a boarding drone still waits (HS oracle ps-fu3-pdrone, -pdrone2).
+     * launches; a boarding drone still waits (as in HS).
      */
     private fun dronesEquippedInFight(main: MainGame, container: GameContainer): String {
         val hs = xyz.znix.xftl.hs.HS.active
@@ -116,7 +116,7 @@ internal object GameplayParityPsFu3Checks {
     /**
      * A custom augment's laser crystal shard (Hyperspace ShipManager_CheckCustomCrystalAugment): LaserBlast(pos, ship,
      * targetId, GetRandomRoomCenter()) with a random heading. Its target is that room's centre from the start, so in
-     * the target's space it flies at the room (HS oracle ps-fu3-shlaser: target 70,122, a miss at 186,168).
+     * the target's space it flies at the room (in HS: target 70,122, a miss at 186,168).
      */
     private fun crystalShardLaser(main: MainGame, container: GameContainer): String {
         if (!xyz.znix.xftl.hs.HS.active) return "crystal shard laser (Hyperspace only)"

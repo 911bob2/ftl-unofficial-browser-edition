@@ -3,7 +3,7 @@
 # Runs SWIG on Hyperspace's lua/modules/*.i in a container (image hs-lua-swig:focal, no network at run time) and
 # writes <out dir>/swig/{hyperspace,graphics,defines,rapidxml}.cxx. Then generate the bridge tables:
 #   node tools/hs-bindgen/bindgen.mjs <out dir>/swig <Hyperspace source dir> .
-# The HS source tree stays outside the repository (a `git archive 1b05a07` of FTL-Hyperspace, GPL-3.0-or-later; e.g. .build/hs-1b05a07).
+# <Hyperspace source dir>: a git archive 1b05a07 of FTL-Hyperspace.
 set -e
 HERE=$(cd "$(dirname "$0")" && (pwd -W 2>/dev/null || pwd))
 HS=$(cd "$1" && (pwd -W 2>/dev/null || pwd))

@@ -6,8 +6,8 @@ import xyz.znix.xftl.sys.GameContainer
 import kotlin.math.abs
 
 /**
- * Round four UI fixes (fix/ui): the HUD's WarningMessages (U6, P12), the screen shake (U8) and the hull tint
- * of the background (U21). Placement and drawing were compared with native captures; these pin the rules.
+ * UI rules: the HUD's WarningMessages, the screen shake and the hull tint
+ * of the background. These pin the original's placement and drawing.
  */
 internal object GameplayParityUi3Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -37,7 +37,7 @@ internal object GameplayParityUi3Checks {
     }
 
     /**
-     * Round five (U19, U5): the New High Score! line and the New! row follow where AddTopScore put the score: after
+     * The New High Score! line and the New! row follow where AddTopScore put the score: after
      * every one at least as high, gone once trimmed (five overall, four per ship); zero scores aren't submitted.
      */
     private fun newScoreRows(): String {
@@ -61,7 +61,7 @@ internal object GameplayParityUi3Checks {
         return "new score rows"
     }
 
-    /** Round five (U12): SwitchPlanet 0x00418280 sizes the planet from its image list and keeps it on screen. */
+    /** SwitchPlanet 0x00418280 sizes the planet from its image list and keeps it on screen. */
     private fun planetPlacement(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
         val environment = state.currentBeacon.getEnvironment(state)
@@ -73,7 +73,7 @@ internal object GameplayParityUi3Checks {
     }
 
     /**
-     * Round five: ShipSystem::Powered (GetEffectivePower above zero, two for shields) gates the crew slot icon and
+     * ShipSystem::Powered (GetEffectivePower above zero, two for shields) gates the crew slot icon and
      * manning, Zoltan and battery bars included.
      */
     private fun poweredSlot(main: MainGame, container: GameContainer): String {
@@ -102,7 +102,7 @@ internal object GameplayParityUi3Checks {
     }
 
     /**
-     * Round five: the ExplosionAnimation (0x493f70, 0x488e80) keeps the hull whole under small explosions for
+     * The ExplosionAnimation (0x493f70, 0x488e80) keeps the hull whole under small explosions for
      * 1.5 s, then blows it apart, and the wreck is gone when its 3 s tracker ends.
      */
     private fun destruction(main: MainGame, container: GameContainer): String {
@@ -134,8 +134,8 @@ internal object GameplayParityUi3Checks {
     }
 
     /**
-     * Round five (T10): ChoiceBox 0x004f7f10 lays an outcome out in one row (the tutorial reward measured 316 x 39
-     * natively, drawn 321 wide) and puts a lone message 30px in (the intruder alert measured 186 x 32).
+     * ChoiceBox 0x004f7f10 lays an outcome out in one row (the tutorial reward in the original
+     * 316 x 39, drawn 321 wide) and puts a lone message 30px in (the intruder alert 186 x 32).
      */
     private fun outcomeBox(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -290,7 +290,7 @@ internal object GameplayParityUi3Checks {
     }
 
     /**
-     * U33: WAIT without fuel starts StarMap's 2 s tracker (Waiting...) rather than opening the event, and the
+     * WAIT without fuel starts StarMap's 2 s tracker (Waiting...) rather than opening the event, and the
      * map can't be closed meanwhile (StarMap::Close 0x005ea780).
      */
     private fun outOfFuelWait(main: MainGame, container: GameContainer): String {
@@ -314,7 +314,7 @@ internal object GameplayParityUi3Checks {
     }
 
     /**
-     * Round 5c: an over-capacity box stays on the equipment screen, emptied, once something went in it, until
+     * An over-capacity box stays on the equipment screen, emptied, once something went in it, until
      * the next jump (Equipment +0x3e0/+0x3e1, cleared by Equipment::Jump 0x0053d290).
      */
     private fun overCapacityKept(main: MainGame, container: GameContainer): String {
@@ -331,7 +331,7 @@ internal object GameplayParityUi3Checks {
     }
 
     /**
-     * Round 5c: printCenter's half pixels follow native roundf (0x007458d0) in the caller's frame: up right of
+     * printCenter's half pixels follow native roundf (0x007458d0) in the caller's frame: up right of
      * its origin (drawString's rounding), left of it as in Equipment's frame for the over-capacity boxes.
      */
     private fun centring(): String {
@@ -342,7 +342,7 @@ internal object GameplayParityUi3Checks {
         return "centring"
     }
 
-    /** P11: an event's neutral ship, which its beacon doesn't keep, is still there (and neutral) after a reload. */
+    /** An event's neutral ship, which its beacon doesn't keep, is still there (and neutral) after a reload. */
     private fun neutralShipReload(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
         state.debugSpawnShip(state.eventManager.getShip("PIRATE"), xyz.znix.xftl.game.Difficulty.NORMAL, 1, 5)

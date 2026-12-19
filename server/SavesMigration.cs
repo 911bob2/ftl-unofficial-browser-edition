@@ -30,7 +30,7 @@ public static class SavesMigration {
     }
 
     static readonly string[] SettingAttributes = ["achPopups", "hangarAE", "fpsLimit", "touchAutoPause", "autoPause", "beaconPaths", "dialogKeys", "language"];
-    /// <summary>The profile without the options, hotkeys and volumes it used to hold: they are the device's now and do not sync.</summary>
+    /// <summary>The profile without the options, hotkeys and volumes save model 1 holds: they belong to the device and do not sync.</summary>
     public static string WithoutSettings(string xml) {
         using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         var doc = XDocument.Load(reader); var root = doc.Root!;
@@ -40,7 +40,7 @@ public static class SavesMigration {
     }
 
     /// <summary>
-    /// A save holds its own profile now: each save gets a copy of its setup's, and a new revision, so the devices fetch
+    /// From save model 3 a save holds its own profile: each save gets a copy of its setup's, and a new revision, so the devices fetch
     /// it (a device with progress the account lacks is asked). A vanilla profile with no save becomes "Save 1"; a modded
     /// one with no save has no mod list to make a save from and stays in the old table, like the backup.
     /// </summary>

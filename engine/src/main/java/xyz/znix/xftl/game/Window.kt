@@ -187,7 +187,7 @@ abstract class Window {
 
     /**
      * The wheel, before anything else in the window uses it: a box of text lower than its text (InfoStack) moves the
-     * text and returns true; at the text's end, or with no such box, false and the wheel does what it always did.
+     * text and returns true; at the text's end, or with no such box, false and the wheel scrolls as usual.
      */
     open fun infoScrollWheel(change: Int): Boolean = false
 

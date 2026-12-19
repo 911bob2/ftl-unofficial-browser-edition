@@ -20,9 +20,9 @@ import org.newdawn.slick.InputListener;
  * press began: CApp::OnLButtonDown hands the press to MainMenu::MouseClick (which hands it to the open OptionsScreen,
  * the ship builder, ...) or CommandGui::LButtonDown, and CApp::OnLButtonUp the release to MainMenu::MouseUp (where
  * OptionsScreen::MouseUp only lets go of a dragged slider) or CommandGui::LButtonUp. The screens here act on the press
- * too; when some acted on the release (the main menu, the hangar), a press that changed the screen (Close in the title
- * menu's options, Game Over's Main Menu, Hangar or Restart) handed its release to the next screen, which clicked what
- * was under the pointer there, and this rule keeps any screen that still has a release from getting another's. The
+ * too; a screen that acts on the release (the main menu, the hangar) would otherwise get the release of a press that
+ * changed the screen (Close in the title menu's options, Game Over's Main Menu, Hangar or Restart) and click what is
+ * under the pointer there, and this rule keeps any screen that still has a release from getting another's. The
  * original's touch code ties the halves of a touch together the same way (TouchRouter): MainMenu::OnTouch keeps the
  * finger that came down, and a button clicks only on the lift of the finger that went down on it.
  */

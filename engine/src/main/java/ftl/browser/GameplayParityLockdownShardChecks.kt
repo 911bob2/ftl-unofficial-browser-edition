@@ -6,14 +6,14 @@ import xyz.znix.xftl.sys.GameContainer
 import kotlin.math.abs
 
 /**
- * The crystal lockdown's shards (Ship::LockdownRoom 0x494f50, LockdownShard 0x489af0 / Update 0x48b330), against the
- * native 1.6.14 capture `.build/wp5-ship/native/out/ld1` (Crystal cruiser A, a crystal crew member's lockdown of room
- * 17 from (507, 87); core c0 after 50 frames, c1 at lifeTime 7.05 s, c2 with no shards left):
+ * The crystal lockdown's shards (Ship::LockdownRoom 0x494f50, LockdownShard 0x489af0 / Update 0x48b330), compared
+ * with a recorded 1.6.14 run of the original (Crystal cruiser A, a crystal crew member's lockdown of room
+ * 17 from (507, 87)):
  * 26 shards, 3 per 35 px of each wall in top/bottom then left/right pairs, then one per door, every one from the
  * origin at `speed` pixels a frame; all there and arrived at 7.05 s, gone after 12 s.
  */
 internal object GameplayParityLockdownShardChecks {
-    // c0: goal x, goal y, speed, position after 50 frames (x, y), per shard in the native vector's order
+    // goal x, goal y, speed, position after 50 frames (x, y), per shard, in the order the original makes them
     private val NATIVE = arrayOf(
         floatArrayOf(465f, 70f, 1.652f, 465f, 70f), floatArrayOf(459f, 140f, 1.764f, 459f, 140f),
         floatArrayOf(478f, 70f, 1.253f, 478f, 70f), floatArrayOf(469f, 140f, 1.283f, 469.620544f, 139.134506f),
@@ -58,7 +58,7 @@ internal object GameplayParityLockdownShardChecks {
                 }
                 check(ok) { "Shard $i goal ${s.goalX},${s.goalY}, native ${n[0]},${n[1]}" }
             }
-            // the native draws replayed: 50 frames from the origin give c0's positions
+            // the same goals and speeds: 50 frames from the origin give the positions above
             ship.lockdownShards.clear()
             for (n in NATIVE) ship.lockdownShards += LockdownShard(ship, 17, 507f, 87f, n[0].toInt(), n[1].toInt(), "crystal_1", n[2], false)
             repeat(50) { for (s in ship.lockdownShards) s.update(FRAME) }
@@ -73,7 +73,7 @@ internal object GameplayParityLockdownShardChecks {
             check(loaded.size == NATIVE.size && loaded.withIndex().all { (i, s) -> abs(s.x - NATIVE[i][3]) < 1e-3f && s.goalY == NATIVE[i][1] }) {
                 "Shards after a save: ${loaded.size}"
             }
-            // c1: all there and arrived at 7.05 s; gone at 12 s (the reverse ends with lifeTime 12)
+            // all there and arrived at 7.05 s; gone at 12 s (the reverse ends with lifeTime 12)
             var t = 50 * FRAME
             while (t < 7.05f) { for (s in loaded) s.update(FRAME); t += FRAME }
             check(loaded.all { it.arrived && !it.done }) { "Shards at 7.05 s: ${loaded.count { it.done }} done" }

@@ -100,8 +100,7 @@ class MegaTest {
 
     /**
      * MEGA's proof of work, as its web client and SDK answer it (tests/mods-mega.mjs has the same vector): a fixed 48-byte
-     * token at easiness 160 whose smallest answer (nonce 271, "AAABDw") an independent hashlib run of the SDK's
-     * algorithm found; the request is sent again with "X-Hashcash: 1:<token>:<answer>"; a fourth challenge stops.
+     * token at easiness 160 whose smallest answer is nonce 271 ("AAABDw"); the request is sent again with "X-Hashcash: 1:<token>:<answer>"; a fourth challenge stops.
      */
     @Test
     fun proofOfWork() {

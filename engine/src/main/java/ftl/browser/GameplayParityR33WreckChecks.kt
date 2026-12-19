@@ -6,12 +6,12 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Round 33 (found by the ship sweep: the page stalled while a small Multiverse ship blew up): where a wreck's two or
+ * Where a wreck's two or
  * three big blasts go.
  *
  * Ship::OnLoop (1.6.14 0x493f70) draws each blast `rand() % h` down and `rand() % (w - 128)` across ShipGraph::shipBox
  * and draws it again while it is under 64 px ((int)sqrt, 0x5a47a0) from the last one. A rooms' box without a point
- * that far from the last blast keeps the original in that loop for good, and ours spun there with it (Multiverse's
+ * that far from the last blast keeps the original in that loop for good (Multiverse's
  * MU_LANIUS_SHUTTLE, 140 x 105 px of rooms: about one wreck in five). [Ship.wreckBlasts] is the original's loop
  * wherever that ends, and keeps the first draw where it does not.
  */

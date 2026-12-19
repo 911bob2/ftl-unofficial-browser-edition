@@ -191,7 +191,7 @@ class BlueprintManager {
         hsLoadingFile = null
     }
 
-    /** Diagnostics: the blueprints of one more document (an oracle probe's authored append). */
+    /** Diagnostics: the blueprints of one more document (an authored append). */
     fun diagnosticAppend(df: Datafile, rootElement: Element) = loadDocument(df, rootElement)
 
     private fun loadDocument(df: Datafile, rootElement: Element) {
@@ -334,14 +334,14 @@ class BlueprintManager {
     companion object {
         const val AE_PREFIX = "OVERRIDE_"
 
-        /**
-         * Create a version of [BlueprintManager] for use in automated tests,
-         * loading a custom set of blueprint XML files.
-         */
         /** CApp::OnInit's LoadBlueprints order (0x403b08..0x403ea4), which ParseVanillaShipNode sees. */
         private val HS_BLUEPRINT_ORDER = listOf("blueprints.xml", "autoBlueprints.xml", "dlcPirateBlueprints.xml",
             "dlcBlueprints.xml", "dlcBlueprintsOverwrite.xml", "bosses.xml")
 
+        /**
+         * Create a version of [BlueprintManager] for use in automated tests,
+         * loading a custom set of blueprint XML files.
+         */
         fun createForTests(df: Datafile, files: List<Document>): BlueprintManager {
             return BlueprintManager(true) {
                 for (doc in files) {
@@ -387,7 +387,7 @@ class BlueprintList(private val blueprints: ArrayList<String>, private val manag
 
 open class Blueprint(elem: Element) : IBlueprint {
     val name = elem.requireAttributeValue("name")
-    /** Description::rarity; var: Hyperspace scripts write it (Lua `desc.rarity`), [xmlRarity] is the file's. */
+    /** The file's Description::rarity; [rarity] is the copy Hyperspace scripts write (Lua `desc.rarity`). */
     val xmlRarity: Int? = elem.getChild("rarity")?.textTrim?.let { xyz.znix.xftl.weapons.NativeNumbers.atoi(it) }
     var rarity: Int? = xmlRarity
 
@@ -417,7 +417,7 @@ open class Blueprint(elem: Element) : IBlueprint {
     open val cost: Int? = null
 
     // Without `<title>` / `<short>` the Description constructor's empty texts stay (1.6.9 0x7239e0): a weapon box shows
-    // no name (1.6.14 capture ps-b3-van b3v-arm, DRONE_LASER given by the console).
+    // no name (1.6.14: DRONE_LASER).
     fun translateTitle(game: InGameState): String = title?.let { game.translator[it] } ?: ""
     fun translateShort(game: InGameState): String = short?.let { game.translator[it] } ?: ""
 

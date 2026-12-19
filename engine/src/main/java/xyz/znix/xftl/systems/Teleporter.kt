@@ -282,7 +282,7 @@ class Teleporter(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     /**
      * CrewAI::crewList of the other ship, which GetEvacTarget walks: CrewAI::OnLoop rebuilds it only in the hostile
      * half of ShipAI::OnLoop (0x625c50), so the player's ship always has a fresh one and an enemy that is not hostile
-     * keeps the list of its last hostile frame (oracle wp5-crew-tele: boarders that arrive on a neutral ship are not
+     * keeps the list of its last hostile frame (in the original, boarders that arrive on a neutral ship are not
      * called home by the player's hacked teleporter until the ship is hostile again).
      */
     private fun evacList(other: Ship): List<AbstractCrew> {
@@ -597,9 +597,9 @@ class Teleporter(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     /** TeleportSystem::bSuperShields (+0x1e8): the target ship has a super shield. */
     @JvmField var hsSuperShields = false
 
-    /** TeleportSystem::iNumSlots (+0x1e4): ShipGraph::GetNumSlots of the room. */
     /** TeleportSystem::iNumSlots written by a script. */
     @JvmField var hsNumSlotsWritten: Int? = null
+    /** TeleportSystem::iNumSlots (+0x1e4): ShipGraph::GetNumSlots of the room. */
     val hsNumSlots: Int get() = hsNumSlotsWritten ?: room?.cellCount ?: 0
 
     /** TeleportSystem::iArmed (+0x1c8): 1 sending, 2 receiving; for the player, the teleport button that is armed. */

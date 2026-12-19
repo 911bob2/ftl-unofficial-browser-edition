@@ -97,7 +97,7 @@ class CrewExtend(@JvmField val crew: AbstractCrew) {
      * CrewMember::Functional = !IsDead() (1.6.9 0x720b00): bDead for crew, unpowered for drones. bDead is set when the
      * dying animation has ended (or at once by a script's Kill), so a crew member whose health ran out stays functional
      * through its death hold: its bonus power, power drain, room effects and lifeform detection last until it is gone
-     * (oracle ps-fu2-zf). Healing a dying crew member stays out ([HsCrewMember.updateHealHs] needs health).
+     * (as in the original). Healing a dying crew member stays out ([HsCrewMember.updateHealHs] needs health).
      */
     val functional: Boolean
         get() {
@@ -172,8 +172,8 @@ class CrewExtend(@JvmField val crew: AbstractCrew) {
 
     /**
      * CrewMember::IsBusy (1.6.9 0x46fa20): a repair target (systems, fires, breaches, or a system an intruder damages),
-     * bFighting (a fight or a door), else away from its slot's spot or frozen (0x46d500). Manning is not busy (oracle
-     * ps-c6-en rc: an extraConditions idle power of a crew member manning the shields in combat is ready).
+     * bFighting (a fight or a door), else away from its slot's spot or frozen (0x46d500). Manning is not busy (in the
+     * original, an extraConditions idle power of a crew member manning the shields in combat is ready).
      */
     private fun isBusy(a: AbstractCrew.Action): Boolean = when (a) {
         AbstractCrew.Action.REPAIRING, AbstractCrew.Action.REPAIRING_BREACH, AbstractCrew.Action.FIRE_FIGHTING,
@@ -313,7 +313,7 @@ class CrewExtend(@JvmField val crew: AbstractCrew) {
         return base
     }
 
-    /** Float result of [calculateStat] for a stat; [boolResult] holds a boolean stat's value. */
+    /** A boolean stat's value from the last [calculateStat] (HS's bool out parameter). */
     @JvmField var boolResult = false
 
     fun calculateBool(stat: CrewStat, def: CrewDefinition?): Boolean {
@@ -414,7 +414,7 @@ class CrewExtend(@JvmField val crew: AbstractCrew) {
             }
             CrewStat.POWER_CHARGES_PER_JUMP -> {
                 // modifiedChargesPerJump is a float in HS: the default 1073741823 is 2^30 there, so a jump takes an
-                // uncharged power from 2147483646 to -1073741826 (oracle ps-c6-js); the browser keeps doubles, hence f32
+                // uncharged power from 2147483646 to -1073741826 (as in the original); the browser keeps doubles, hence f32
                 for (p in crewPowers) if (p.enabled || p.def.disabledCharges == PowerConst.DISABLED_COOLDOWN_CONTINUE)
                     p.modifiedChargesPerJump = f32(p.def.chargesPerJump.toFloat())
                 for (r in powerResources) if (r.enabled || r.def.disabledCharges == PowerConst.DISABLED_COOLDOWN_CONTINUE)
@@ -738,15 +738,15 @@ object HsCrew {
     /** g_forceNoSlot: CrewSpawn::SpawnCrew's noSlot for the crew member being created. */
     @JvmField var forceNoSlot = false
 
-    /** Globals::GetNextSpaceId: ++id from 100 (SpaceId.cpp: ShipBuilder::Open sets 100); drones and other SpaceId users
-     * should draw from here too so ids match HS. */
+    /** Globals::GetNextSpaceId: ++id from 100 (SpaceId.cpp: ShipBuilder::Open sets 100); drones, projectiles and the other
+     * SpaceId users draw from here too, so ids match HS. */
     @JvmStatic
     fun nextSelfId(): Int = ++nextSpaceId
 
     @JvmStatic
     fun resetIds(next: Int = 100) { nextSpaceId = next }
 
-    /** Save a deterministic probe's input counter without consuming an entity id. */
+    /** The space-id counter as it stands (written with the run's save, read by the hangar), without drawing an id. */
     fun spaceIdState(): Int = nextSpaceId
 
     @JvmStatic

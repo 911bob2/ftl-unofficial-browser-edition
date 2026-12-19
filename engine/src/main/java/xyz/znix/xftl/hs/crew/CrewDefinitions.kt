@@ -71,7 +71,7 @@ class ExplosionDefinition {
     @JvmField var transformRaceHealth = 0f
     @JvmField var transformRaceHealthFraction = 1f
     @JvmField var transformRaceDeathSound = false
-    /** Event names for player (0) and enemy (1) crew; the events workstream registers the inline events. */
+    /** Event names for player (0) and enemy (1) crew; the event code registers the inline events. */
     @JvmField val event = arrayOf("", "")
     @JvmField var eventNodes = arrayOfNulls<Element>(2)
     @JvmField var customLockdown = xyz.znix.xftl.hs.ship.HsLockdowns.fresh()

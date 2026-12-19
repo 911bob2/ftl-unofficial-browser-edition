@@ -35,7 +35,7 @@ class LuaSectorDescription(@JvmField val info: GameMap.SectorInfo) : LuaTyped {
 }
 
 /**
- * Members Multiverse 5.5.1 reads every tick or loop that the first full runs reported missing (fullrun D5):
+ * Members Multiverse 5.5.1 reads every tick or loop:
  * events.lua (currentSector), instant-clone-heal.lua (IsCrew/IsDrone), environments/icons.lua (spaceStatus),
  * core.lua (gamePaused), hull-anims.lua (random32, shipImage) and ENTER_DYNASTY_UNIQUE (HasEquipment).
  */
@@ -92,7 +92,7 @@ object LuaRuntimeApi {
 
         // Hyperspace.random32 is FTL's random32 (0x6569f0), the generator math.random uses too (LuaScriptInit.cpp):
         // the same LuaRng stream (NativeRandom while a generation-time callback runs, BrowserRandom otherwise).
-        // Hyperspace.setRandomSeed is srandom32 on the same stream (MV does not call it; the oracle probes do).
+        // Hyperspace.setRandomSeed is srandom32 on the same stream (MV does not call it; diagnostics do).
         LuaReg.method(A.M_random32, LuaMethod { ret.num(LuaRng.rand32()) })
         LuaReg.method(A.M_setRandomSeed, LuaMethod { LuaRng.srand32(arg.int(1)); 0 })
 
@@ -115,7 +115,7 @@ object LuaRuntimeApi {
         second()
     }
 
-    /** Members whose first full-run use only showed up once the ones above worked (seed 2 rerun). */
+    /** Further members Multiverse reads in a full run. */
     private fun second() {
         // Location::event is a plain LocationEvent pointer: MV's left-side quest swap (events.lua:220/240) exchanges
         // two locations' events. The getter is hs.events' (HsEventsLua); a nil or foreign value leaves it as it is.
@@ -204,9 +204,9 @@ object LuaRuntimeApi {
         LuaReg.method(A.M_unordered_map_string_int___getitem, mapGet)
 
         // ShipManager::GetOxygenPercentage (0x49f420, the AI's oxygen test): 0 without an oxygen system (slot 2 is -1),
-        // else the rounded percentage of the ship's average oxygen (FUN_007458d0), as BrowserEnemyTargeting reads it.
+        // else the rounded percentage of the ship's average oxygen (0x007458d0), as BrowserEnemyTargeting reads it.
         // Hyperspace oxygenWithoutSystem (OxygenWithoutSystem.cpp): the dummy oxygen system of a ship without one
-        // answers with the rooms' average too (oracle hg-o2 o2t rows).
+        // answers with the rooms' average too (as in the original).
         LuaReg.method(A.M_ShipManager_GetOxygenPercentage, LuaMethod {
             val ship = arg.obj(1) as Ship
             val dummy = ship.oxygen == null && xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.HS.cfg().oxygenWithoutSystem

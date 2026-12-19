@@ -46,8 +46,8 @@ object LuaShipApi {
 
     /** ShipManager::GetSystem / systemKey: the installed system with FTL id [id], or null. */
     @JvmStatic
-    // systemKey[id]: for artillery the one made last (AddSystem and RemoveSystem re-key in vSystemList order; oracle
-    // sweep-world-y1 y-artsys: the second artillery's room)
+    // systemKey[id]: for artillery the one made last (AddSystem and RemoveSystem re-key in vSystemList order, as in the
+    // original)
     fun system(ship: Ship, id: Int): AbstractSystem? =
         if (id == 11) HsShipLuaState.systemList(ship).lastOrNull { nativeSystemId(it) == id } else ship.systems.firstOrNull { nativeSystemId(it) == id }
 
@@ -148,7 +148,7 @@ object LuaShipApi {
         LuaReg.method(A.M_ShipManager_GetMissileCount, LuaMethod { ret.num(ship().missilesCount) })
 
         // blueprint
-        LuaReg.obj(A.A_ShipManager_myBlueprint, ObjGet { xyz.znix.xftl.hs.render.HsSwitchShip.myBlueprint(it as Ship) }) // the player's own copy (round 14 UI)
+        LuaReg.obj(A.A_ShipManager_myBlueprint, ObjGet { xyz.znix.xftl.hs.render.HsSwitchShip.myBlueprint(it as Ship) }) // the player's own copy
         LuaReg.str(A.A_ShipBlueprint_layoutFile, StrGet { (it as ShipBlueprint).layout })
         LuaReg.str(A.A_ShipBlueprint_imgFile, StrGet { (it as ShipBlueprint).img })
         LuaReg.str(A.A_ShipBlueprint_blueprintName, StrGet { (it as ShipBlueprint).name })

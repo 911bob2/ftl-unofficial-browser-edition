@@ -12,7 +12,7 @@ import xyz.znix.xftl.weapons.AbstractProjectileWeaponInstance
 import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 
 /**
- * Parity sweep S2 (saves, Continue and run determinism): states a save and Continue keep as the original's load does
+ * Saves, Continue and run determinism: states a save and Continue keep as the original's load does
  * (WorldManager::LoadGame 1.6.9 0x5f8180, ShipManager::ImportShip 0x4a7530, CrewAnimation::LoadState 0x46dfa0), the
  * original's autosave points (CommandGui::OnLoop's event box edge) and a save naming content the game files lack.
  * GameplayParityShell6Checks has the earlier state matrix (combat, hazards, drones, hacking, mind control, cloak, ASB,
@@ -65,8 +65,7 @@ internal object GameplaySavePsS2Checks {
     /**
      * An enemy jumping away at the save: ShipManager::ExportShip writes its jump flag and the jump tracker's time, and
      * ImportShip (1.6.9 0x4a7530) runs JumpLeave again for it and puts the tracker time back (+0x4ac), so after
-     * Continue it goes on leaving and is gone when its 2 s are over. Before ps-s2 an escape started its 2 s again and
-     * Hyperspace's <instantEscape> (no escape timer) stopped leaving.
+     * Continue it goes on leaving and is gone when its 2 s are over.
      */
     private fun escapeMidJump(main: MainGame, container: GameContainer, instant: Boolean): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -196,8 +195,8 @@ internal object GameplaySavePsS2Checks {
     /**
      * An artillery burst saved between two shots (the flagship's ARTILLERY_BOSS_1 fires three): ArtillerySystem's
      * ProjectileFactory::LoadState (1.6.9 0x40eab0, from ShipManager::ImportBattleState) restores the volley and the
-     * original takes every shot's fire location from the mount, so the rest of the burst leaves after Continue. Ours did
-     * not save the mount the burst left from, and the next shot after the load had no spawn position.
+     * original takes every shot's fire location from the mount, so the rest of the burst leaves after Continue. The save
+     * keeps the mount the burst left from, so the next shot after the load has its spawn position.
      */
     private fun artilleryMidBurst(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container, "PLAYER_SHIP_FED")
@@ -285,10 +284,10 @@ internal object GameplaySavePsS2Checks {
     }
 
     /**
-     * O-C3-6: a projectile's CustomDamageDefinition is saved by index (ProjectileFactory::SaveProjectile hook,
+     * A projectile's CustomDamageDefinition is saved by index (ProjectileFactory::SaveProjectile hook,
      * CustomDamage.cpp), which follows the order the blueprints were parsed in. Our own format also names the weapon
      * whose definition it is, so a save keeps its definition when that order changes (another mod order, an engine
-     * that parses in another order: ps-c3 changed ours).
+     * that parses in another order).
      */
     private fun customDamageOwner(): String {
         if (!xyz.znix.xftl.hs.HS.active) return "custom damage: vanilla"
@@ -305,7 +304,7 @@ internal object GameplaySavePsS2Checks {
         val back = xyz.znix.xftl.hs.weapons.HsProjectileExt()
         xyz.znix.xftl.hs.weapons.HsProjectileExt.load(back, elem)
         check(back.def === def) { "The saved definition of ${def.owner} came back as ${back.def.owner}" }
-        // A save without the name (before ps-s2, or a script's definition): the index, as HS reads it.
+        // A save without the name (an older save, or a script's definition): the index, as HS reads it.
         node.removeAttribute("defOwner")
         node.setAttribute("def", def.idx.toString())
         val old = xyz.znix.xftl.hs.weapons.HsProjectileExt()

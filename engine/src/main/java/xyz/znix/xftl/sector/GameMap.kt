@@ -417,7 +417,7 @@ class GameMap private constructor(df: Datafile, private val eventManager: EventM
         // StarMap::GenerateMap (0x5f8ca0) and GenerateEvents (0x5f6540).
         val hs = if (eventManager.hs != null) game else null
         var layoutSeed = storedLayoutSeed
-        // Diagnostics: a native capture's layout seed (BrowserEngine.newRunLayout), used once for the first sector.
+        // Diagnostics: a layout seed set by BrowserEngine.newRunLayout, used once for the first sector.
         if (layoutSeed == null && !tutorial) { layoutSeed = ftl.browser.NativeRandom.layoutSeedOverride; ftl.browser.NativeRandom.layoutSeedOverride = null }
         if (hs != null && layoutSeed == null && !tutorial && xyz.znix.xftl.hs.sector.HsSeeds.enabled)
             layoutSeed = hsNextSectorSeed(sectorInfo)
@@ -441,9 +441,9 @@ class GameMap private constructor(df: Datafile, private val eventManager: EventM
     }
 
     /**
-     * AchievementTracker's "ruwen" flag: ShipManager::AddCrewMember (1.6.9 0x49c4f0) sets it when a crew blueprint named
+     * AchievementTracker's "ruwen" flag: ShipManager::AddCrewMemberFromBlueprint (1.6.9 0x49c4f0) sets it when a crew blueprint named
      * name_Ruwen joins, the way an event's or a store's crew does ([noteBlueprintCrew]); a script's
-     * AddCrewMemberFromString does not (oracle `wp6-map-rock-try3`). Saved with the map.
+     * AddCrewMemberFromString does not (as in the original). Saved with the map.
      */
     var browserRuwen = false
 
@@ -470,7 +470,7 @@ class GameMap private constructor(df: Datafile, private val eventManager: EventM
         return browserRuwen && crew.any { it.blueprint.name == "crystal" }
     }
 
-    /** X29 (both engines): the ROCK_CRYSTAL_BEACON quest label at the Rock homeworld (StarMap::GenerateMap). */
+    /** Both engines: the ROCK_CRYSTAL_BEACON quest label at the Rock homeworld (StarMap::GenerateMap). */
     private fun markCrystalBeacon(game: InGameState, sector: Sector) {
         val found = crystalAlienFound(game)
         if (sector.type.name != "ROCK_HOME" || !found) return

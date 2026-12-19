@@ -17,7 +17,7 @@ import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
 /**
- * WP6 events: the Lua view of a created event. A LocationEvent is the engine's [CreatedEvent]; its members read what the
+ * Events: the Lua view of a created event. A LocationEvent is the engine's [CreatedEvent]; its members read what the
  * created event holds (the template's flags, the text and resources the creation drew) and write through to it where the
  * engine reads them again: the text, the choices (their text, requirement, hidden-reward flag and event, AddChoice and
  * RemoveChoice) and the resources (fuel, missiles, drones, scrap, weapon, drone, augment, boarders). The other members
@@ -30,13 +30,15 @@ object LuaAdaptersWP6Events {
 
     // ---------------------------------------------------------------------------------------------------- views
 
-    /** A ResourceEvent of a created event: slot 0 is `stuff`, 1 is `reward`, 2 a ChoiceBox's own `rewards`. */
-    /** A ResourceEvent of [ev]; [box]: the choice box's copy (ChoiceBox.rewards, ChoiceText.rewards), whose scrap shows the
-     * scrap augments (WorldManager::CreateChoiceBox hook, CustomAugments.cpp). */
+    /**
+     * A ResourceEvent of the created event [ev]: [slot] 0 is `stuff`, 1 is `reward`, 3 an all-zero one (a hidden-reward
+     * choice, the implicit "Continue..."). [box]: the choice box's copy of slot 0 (ChoiceBox.rewards, ChoiceText.rewards),
+     * whose scrap shows the scrap augments (WorldManager::CreateChoiceBox hook, CustomAugments.cpp).
+     */
     class ResView(@JvmField val ev: CreatedEvent, @JvmField val slot: Int, @JvmField val box: Boolean = false) : LuaTyped { override val luaType get() = A.T_ResourceEvent }
 
     /** The box copy's scrap: scrap + scrap * the choice-text scrap fraction, unless the event disables scrap augments
-     * (oracle sweep-world-yscrap with showScrapCollectorScrap: 20 -> 22, 30 -> 33). */
+     * (as in the original). */
     private fun boxScrap(ev: CreatedEvent, scrap: Int): Int {
         if (scrap <= 0) return scrap
         val g = game() ?: return scrap
@@ -137,7 +139,7 @@ object LuaAdaptersWP6Events {
         resBool(A.A_ResourceEvent_cloneable) { r -> r.ev.template.removedCrew.firstOrNull()?.clone == true }
         objAttr<ResView>(A.A_ResourceEvent_cloneText, { r -> LuaViews.cached(r, A.A_ResourceEvent_cloneText) { _ -> stored(r.ev, r.slot * SLOT + A.A_ResourceEvent_cloneText) } },
             { r, v -> copyText(v, stored(r.ev, r.slot * SLOT + A.A_ResourceEvent_cloneText)) })
-        // crewType is a field of its own in the oracle: "" for an event that hands out crew (crewBlue has the race)
+        // crewType is a field of its own in the original: "" for an event that hands out crew (crewBlue has the race)
         strAttr<ResView>(A.A_ResourceEvent_crewType, { r -> (extra(r.ev)[xKey(r, A.A_ResourceEvent_crewType)] as? String) ?: "" },
             { r, v -> xPut(r, A.A_ResourceEvent_crewType, v) })
         // the items: engine blueprints
@@ -158,7 +160,7 @@ object LuaAdaptersWP6Events {
             (extra(r.ev)[xKey(r, A.A_ResourceEvent_crewBlue)]) ?: (if (r.slot == 0) r.ev.crew?.race else null)
                 ?: LuaViews.cached(r, A.A_ResourceEvent_crewBlue) { _ -> LuaStructs.create(A.T_CrewBlueprint) }
         }, { r, v -> xPut(r, A.A_ResourceEvent_crewBlue, v) })
-        // Defaults as the oracle reads them: a plain event holds -1 in systemId (and, as `stuff`, in upgradeId); the
+        // Defaults as in the original: a plain event holds -1 in systemId (and, as `stuff`, in upgradeId); the
         // counts, intruders and hullDamage of the HS fields are their own (the XML's `<damage>`, `<weapon>` and
         // `<boarders>` do not set them).
         numAttr<ResView>(A.A_ResourceEvent_systemId, { r -> (extra(r.ev)[xKey(r, A.A_ResourceEvent_systemId)] as? Double) ?: -1.0 },
@@ -267,12 +269,12 @@ object LuaAdaptersWP6Events {
         objAttr<CreatedEvent>(A.A_LocationEvent_reward, { e -> LuaViews.cached(e, A.A_LocationEvent_reward) { _ -> ResView(e, 1) } })
         objAttr<CreatedEvent>(A.A_LocationEvent_boarders, { e -> LuaViews.cached(e, A.A_LocationEvent_boarders) { _ -> BoardView(e) } })
         eNum(A.A_LocationEvent_environment, ::envInt)
-        // HS reads 2 ("all") for every event but an ASB's own target
+        // 2 ("all") for every event but an ASB's own target, as in Hyperspace
         eNum(A.A_LocationEvent_environmentTarget, { e -> if (e.template.environment == Beacon.EnvironmentType.PDS) e.template.browserPdsTarget.toDouble() else 2.0 })
         eBool(A.A_LocationEvent_store) { e -> e.template.isStore }
         eBool(A.A_LocationEvent_gap_ex_cleared) { false }
         eNum(A.A_LocationEvent_fleetPosition, ::fleetInt)
-        // `<beacon/>` does not set LocationEvent::beacon (the oracle reads false for it)
+        // `<beacon/>` does not set LocationEvent::beacon (false for it in the original)
         eBool(A.A_LocationEvent_beacon) { false }
         eBool(A.A_LocationEvent_reveal_map) { e -> e.template.revealMap }
         eBool(A.A_LocationEvent_distressBeacon) { e -> e.template.isDistressBeacon }
@@ -425,7 +427,7 @@ object LuaAdaptersWP6Events {
         strAttr<ChoiceTextView>(A.A_ChoiceText_text, { entry(it).text }, { c, v -> entry(c).text = v })
         numAttr<ChoiceTextView>(A.A_ChoiceText_type, { entry(it).type.toDouble() }, { c, v -> entry(c).type = v.toInt() })
         objAttr<ChoiceTextView>(A.A_ChoiceText_rewards, { c ->
-            // the implicit "Continue..." choice leads to an empty event: an all-zero ResourceEvent (oracle sweep-world-y1)
+            // the implicit "Continue..." choice leads to an empty event: an all-zero ResourceEvent (as in the original)
             val ev = entry(c).created ?: return@objAttr (HsEventsLua.currentBoxEvent ?: throw LuaError("this choice has no event"))
                 .let { box -> LuaViews.cached(box, A.A_ChoiceText_rewards + 7_000_000) { _ -> ResView(box, 3) } }
             // a hidden-reward choice shows nothing: slot 3 is an all-zero ResourceEvent

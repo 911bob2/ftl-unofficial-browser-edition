@@ -2,27 +2,18 @@
 
 The website uses one fixed dark FTL design: the official website's space banner,
 logo and honeycomb texture, combined with angular game-style panels and controls.
-There is no appearance picker, color-mode choice or separate Retro interface.
-Legacy theme preferences have no effect. Artwork and the Chakra Petch display font
-are self-hosted; the original game's private fonts/assets are not bundled.
+Artwork and the Chakra Petch display font
+are self-hosted; the original game's fonts and assets are not bundled.
 
 The full banner appears on sign-in and Play; utility screens use the compact
-header and gameplay keeps only its toolbar and canvas. Existing URLs, account
-permissions, game controls and save behavior are preserved.
+header and gameplay keeps only its toolbar and canvas.
 
-## Isolated FTL preview
+## Running a server
 
-In the website worktree, run `npm ci`, `npm run build:web`, then
-`docker build -t ftl-browser-native:ftl-website-ui .` and
-`./tools/StartFtlPreview.ps1`. The preview is http://localhost:8086, container
-`ftl-website-preview`, with separate data under `.build/ftl-website/preview-data/`.
-Initial sign-in details are in its ignored `bootstrap-credentials.txt`; the
-normal first-sign-in password change is required. Existing accounts/saves and
-the 8080/VM deployments are not used by the preview. Run the same script after
-rebuilding to retain preview data; it checks container ownership before replacing it.
+See [Self-hosting](../README.md#self-hosting) in the README.
 
 Asset provenance is recorded in `web/ftl/README.md`; license notices are available
-at `/Licenses`. Browser screenshot/test evidence stays under ignored `.build/`.
+at `/Licenses`.
 
 ## Account permissions
 
@@ -105,8 +96,8 @@ cannot delete their own account.
 **Local-only mode.** No account, and nothing is written to the server. Anonymous
 visitors read exactly what an External user reads, through `/api/public/game/config`
 and `/api/public/game/resources` (engine metadata and the engine resource bundle);
-saves, private assets and every other API still need sign-in. The visitor's own
-`ftl.dat` is cached in this browser as before. Saves use the same device store and
+saves, server game assets and every other API still need sign-in. The visitor's own
+`ftl.dat` is cached in this browser. Saves use the same device store and
 screens as an account ([saves](SAVES.md), "Browser client") without the network: no
 recovery snapshots, and the tab rule for locks. Cookies are not used for saves. The
 browser is asked for persistent storage when the game is launched and the Saves panel
@@ -133,12 +124,12 @@ are cached in account-scoped IndexedDB. Replacement commits only after validatio
 failed and cancelled replacements preserve the previous valid copy.
 
 Play and Tests share the same asset provider. The browser assembles boot resources
-from the local DAT and an independently versioned bundle of reviewed engine-owned
+from the local DAT and an independently versioned bundle of allowlisted engine-owned
 resources. Audio is read lazily from Blob slices. Decoded sounds are held as the Android app holds them
 (`web/audio.mjs`, Android's `MixerCore`): up to 192 MiB counted as 16-bit samples at the file's rate (the browser keeps
 float samples at the output's rate, about 2.2 times that: 300 to 420 MiB at 48 kHz); over that, sounds no source plays,
 waits for or is paused on are dropped, music first, least recently heard first, and decoded again when they next play
-(a large Multiverse track then starts 0.4 to 0.6 s later, as on its first play). A track is decoded only if a music
+(a large Multiverse track then starts a moment later, as on its first play). A track is decoded only if a music
 source still wants it once the engine's step is over, at most two at a time. `tools/engine-resources.json`
 is the explicit redistributable allowlist; no commercial DAT content enters the
 Docker image or that bundle.
@@ -158,15 +149,15 @@ import checks use metadata rather than the restricted manifest.
 
 ## Interfaces and security
 
-- `/api/auth/me` includes canonical `role` and explicit `capabilities`, retaining
-  the existing `admin` field.
+- `/api/auth/me` includes canonical `role`, explicit `capabilities` and the
+  `admin` field.
 - `/api/game/config` returns account-bound compatibility metadata, asset source
   and independent engine-resource identity; it contains no commercial bytes.
-- `/api/game/resources` serves only the reviewed engine bundle to playable accounts.
+- `/api/game/resources` serves only the allowlisted engine bundle to playable accounts.
 - Every private `/api/assets` operation requires Admin or Normal.
 - Every `/api/tests` operation requires Admin, including availability and polling.
 - `/api/mods/files/{id}` serves operator-placed Hyperspace files to every playable role and never Multiverse; see
-  `docs/MODS.md`.
+  [MODS.md](MODS.md).
 - `/api/saves` (save model 3, [SAVES.md](SAVES.md)): up to 30 saves per account, each holding its unlocks and run, with
   revisions, per-save locks (`X-FTL-Instance` per tab, `X-FTL-Device` per browser) and snapshots. Saves lists every
   save with its mods badge (none without mods), a status badge only when it differs from the list's own line ("Synced
@@ -207,7 +198,7 @@ The game bar's **Zoom** menu (`web/zoom-setting.mjs`, `web/zoom.mjs`; its button
 on, the same menu has the minimap's options: Minimap, its size (Small, Medium, Large) and Move it back top right.
 
 The bar itself is Zoom, Layout, **Debug** (a menu with Debug logging and Mark issue, which most games never need),
-Save, Fullscreen and Save and close (and Console while the debug console is on): two rows at a phone's width.
+Save, Fullscreen, Save and close and, in fullscreen, Hide header (and Console while the debug console is on): two rows at a phone's width.
 The rules and numbers are the Android app's ([ANDROID.md](ANDROID.md#pinch-to-zoom)):
 
 - Touch: the first finger is held back until it moves 2.5 % of the canvas's height, is held 0.15 s or lifts, then the
@@ -222,27 +213,18 @@ The rules and numbers are the Android app's ([ANDROID.md](ANDROID.md#pinch-to-zo
 - The minimap (while zoomed) is the game's picture copied each frame onto a small canvas, the part in view framed, beside
   a bar to drag it by (its place is kept; below the map in the top half, above it in the bottom half) and a 1× button; a click or finger on the picture moves the view there. Its
   pointers never reach the game.
-- Off, there is no zoom object at all: the canvas has no transform, no `touch-action`, and every pointer goes as before.
+- Off, there is no zoom object at all: the canvas has no transform, no `touch-action`, and every pointer goes as without the setting.
 
 Checked by `tests/zoom-ui.mjs` in `tests/menus.mjs` (Chromium with real touch input, Firefox with the mouse and Ctrl+wheel).
 
 ## Verification and recovery
 
-Mutating acceptance scripts require disposable fixtures. Focused coverage lives
+Mutating test scripts require disposable fixtures. Focused coverage lives
 in `tests/accounts.mjs`, `tests/account-recovery.mjs`, `tests/session-ui.mjs`,
 `tests/dat.mjs` and `tests/website-ui.mjs`. The packaged seven groups and authenticated
-launcher acceptance also exercise existing engine/save/diagnostic behavior.
-Keep real DATs, browser profiles, screenshots, credentials and traces in ignored
-`.build/`; do not commit them.
+launcher tests also exercise existing engine/save/diagnostic behavior.
 
-Recovery must preserve these role restrictions. An older image using the broad
-Play policy is unsafe after External user accounts exist. The website recovery
-image retains the current authorization and deletion services with the previous
-website. External importing can be temporarily unavailable during recovery;
-server assets remain denied. Use the same environment's persistent database,
-encryption keys, saves, settings and matching private assets.
-
-Stop the service before operator recovery. `dotnet Ftl.Server.dll recover-admin`
+`dotnet Ftl.Server.dll recover-admin`
 selects an existing canonical administrator that is not pending deletion; an
 optional username chooses one explicitly. It never creates or promotes an account.
 The one-time credential is written privately to `/data/admin-recovery.txt`.

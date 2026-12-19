@@ -78,7 +78,7 @@ class BrowserAchievementProgress(private val game: InGameState) {
     private fun playerCrewCount(): Int {
         // Count owned crew anywhere, including crew still eligible for cloning.
         // The native factory excludes deaths once their death animation starts,
-        // unless clone-ready. Do not use physical home-ship occupancy or allegiance.
+        // unless clone-ready; physical home-ship occupancy and allegiance do not count.
         val crew = (game.player.crew + (game.enemy?.crew ?: emptyList()) +
             (game.player.clonebay?.queue ?: emptyList())).filterIsInstance<LivingCrew>().distinct()
         return crew.count { it.ownerShip === game.player &&

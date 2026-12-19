@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 const admin=document.body.dataset.role==='admin';
 const external=document.body.dataset.role==='external-user';
 const needsEngine=id=>!['units','server'].includes(id);
-// The Tests page's temporary runs stand for the reference captures' setup: no first-start language list (LanguageJs).
+// The Tests page's temporary runs skip the first-start language list (LanguageJs).
 window.ftlTestRuns=true;
 const errorText=e=>{const m=e?.message;return m&&m!=='null'?m:(e==null?'Unknown error':String(e))||'Unknown error';};
 const uploadPrompt='Upload ftl.dat in Local game files to run engine tests and benchmarks.';
@@ -176,7 +176,7 @@ async function boot(ae,mods=null,label='the temporary engine'){
  engine=await loadGame({canvas:$('game'),manifest:launch?.manifest??manifest,fetchBoot:launch?.fetchBoot??fetchBoot,fetchEngine:assets.fetchEngine,fetchAudio:launch?.fetchAudio??assets.fetchAudio,mods:launch?.overlay??null,onProgress:status,onSave:()=>{},ae,audioContext,closeAudioContext:false});engine.suspend(true);window.diagnosticSeed('71');$('preview-empty').hidden=true;$('preview-status').textContent='Temporary run';
 }
 // The campaign's AE and vanilla halves (tests/baseline.mjs BASELINE_CAMPAIGN): ?campaign=ae or ?campaign=vanilla runs that
-// half alone on the page's first engine: a second Multiverse engine start in one page adds several GB within seconds.
+// half alone on the page's first engine: a second Multiverse engine start in one page takes a lot of memory at once.
 const campaignHalves=()=>{const half=new URLSearchParams(location.search).get('campaign');return half==='ae'?[true]:half==='vanilla'?[false]:[true,false];};
 const probes={mechanics:'mechanicsProbe',progress:'progressProbe',combat:'combatProbe',interaction:'interactionProbe',warnings:'warningsProbe','gameplay-options':'optionsProbe','gameplay-parity':'gameplayParityProbe','ae-mode':'aeProbe',drones:'droneProbe',unlocks:'unlockProbe',achievements:'achievementProbe',tutorial:'tutorialProbe','tutorial-isolation':'tutorialIsolationProbe','tutorial-gates':'tutorialGatesProbe','tutorial-adapter':'tutorialAdapterProbe','tutorial-overlay':'tutorialOverlayProbe','tutorial-entry':'tutorialEntryProbe','tutorial-encounters':'tutorialEncountersProbe','tutorial-play':'tutorialPlayProbe','hud-layout':'hudLayoutChecks'};
 // Browser modules: checks of the page's own code with in-memory inputs only (no saves, account, mod library or storage).
@@ -185,14 +185,14 @@ const unitCases=[['Audio clock',audioClockChecks],['Frame pacing',framePacingChe
  ['Save sync rules',async()=>{const [{loadSaveCore},{saveSyncChecks}]=await Promise.all([import('./savecore.mjs'+version),import('./self-tests-saves.mjs'+version)]);return saveSyncChecks({core:await loadSaveCore(version),assert:pageAssert});}],
  ['Mod merge',async()=>{const m=await import('./self-tests-mods.mjs'+version);return (await m.appendChecks({assert:pageAssert,load:loadVector}))+'\n'+(await m.f1Checks({assert:pageAssert,load:loadVector}));}],
  ['Mod Lua patch scripts',async()=>{const m=await import('./self-tests-mods.mjs'+version);return (await m.luaCaseChecks({assert:pageAssert,load:loadVector}))+'\n'+(await m.l1Checks({assert:pageAssert,load:loadVector}));}]];
-// Hyperspace / Multiverse: the vanilla probes again on the mod's data (each on a fresh engine, as the packaged p-F2/p-F3 modes)
+// Hyperspace / Multiverse: the vanilla probes again on the mod's data (each on a fresh engine, as in the Hyperspace and Multiverse runs)
 // and the Hyperspace probes of tests/hs-*.mjs that need nothing but the mod files.
 const gameplayRules=[['Mechanics','mechanicsProbe'],['Targeting & final sector','combatProbe'],['Shield & battle drones','droneProbe'],['Desktop weapons','interactionProbe'],
  ['Gameplay parity','gameplayParityProbe'],['Run statistics','progressProbe'],['Achievements','achievementProbe'],['Ship unlocks','unlockProbe']];
 const modParts={'mv-weapons':['hsWeaponsProbe',['units','weapons','drones','pinpoint']],'mv-systems':['hsSystemsProbe',['units']],'mv-crew':['hsCrewUiProbe',['move','tooltip','clone','lua']],'mv-hazards':['hsWp1Probe',['chains','scene']]};
 /** Let the engine run its frames until it is back at the main menu (a probe part may end in a transition), at most 10 s. */
 async function settleMenu(){engine.suspend(false);try{const end=performance.now()+10000;while(JSON.parse(engine.debugSnapshot()).state!=='MainMenuState'){if(cancelled)throw new DOMException('Stopped','AbortError');if(performance.now()>end)throw Error('The engine did not return to the main menu');await sleep(100);}}finally{engine.suspend(true);}}
-/** The capability report and modded saves (tests/hs-core.mjs); for Multiverse also its hyperspace.xml values, read by hand from that file. */
+/** The capability report and modded saves (tests/hs-core.mjs); for Multiverse also the values of its hyperspace.xml. */
 function hsCore(multiverse){
  const report=JSON.parse(window.hsCapabilityReport());
  if(!report.modded||!report.hyperspace)throw Error('The mod data did not load: modded '+report.modded+', hyperspace '+report.hyperspace);
@@ -261,7 +261,7 @@ async function run(ids,resumeId=null){
     else if(id==='crash-sweep'){const [from,count]=(new URLSearchParams(location.search).get('crashsweep')??'').split(',').map(Number),n=window.crashSweepCount();for(let i=from||0;i<(count?Math.min(n,(from||0)+count):n);i++)if(await record(label+' · '+window.crashSweepName(i),()=>window.crashSweepProbe(i))===undefined)await boot(true,suite.mods??null,label);/* an engine that threw is not fit for the next case */}
     else if(id==='ability-sweep'){const [from,count]=(new URLSearchParams(location.search).get('abilitysweep')??'').split(',').map(Number),n=window.abilitySweepCount();for(let i=from||0;i<(count?Math.min(n,(from||0)+count):n);i++){console.log('TEST ability-sweep case '+i+'/'+n+' '+window.abilitySweepName(i)+' heap '+Math.round((performance.memory?.usedJSHeapSize??0)/1048576)+' MB');if(await record(label+' · '+window.abilitySweepName(i),()=>{try{const r=window.abilitySweepProbe(i);console.log('TEST ability-sweep result '+String(r).slice(0,800));return r;}catch(e){console.log('TEST ability-sweep FAILED '+String(e?.message??e).slice(0,2000));throw e;}})===undefined)await boot(true,suite.mods??null,label);}/* an engine that threw is not fit for the next case */}
     else if(id==='unit-sweep'){const [from,count]=(new URLSearchParams(location.search).get('unitsweep')??'').split(',').map(Number),n=window.unitSweepCount();for(let i=from||0;i<(count?Math.min(n,(from||0)+count):n);i++){console.log('TEST unit sweep '+(i+1)+'/'+n+' '+window.unitSweepName(i));/* a progress line per case for the runner's log */if(await record(label+' · '+window.unitSweepName(i),()=>window.unitSweepProbe(i))===undefined)await boot(true,suite.mods??null,label);}/* an engine that threw is not fit for the next case */}
-    else if(id==='ship-sweep'){const [from,count]=(new URLSearchParams(location.search).get('shipsweep')??'').split(',').map(Number),n=window.shipSweepCount();const trace=new URLSearchParams(location.search).has('shipsweeptrace');if(!from)await record(label+' · oracle systems',()=>window.shipSweepDump('checks'));for(let i=from||0;i<(count?Math.min(n,(from||0)+count):n);i++)if(await record(label+' · '+window.shipSweepName(i),()=>{if(trace)window.shipSweepTrace(true);return window.shipSweepProbe(i);})===undefined)await boot(true,suite.mods??null,label);/* an engine that threw is not fit for the next case */}
+    else if(id==='ship-sweep'){const [from,count]=(new URLSearchParams(location.search).get('shipsweep')??'').split(',').map(Number),n=window.shipSweepCount();const trace=new URLSearchParams(location.search).has('shipsweeptrace');if(!from)await record(label+' · systems against the original',()=>window.shipSweepDump('checks'));for(let i=from||0;i<(count?Math.min(n,(from||0)+count):n);i++)if(await record(label+' · '+window.shipSweepName(i),()=>{if(trace)window.shipSweepTrace(true);return window.shipSweepProbe(i);})===undefined)await boot(true,suite.mods??null,label);/* an engine that threw is not fit for the next case */}
     else if(id==='encounters'){const [from,count]=(new URLSearchParams(location.search).get('encounters')??'').split(',').map(Number),all=window.encounterList().split('\n');for(const name of count?all.slice(from,from+count):all)if(await record('Encounter '+name,()=>window.encounterProbe(name,6))===undefined)await boot(true);/* an engine that threw is not fit for the next case */}
     else{const ships=window.shipList().split('\n');for(const ship of ships)for(let difficulty=0;difficulty<3;difficulty++)await record(ship+' · difficulty '+difficulty,()=>window.probe(ship,difficulty));}
    }

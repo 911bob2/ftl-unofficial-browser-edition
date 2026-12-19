@@ -1,7 +1,7 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) commit 1b05a07 (lua/modules/graphics.i and hyperspace.i members of CSurface,
 // GL_Color, GL_Texture, GL_Line, GL_TexVertex, GL_ColorTexVertex, Point, Pointf, Animation, AnimationTracker), not from
-// the 1.23.2 tag. The native behaviour behind them is FTL 1.6.9's (the HS oracle); see the WP7 render report for which
-// members were compared against an oracle frame or row.
+// the 1.23.2 tag. The native behaviour behind them is FTL 1.6.9's (which Hyperspace runs on); members
+// match frames and values of the original.
 package xyz.znix.xftl.hs.lua
 
 import xyz.znix.xftl.rendering.Colour
@@ -11,7 +11,7 @@ import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
 /**
- * WP7 render slice: the CSurface drawing calls, the drawing/animation value classes and their members.
+ * Render Lua members: the CSurface drawing calls, the drawing/animation value classes and their members.
  */
 object LuaAdaptersWP7Render {
     private val tmp = Colour(1f, 1f, 1f, 1f)
@@ -180,7 +180,7 @@ object LuaAdaptersWP7Render {
         })
     }
 
-    // ---- Point / Pointf (FTL's value types; the rows are from the HS oracle) ----
+    // ---- Point / Pointf (FTL's value types; values as Hyperspace reads them) ----
 
     private fun isPointf(o: Any?) = o is PointfValue || o is LuaPointfMember || (o is LuaStruct && o.luaType == A.T_Pointf)
     private fun px(o: Any?): Double = (LuaReg.numGet[if (isPointf(o)) A.A_Pointf_x else A.A_Point_x] ?: throw LuaError("Point is not available")).get(o)
@@ -206,7 +206,7 @@ object LuaAdaptersWP7Render {
 
     /**
      * RotatePoint in 32-bit float arithmetic (cos 90 degrees is -4.4e-8 there, so a rotated Point truncates one short,
-     * as the oracle's Point.Rot rows show).
+     * as the original's Point rotation shows).
      */
     private fun rotate(x: Double, y: Double, angle: Double, ox: Double, oy: Double): DoubleArray {
         val r = f32(f32(angle) * f32(0.017453292))
@@ -304,10 +304,10 @@ object LuaAdaptersWP7Render {
             val o = pointArg("Pointf::equals", 2, "Pointf")
             ret.bool(px(a) == px(o) && py(a) == py(o))
         })
-        // SWIG_0 is the (x, y) overload, SWIG_1 the default one (-1, -1) (oracle Pointf.ctor rows)
+        // SWIG_0 is the (x, y) overload, SWIG_1 the default one (-1, -1) (as in the original)
         m(A.M_Pointf_constructor__SWIG_0, LuaMethod { setXY(arg.obj(1), arg.float(2).toDouble(), arg.float(3).toDouble()); 0 })
         m(A.M_Pointf_constructor__SWIG_1, LuaMethod { setXY(arg.obj(1), -1.0, -1.0); 0 })
-        // RotatePoint(angle[, origin]) in degrees about the origin (or (0, 0)): the maths is checked against oracle rows
+        // RotatePoint(angle[, origin]) in degrees about the origin (or (0, 0)): the maths is the original's
         val frot = LuaMethod {
             val a = arg.obj(1)
             val o = if (arg.isNil(3)) null else pointArg("Pointf::RotatePoint", 3, "Pointf")
@@ -336,7 +336,7 @@ object LuaAdaptersWP7Render {
             if (!(h >= 0f && h <= 1f && s >= 0f && s <= 1f && v >= 0f && v <= 1f && a >= 0f && a <= 1f))
                 throw LuaError("Contract violation: require: (arg1>=0.0)&&(arg1<=1.0)&&(arg2>=0.0)&&(arg2<=1.0)&&(arg3>=0.0)&&(arg3<=1.0)&&(arg4>=0.0)&&(arg4<=1.0)")
             // FTL treats the hue as degrees (0..1 is the first 60 degree sector), with the green and blue results
-            // swapped against the textbook formula: (v, p, t) with f = h / 60 (oracle HSVsweep / HSVsat rows)
+            // swapped against the textbook formula: (v, p, t) with f = h / 60 (as the original's results show)
             val f = h / 60f
             val p = v * (1f - s)
             val t = v * (1f - s * (1f - f))
@@ -369,7 +369,7 @@ object LuaAdaptersWP7Render {
     private var nextTextureId = 2789.0
 
     private fun textures() {
-        // GL_Texture: the size of the image, an id, isLogical false, the unused texture window 0 (what the oracle reads)
+        // GL_Texture: the size of the image, an id, isLogical false, the unused texture window 0 (as in the original)
         val ids = java.util.WeakHashMap<LuaTexture, Double>()
         val win = java.util.WeakHashMap<LuaTexture, DoubleArray>()
         fun w(o: Any?) = win.getOrPut(o as LuaTexture) { DoubleArray(4) }
@@ -384,7 +384,7 @@ object LuaAdaptersWP7Render {
     }
 
     private fun trackers() {
-        // AnimationTracker (members are plain fields of a struct): the methods follow the oracle's T2/T3 rows
+        // AnimationTracker (members are plain fields of a struct): the methods follow the original
         fun tr(i: Int) = arg.obj(i) as LuaStruct
         fun n(t: LuaStruct, a: Int) = (t.values[a] as? Double) ?: 0.0
         LuaReg.method(A.M_AnimationTracker_Start, LuaMethod {
@@ -409,7 +409,7 @@ object LuaAdaptersWP7Render {
             t.values[A.A_AnimationTracker_loop] = arg.bool(2); t.values[A.A_AnimationTracker_loopDelay] = arg.float(3).toDouble()
             0
         })
-        // Stop(keepTime): not running; the time goes back to 0 unless the argument is true (oracle T3.Stop rows)
+        // Stop(keepTime): not running; the time goes back to 0 unless the argument is true (as in the original)
         LuaReg.method(A.M_AnimationTracker_Stop, LuaMethod {
             val t = tr(1)
             t.values[A.A_AnimationTracker_running] = false

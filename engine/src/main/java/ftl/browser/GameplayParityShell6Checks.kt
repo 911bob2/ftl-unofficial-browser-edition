@@ -19,7 +19,7 @@ import xyz.znix.xftl.systems.MainSystem
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Round 6, Save and close: what a save followed by a reload keeps, state by state.
+ * Save and close: what a save followed by a reload keeps, state by state.
  *
  * Each scenario builds a live game, writes the save XML exactly as the browser does (BrowserXml round trip through
  * MainGame.loadSavedGame) and compares a digest of the live objects before and after, plus the XML written by the
@@ -385,9 +385,8 @@ internal object GameplayParityShell6Checks {
      * A jump in progress. Every save (the arrival and battle autosaves, Save, Save and close, a hidden page, Android's
      * onPause) goes through MainGame.writeRunSave, which first completes the jump like the native save does
      * (WorldManager::SaveGame 1.6.14 0x61a3a0 -> CheckForNewLocation(1) 0x619fc0; 1.6.9 0x5f5410 -> 0x5f4fa0): the run
-     * is saved at the new beacon with the fuel spent once, as the original's Continue shows it (native capture
-     * scan-progress save-svD: the destination, FTL at 0, the arrival event). Before ps-s2 only Save and close settled,
-     * and any other save in the 2 s jump-out held the old beacon with the fuel already spent.
+     * is saved at the new beacon with the fuel spent once, as the original's Continue shows it (the
+     *    destination, FTL at 0, the arrival event).
      */
     private fun jump(main: MainGame, container: GameContainer): String {
         fun begin(): Triple<InGameState, Int, Int> {

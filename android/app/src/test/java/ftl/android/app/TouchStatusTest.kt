@@ -12,7 +12,7 @@ import xyz.znix.xftl.hs.HsConfig
 /**
  * The touch status bar's hull colour is the desktop bar's: ShipStatus::RenderHealth's point steps (above 19 green,
  * above 9 yellow), and under Hyperspace its playerHpColorFix by the hull fraction (HullNumbers.cpp: above 0.65 green,
- * above 0.32 yellow). Before, the touch bar split the maximum in thirds, which differs from both on hulls other than 30.
+ * above 0.32 yellow). A thirds rule (the maximum split in three) differs from both on hulls other than 30.
  */
 class TouchStatusTest {
     private var wasActive = false
@@ -54,7 +54,7 @@ class TouchStatusTest {
             }
             assertSame("hull $hull of $max", want, hullBarColour(hull, max))
         }
-        // a value the old thirds coloured differently: 16 of 25 is 0.64, yellow (the thirds gave green)
+        // a value a thirds rule colours differently: 16 of 25 is 0.64, yellow (thirds would give green)
         assertSame(Constants.SHIP_HEALTH_MED, hullBarColour(16, 25))
     }
 }

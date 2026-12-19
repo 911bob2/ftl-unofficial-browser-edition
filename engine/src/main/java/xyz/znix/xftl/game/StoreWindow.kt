@@ -29,11 +29,10 @@ class StoreWindow(
 
     // Touch ergonomics: scale up 1.2x like the map windows. As with
     // ShipWindow, window + right-hand info panel is ~1120px scaled, so
-    // pull the group left. Vertical: -50 because the close button
-    // hangs below the declared rect (vanilla y 472 vs height 423),
-    // raised to -70 after on-device feedback so it keeps a comfortable
-    // margin from the screen bottom when scaled (same issue as
-    // JumpWindow's CANCEL button).
+    // pull the group left. Vertical: -70 on touch, as the close button
+    // hangs below the declared rect (vanilla y 472 vs height 423); -70
+    // keeps the close button clear of the screen's bottom when scaled
+    // (as with JumpWindow's CANCEL button).
     // Desktop: CommandGui's constructor (0x00538710) places storeScreens with the ship windows, and its
     // CommandGui::OnLanguageChange moves both by the widest system levels box (ShipWindow.storeScreensX): this window
     // at (335,85) in English vanilla, 10 further left under Multiverse.
@@ -82,7 +81,7 @@ class StoreWindow(
         sellUI = true
         // Touch placement for the sell drop box: vanilla floats it left
         // of the window, which the touch group shift throws off-screen.
-        // There's no spare VERTICAL room around the window (user), but
+        // There's no spare VERTICAL room around the window, but
         // the info panel's column is free - park the box there, anchored
         // ~16px above the screen bottom. The info panel is empty while a
         // blueprint is being dragged, which is exactly when the box
@@ -420,8 +419,8 @@ class StoreWindow(
     /**
      * The buy tab's info boxes ([info] draws them) for the picked item (touch, with the BUY box under the description)
      * or the hovered one. [narrow]: the item boxes (weapons, drones, augments, resources, crew; on the touch layout also
-     * the repairs) are 323 wide, a system's 333 (1.6.14 ps-w3-van s-h-weap1, s-h-fuel against s-h-sys1; oracle ps-w3-mv
-     * i-h-weap1 932..1254 under Multiverse).
+     * the repairs) are 323 wide, a system's 333 (as in 1.6.14; 932..1254 under
+     * Multiverse).
      */
     private fun drawBuyInfo(g: Graphics, narrow: Boolean, info: () -> Unit) {
         val width = infoPanel.customWidth
@@ -552,8 +551,8 @@ class StoreWindow(
      * WeaponStoreBox::CanHold (1.6.14 0x518ef0 -> 0x53d2d0): an empty box that takes a weapon, the over-capacity box
      * left out: a weapon box (they exist with a weapons system) or a cargo box, Hyperspace's extra cargo boxes included.
      * Hyperspace's multipleOverCapacity does not change it: it hooks only Equipment::IsCompletelyFull (0x53d360), which
-     * only the event rewards ask (CustomEquipment.cpp). Multiverse's store refuses a weapon with a full hold (oracle
-     * session r29oc-full: the click buys nothing, the tooltip says the cargo is full), so a purchase never meets a
+     * only the event rewards ask (CustomEquipment.cpp). Multiverse's store refuses a weapon with a full hold (in the
+     * original the click buys nothing, the tooltip says the cargo is full), so a purchase never meets a
      * full ship. StoreBox::OnLoop (0x51d7c0) makes the box inactive with it.
      */
     private fun canHoldWeapon(): Boolean {
@@ -918,7 +917,7 @@ class StoreWindow(
                         textColour
                     )
 
-                    // Measured against the original's CrewStoreBox sprites.
+                    // As in the original's CrewStoreBox sprites.
                     val yOffset = when (crew.race.name) {
                         "rock" -> -6
                         "mantis", "crystal" -> -10
@@ -1400,7 +1399,7 @@ class StoreWindow(
             crewNameFont.drawStringCentred(pos.x + 2f, pos.y + 61f, 96f, if (box.mysteryItem) "?" else crew.name, textColour)
             if (!box.mysteryItem) {
                 val yOffset = when (crew.race.name) { "rock" -> -6; "mantis", "crystal" -> -10; else -> -5 }
-                // A race whose art the engine cannot resolve yet (HS animBase: statcrew) is reported, not fatal.
+                // A race whose art the engine cannot resolve (HS animBase) is reported, not fatal.
                 try {
                     crew.drawPortrait(pos.x + (96 - 35 * 2) / 2 + 3, pos.y + yOffset, 2f)
                 } catch (e: Exception) {
@@ -1446,10 +1445,10 @@ class StoreWindow(
                 is xyz.znix.xftl.augments.AugmentBlueprint -> infoPanel.drawAugment(bp)
                 is xyz.znix.xftl.systems.SystemBlueprint -> { infoPanel.drawDescriptionBoxSystem(bp); infoPanel.drawSystemPowerBox(g, bp, bp.startPower, 0) }
                 else -> box.crew?.let {
-                    // A race whose art the engine cannot resolve yet (HS <animSheet>: statcrew) is reported, not fatal.
+                    // A race whose art the engine cannot resolve (HS <animSheet>) is reported, not fatal.
                     try {
-                        // Hyperspace's custom store sets its crew InfoBox without the original's 40 px lift (oracle
-                        // ps-w3-mv / ps-w3-hs i-h-crew1: from y 159; the crew screen's from 119)
+                        // Hyperspace's custom store sets its crew InfoBox without the original's 40 px lift (in
+                        // Hyperspace from y 159; the crew screen's from 119)
                         infoPanel.drawCrew(g, it, nativeLift = false)
                     } catch (e: Exception) {
                         xyz.znix.xftl.hs.HS.unsupported("crew", "animations", "store info of ${it.race.name}: ${e.message}")
@@ -1478,7 +1477,7 @@ class StoreWindow(
     }
 
     override fun escapePressed() {
-        // The original's store (1.6.14 ps-w3-van w3v-confirm c-after-escape, HS oracle ps-w3-esc x-escape): Escape over
+        // The original's store (1.6.14 and Hyperspace): Escape over
         // the confirm closes the whole store, nothing bought.
         hsConfirm = null
         close()

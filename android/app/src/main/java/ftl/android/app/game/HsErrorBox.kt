@@ -24,7 +24,7 @@ import android.widget.TextView
 /**
  * Hyperspace's start-up error box (docs/HYPERSPACE.md, "Errors"), the same as the website's (web/hs-error-box.mjs):
  * HS's ErrorMessage is SDL_ShowSimpleMessageBox titled "Error" with one OK button. The original shows it before the
- * main menu over a black window and waits; OK, Enter, Escape or Back closes it. Measured from the original's capture:
+ * main menu over a black window and waits; OK, Enter, Escape or Back closes it. As in the original:
  * a 414-unit wide light box, the red error icon, the text and a full-width OK button; its height follows the text.
  */
 object HsErrorBox {

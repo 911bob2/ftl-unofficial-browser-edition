@@ -18,7 +18,7 @@ class EventManager(
     eventFileNames: List<String>
 ) {
     // EventGenerator keeps named events and event lists in separate maps
-    // (+0x60 and +0x44). CreateEvent (0x5dce90) resolves a name to its list
+    // (+0x60 and +0x44). GetEvent (0x5dce90) resolves a name to its list
     // first, so an event that shares a list's name is never produced.
     private val events = HashMap<String, IEvent>()
     private val eventLists = HashMap<String, EventList>()
@@ -33,7 +33,7 @@ class EventManager(
      * ignore-unique mode) and nothing moves it back, so it can't be produced
      * again until the game restarts.
      */
-    private val consumedUniques = LinkedHashSet<Event>() // ordered: saves are byte-stable (WP6 save)
+    private val consumedUniques = LinkedHashSet<Event>() // ordered: saves are byte-stable
     val uniqueEvents: UniqueEventRegistry = object : UniqueEventRegistry {
         override fun isConsumed(event: Event): Boolean = consumedUniques.contains(event)
         override fun consume(event: Event) {
@@ -275,10 +275,10 @@ class EventManager(
      * (0x84b820, 0x849e20): a name an earlier file defined keeps that file's definition. Lists, text lists and sector
      * descriptions are assigned directly (the last one wins). Vanilla's files define no name twice across files;
      * the rule is applied for Hyperspace sessions (MV redefines vanilla events in its own files, which load first).
+     *
+     * True when an earlier file ([earlier]) defined [name] and the file being loaded ([thisFile]) has not: that earlier
+     * definition stays. Otherwise [name] is added to [thisFile].
      */
-    // (the name sets are declared before init, which loads the files)
-
-    /** Whether a definition of [name] from the file being loaded may replace the one in [map]. */
     private fun keepsEarlierFile(name: String, earlier: Set<String>, thisFile: MutableSet<String>): Boolean {
         if (hs == null) return false
         if (name in earlier && name !in thisFile) return true
@@ -286,7 +286,7 @@ class EventManager(
         return false
     }
 
-    /** Diagnostics: the nodes of one more events document (an oracle probe's authored append), both passes. */
+    /** Diagnostics: the nodes of one more events document (an authored append), both passes. */
     fun diagnosticAppend(doc: Document) { loadEvents(doc, true); loadEvents(doc, false) }
 
     private fun loadEvents(doc: Document, resourcePass: Boolean) {
@@ -356,7 +356,7 @@ class EventManager(
         // next_sibling("event"): other children are not entries. A list a mod wrote with only other children (Alder's
         // Additions 2.1.1 AA_SHIP_MVBOSS_HACKER_CRUISER_DESTROYED_CHAOS, an event typed as a list) would be an empty
         // list, which GetEvent divides by (0x5dce90: random % size); it stays unregistered (an empty event where it is
-        // loaded, as before), recorded for the capability report.
+        // loaded), recorded for the capability report.
         val entries = elem.getChildren("event")
         if (entries.isEmpty() && elem.children.isNotEmpty() && HS.modded) {
             HS.unsupported("parse", "events", "eventList $name has no <event> entries (the original divides by zero when it is used)")
@@ -488,7 +488,7 @@ class EventManager(
         if (hsName != null) {
             event.hsName = hsName
             // GetBaseEvent's view: a name an earlier file defined keeps that event ([keepsEarlierFile]), and its
-            // Hyperspace tags with it (oracle hg-fed: MV's BOSS_TEXT_1 keeps its custom fleet over events_boss.xml's).
+            // Hyperspace tags with it (in the original MV's BOSS_TEXT_1 keeps its custom fleet over events_boss.xml's).
             if (hsName !in definedInEarlierFile || hsName in definedInThisFile) {
                 hsEventsByName[hsName] = event
                 hs!!.parseVanillaEventNode(elem, hsName, HsEventParser.baseEventName(hsName))

@@ -16,8 +16,8 @@ import xyz.znix.xftl.sector.SectorType
 import kotlin.random.Random
 
 /**
- * A sector's rarity list as the original takes it (player report MV101: the jump into Multiverse's hacked Union sector,
- * whose list gives mantis_free the rarity 6, ended the run with "Invalid rarity 6").
+ * A sector's rarity list as the original takes it (Multiverse's hacked Union sector, whose list gives mantis_free the
+ * rarity 6).
  * - EventsParser (1.6.14 0x5e8510) reads the first rarityList, every child of it whatever its name, the rarity through
  *   atoi; BlueprintManager::SetRarity (0x60b8e0) stores the value as it is.
  * - The random pick (0x764be0 and its three siblings) takes every blueprint whose rarity is not 0 and weighs it 6 minus

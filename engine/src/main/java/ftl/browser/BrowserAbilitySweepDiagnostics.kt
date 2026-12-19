@@ -26,14 +26,14 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Ability sweep (r27-powers): every crew power, passive stat boost, stat boost definition and augment of the loaded
+ * Ability sweep: every crew power, passive stat boost, stat boost definition and augment of the loaded
  * content, exercised in the engine, failing on any exception, a stuck or invalid state or a save that does not load
- * back the same. The oracle comparison of the same items is the r27-powers driver (tools/hs-oracle, r27-powers.lua);
- * this is the fast exercise the gate keeps running.
+ * back the same. The same items are compared with recorded runs of the original separately; this is the fast
+ * exercise that runs with the other checks.
  *
  * Cases (`abilitySweepProbe(i)`, one record per case in web/diagnostics.mjs):
- * - `races a-b`: per race with a power or passive stat boosts (CustomCrewManager), four copies in a fight as the
- *   oracle driver places them (P player crew at home, J enemy boarder next to it, E enemy crew at home, Q player
+ * - `races a-b`: per race with a power or passive stat boosts (CustomCrewManager), four copies in a fight
+ *   (P player crew at home, J enemy boarder next to it, E enemy crew at home, Q player
  *   boarder next to it, plus a human of each side in each room). Cooldowns full, P and Q press their ready powers
  *   through the crew box button (HsCrewUi.clickButton), E and J left to the AI; 1.5 s, a save and load (every
  *   power's state must come back), one transition by turn (none, the enemy escaping, destroyed, the player jumping
@@ -156,11 +156,11 @@ object BrowserAbilitySweepDiagnostics {
                 if (lua.isNotEmpty()) throw Failure("an engine error inside a Lua call (${lua.joinToString(" | ").take(600)})")
             }
             // Hyperspace features the engine reported as missing while these items ran (a power's animation, a race):
-            // listed, since the data may name what the original lacks too (checked against the data by the report)
+            // listed in the case's notes, since the data may name what the original lacks too
             val gaps = HS.capability.keys - gapsBefore
             // A sprite or animation the items name and the engine found nothing for: an image path with no file, or
             // a power's animation with no <anim> (CrewPowers.anim). Failed unless the loaded data lacks it as well
-            // ([DATA_GAPS]: names checked against the merged Multiverse data, where the original has none either).
+            // ([DATA_GAPS]: names the merged Multiverse data lacks, as the original does).
             // A destroyed ship's gib images missing from the data (MV's mu_fed_bomber names gib1-4 and ships none):
             // ShipGib falls back to the glow path, so the miss shows there; the data has neither file.
             val gib = Regex("""img/ships_glow/.+_gib\d+\.png""")
@@ -288,7 +288,7 @@ object BrowserAbilitySweepDiagnostics {
     /** One crew member as a save must bring it back: race, side, health, and per power its state. */
     private class Snap(val key: String, val health: Float, val powers: List<FloatArray>, val text: String)
 
-    /** Every R27 crew member by name (race, side), in a stable order. */
+    /** Every crew member of the sweep by name (race, side), in a stable order. */
     private fun snapshot(s: InGameState): Map<String, Snap> {
         val out = java.util.TreeMap<String, Snap>()
         for (ship in ships(s)) for (crew in ship.crew) {

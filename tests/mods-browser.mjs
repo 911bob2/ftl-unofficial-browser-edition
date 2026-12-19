@@ -4,7 +4,7 @@
 // Covers: nothing downloads by itself; server and MEGA downloads in several ranges with progress;
 // errors (blocked host, MEGA quota and removed file, bad checksum, interrupted + resume, storage full); local files with
 // any name (another file is kept as a Custom mod); the preset dialog; role rules in the page and on the server; the
-// launch progress; save model 2 (docs/SAVES.md): one list of saves with a mods badge, New save for any setup, "No save
+// launch progress; save model 3 (docs/SAVES.md): one list of saves with a mods badge, New save for any setup, "No save
 // for ..." when launching with mods, modded saves that sync, Rename/Delete/snapshots in the page's own dialogs, fresh
 // data across tabs, vanilla launch unchanged; toggle buttons keep their width; one Launch FTL button ("with mods" when
 // any is enabled); two accounts in one browser (each removes a shared file from its own list; deleting it warns and
@@ -474,7 +474,7 @@ for (const [name, type, options, user] of [['Chromium', chromium, {channel: 'chr
     // the catalogue's Hyperspace file (F1 Content stands in for it: mod "hyperspace"). One warning per start; Run anyway
     // carries on; Enable Hyperspace asks before downloading (sign-in, unreachable catalogue and a failed download each say
     // what to do), puts it first in the picker and carries on; an existing save changes its mods only in its Mods dialog.
-    const shots = (process.env.MODS_SHOTS ?? '.build') + '/hs-warning-' + name + '-'; // MODS_SHOTS: a mounted folder to keep them
+    const shots = (process.env.MODS_SHOTS ?? '.build') + '/hs-warning-' + name + '-'; // MODS_SHOTS: where the screenshots go
     const usesHs = Buffer.from(zipSync({'mod-appendix/metadata.xml': [new TextEncoder().encode('<?xml version="1.0"?>\n<metadata><title>Uses HS</title><version>1</version></metadata>\n'), {level: 6}],
       'data/hyperspace.xml.append': [new TextEncoder().encode('<hullBars><maxHull>20</maxHull></hullBars>'), {level: 6}]}, {mtime: new Date(Date.UTC(2026, 0, 2))}));
     await openMods();

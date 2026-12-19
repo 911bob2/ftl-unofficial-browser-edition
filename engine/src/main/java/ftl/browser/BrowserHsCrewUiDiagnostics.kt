@@ -16,13 +16,13 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
 
 /**
- * WP3 crew UI checks (`BrowserEngine.hsCrewUiProbe`), for vanilla and Hyperspace sessions alike:
+ * Crew UI checks (`BrowserEngine.hsCrewUiProbe`), for vanilla and Hyperspace sessions alike:
  * - `move`: right-click orders through PlayerShipUI's real click path. Vanilla (and HS with alternateCrewMovement
  *   off): CommandCrewMoveRoom leaves a crew member whose slot is already in the room; a right click on a door
  *   toggles it and orders nobody (CrewControl::RButton 0x502b10). HS with alternateCrewMovement (MV): the clicked
  *   tile, swaps inside a room and from another room (TileBasedCrewMovement.cpp).
- *   HS also checks the crew list reorder: the dragged order survives a save and load (native oracle ro-main, ro-sq,
- *   ro-sq2: HS 1.23.2 saves the crew in CrewMemberFactory order).
+ *   HS also checks the crew list reorder: the dragged order survives a save and load (HS 1.23.2 saves the crew
+ *   in CrewMemberFactory order).
  * - `tooltip`: the crew hover tooltip (vanilla text, or HS advancedCrewTooltips / the multi-crew separator).
  * - `clone` (HS): the enhancedCloneUI queue paging, pick-up and reorder, height modifier, a rendered frame.
  * - `lua` (HS with Lua): CONSTRUCT_CREWMEMBER, CREW_CLONE and the CREW_MEMBER_HEALTH render event fire.
@@ -176,7 +176,7 @@ object BrowserHsCrewUiDiagnostics {
         }
 
         // 5. A right click on a closed door toggles it when no crew is selected; with a selection it orders the crew
-        // and leaves the door (native capture wp3-rclick).
+        // and leaves the door (as the original does).
         val door = player.doors.firstOrNull { !it.isAirlock && !it.open } ?: error("no closed inner door")
         val dx = door.offsetX + if (door.isVertical) 0 else 17
         val dy = door.offsetY + if (door.isVertical) 17 else 0
@@ -220,7 +220,7 @@ object BrowserHsCrewUiDiagnostics {
         if (HS.active && HS.config?.advancedCrewTooltips == true) {
             val race = a.info.race.translateTitle(state)
             val max = a.maxHealth.toInt()
-            // Player crew list their race's powers while the More Info mode is on (the default; oracle wp3-coords).
+            // Player crew list their race's powers while the More Info mode is on (the default, as in the original).
             val powers = if (xyz.znix.xftl.hs.render.HsMoreInfo.showAllyPowers())
                 a.info.race.powerStringIds.joinToString("") { "\n*" + state.translator[it] }.trimEnd() else ""
             val want = "-$name ($race):\n" + state.translator["advanced_health_tooltip"] + ": $max/$max (100%)" + powers

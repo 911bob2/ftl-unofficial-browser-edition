@@ -437,8 +437,8 @@ object LanguageFonts {
     // freetype::formatLines: the line breaker. Japanese never breaks before set A (closing marks,
     // small kana, prolonged sounds), after set B (opening marks) or inside a run of set C (dashes, leaders), nor
     // between two printable ASCII characters; Chinese (any "zh" language) never before set D or after set E, nor
-    // between printable ASCII. Every other language breaks only before a space. The sets are the original's
-    // (-), including its full-width I and H where the brackets were surely meant.
+    // between printable ASCII. Every other language breaks only before a space. The sets are the original's,
+    // including its full-width Ｉ and Ｈ where the brackets were surely meant.
     private val JA_NO_BREAK_BEFORE = ",)Ｉ]］}｝、〕〉》」』】〙〗〟’”｠»ヽヾーァィゥェォッャュョヮヵヶぁぃぅぇぉっゃゅょゎゕゖㇰㇱㇳㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ々〻-－‐゠–〜?!‼⁇⁈⁉・:：;；。.．°¢′″‰℃ℓ㏋".toSet()
     private val JA_NO_BREAK_AFTER = "(Ｈ[［{｛〔〈《「『【〘〖〝‘“｟«¥￥£$＄#＃€№".toSet()
     private val JA_INSEPARABLE = "—…‥〳〴〵".toSet()
@@ -450,7 +450,7 @@ object LanguageFonts {
     /**
      * freetype::formatLines with [font]'s advances, for the current language's rules. Hyperspace runs
      * on 1.6.9, whose formatLines has the Chinese rules for "zh-Hans" alone and none for Japanese, which
-     * breaks before spaces like the other languages there (oracle swl-ja: "Hello World 12" in 120 px).
+     * breaks before spaces like the other languages there (so "Hello World 12" in 120 px breaks at a space).
      */
     fun formatLines(font: SILFontLoader, text: String, maxWidth: Int): List<String> {
         val lang = Languages.current

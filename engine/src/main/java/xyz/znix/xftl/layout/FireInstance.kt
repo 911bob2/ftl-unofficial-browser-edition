@@ -82,7 +82,7 @@ class FireInstance(val room: Room, val slot: Int) {
 
         // If there's no oxygen, start our timer to burning out. Note that
         // this continues running after a room is drained of oxygen!
-        // See doc/fires for more information.
+        // See upstream xftl's doc/fires for more information.
         if (lowO2) {
             if (burnoutTimer == null) {
                 burnoutTimer = (5 until 15).random(ftl.browser.BrowserRandom).f

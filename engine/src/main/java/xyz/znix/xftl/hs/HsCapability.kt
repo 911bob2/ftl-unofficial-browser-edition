@@ -3,15 +3,15 @@ package xyz.znix.xftl.hs
 import ftl.browser.BrowserHsScan
 
 /**
- * What a Hyperspace session uses that the engine does not implement yet (PLAN.md I2): the XML scan over the merged
+ * What a Hyperspace session uses that the engine does not implement: the XML scan over the merged
  * files and the HS rule changes ([RULES]) that the loaded `hyperspace.xml` switches on. Results go to
  * [HS.unsupported]; `BrowserEngine.hsCapabilityReport()` exports them.
  *
- * Feature workstreams register what they implement with [implement] (element names, `element@attribute`, or
- * `hyperspace.xml` top-level names), and mark rules done by flipping [Rule.implemented] in [RULES].
+ * Feature code registers what it implements with [implement] (element names, `element@attribute`, or
+ * `hyperspace.xml` top-level names); a rule counts as implemented when its [Rule.implemented] is set in [RULES].
  */
 object HsCapability {
-    /** Owner workstreams, as in .build/hs/PLAN.md and docs/HYPERSPACE.md. */
+    /** Owning areas, as in docs/HYPERSPACE.md. */
     enum class Owner { CORE, EVENTS, STAT, CREW, SHIP, SYSTEMS, WEAPONS, RENDER, UI, LUA }
 
     /**
@@ -30,12 +30,12 @@ object HsCapability {
         Rule(id, file, owner, implemented) { true }
 
     /**
-     * Implemented flags follow the workstream reports of round 2 (.build/hs/reports/<name>.md, coordinator worktree);
-     * the compatibility matrix in docs/HYPERSPACE.md says which of them are verified against the original.
+     * Implemented flags follow what the engine implements;
+     * the compatibility matrix in docs/HYPERSPACE.md says which of them match the original.
      *
      * Rule changes HS makes beyond content. Option ids are the hyperspace.xml element names; unconditional ones
      * are named after their HS hook. Content features (customShip, statBoost, events, ...) are tracked by the XML
-     * scan instead. Keep in step with the catalogue table in docs/HYPERSPACE.md.
+     * scan instead. The catalogue table in docs/HYPERSPACE.md lists the same rows.
      */
     @JvmField
     val RULES: List<Rule> = listOf(
@@ -46,7 +46,7 @@ object HsCapability {
         on("seeds", "Gameplay/World/Seeds.cpp", Owner.EVENTS, implemented = true) { it.seedsEnabled },
         always("StarMap.LoadGame/GenerateMap", "Gameplay/World/StarMap.cpp", Owner.CORE),
         always("SpaceId.SaveGame/LoadGame", "Gameplay/SpaceId.cpp", Owner.CORE, implemented = true),
-        // Modded saves are stored apart per mod set (loader, PLAN.md I3): web/app.mjs starts a new set from the vanilla profile (inheritMode 0), asks (1) or starts blank (2, FORCE_NEW).
+        // Modded saves are stored apart per mod set (loader): web/app.mjs starts a new set from the vanilla profile (inheritMode 0), asks (1) or starts blank (2, FORCE_NEW).
         on("saveFile.inheritMode", "UserInterface/SaveFile.cpp", Owner.CORE, implemented = true) { it.saveInheritMode != 2 },
         on("disableDefaultTutorial", "Gameplay/CustomTutorial.cpp", Owner.CORE, implemented = true) { it.disableDefaultTutorial },
         on("infinite", "Gameplay/World/Infinite.cpp", Owner.CORE, implemented = true) { it.infiniteMode },
@@ -134,7 +134,7 @@ object HsCapability {
         always("CustomScoreKeeper", "Gameplay/CustomScoreKeeper.cpp", Owner.SHIP, implemented = true),
     )
 
-    /** Names marked implemented by the workstreams (element, `element@attribute`, or hyperspace.xml top-level). */
+    /** Names marked implemented by the feature code (element, `element@attribute`, or hyperspace.xml top-level). */
     private val implemented = HashSet<String>()
 
     @JvmStatic

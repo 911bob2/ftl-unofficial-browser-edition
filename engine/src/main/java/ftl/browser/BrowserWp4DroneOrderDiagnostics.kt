@@ -9,8 +9,8 @@ import xyz.znix.xftl.systems.Drones
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * WP4 drone world order (agent B): the browser side of the native 1.6.14 drone-order probe
- * (.build/wp4-drones/native/make-native-droneorder.py). The same setup as the native session: the Engi cruiser,
+ * Drone world order, compared with a recorded run of the original 1.6.14.
+ * The setup: the Engi cruiser,
  * extra drones, an enemy loaded as the console LOAD does (a new location), every drone launched, the enemy's hull
  * zeroed at a fixed frame. Returns the per-frame event letters, each drone shot's first move and the transitions
  * of every drone and of the enemy after the kill. Diagnostics only.
@@ -18,9 +18,10 @@ import xyz.znix.xftl.weapons.DroneBlueprint
 object BrowserWp4DroneOrderDiagnostics {
     /**
      * `drone-order <second drone,third drone> <frames before the kill> <frames after> [enemy drone] [redeploy]`.
-     * With `redeploy` (native drone-order probe 2, `E/native/order4.json`): counted in the player's deployed defence
-     * drone's loops, at `before` it is SetDestroyed(true, true) and the player's combat drones get lifespan 3, it is
-     * powered again once rebuilt, and at `after` loops the enemy hull is zeroed; then 1300 more frames.
+     * With `redeploy` (the defence drone redeployed): counted in the
+     * player's deployed defence drone's loops, at `before` it is SetDestroyed(true, true) and the player's combat
+     * drones get lifespan 3, it is powered again once rebuilt, and at `after` loops the enemy hull is zeroed; then 1300
+     * more frames.
      */
     fun run(main: MainGame, container: GameContainer, args: String): String {
         val parts = args.trim().split(' ')
@@ -44,7 +45,7 @@ object BrowserWp4DroneOrderDiagnostics {
             drones.energyLevels = 8
             for ((i, name) in extra.withIndex()) drones.drones[i + 1] = Drones.DroneInfo(game.blueprintManager[name] as DroneBlueprint)
             repeat(30) { main.update(container, 1f / 60f) }
-            // The native session's enemy (console LOAD ships_rebel) has a drone system with one drone: take the first
+            // The enemy (as console LOAD ships_rebel loads it) has a drone system with one drone: take the first
             // generated rebel/pirate ship with a drone system and give it [enemyDrone], powered.
             var spawned = 0
             for (seed in 71 until 171) {
@@ -61,7 +62,7 @@ object BrowserWp4DroneOrderDiagnostics {
                 enemy0.dronesCount = 20
                 enemyDrones.energyLevels = 8
                 for (i in enemyDrones.drones.indices) enemyDrones.drones[i] = null
-                // `none`: the enemy keeps its drone system but no drone (native probe 3's rebel had none).
+                // `none`: the enemy keeps its drone system but no drone.
                 if (enemyDrone != "none") {
                     val info = Drones.DroneInfo(game.blueprintManager[enemyDrone] as DroneBlueprint)
                     if (enemyDrones.drones.isEmpty()) enemyDrones.drones.add(info) else enemyDrones.drones[0] = info
@@ -87,7 +88,8 @@ object BrowserWp4DroneOrderDiagnostics {
             }
             var frame = 0
             fun step() {
-                // A surrender offer or the reward box would pause the game; the native console ship has neither.
+                // A surrender offer or the reward box would pause the game; the recorded run of the original shows
+                // neither.
                 if (game.shipUI.isWindowOpen) { events += "$frame window"; game.shipUI.diagnosticCloseWindow() }
                 main.update(container, 1f / 60f)
                 if (graphics != null) main.render(container, graphics)
@@ -160,18 +162,18 @@ object BrowserWp4DroneOrderDiagnostics {
     }
 
     /**
-     * `stun` (native drone-order probe 3, `E/native/order5.json`): counted in the player's deployed defence drone's
+     * `stun` (an ion stun): counted in the player's deployed defence drone's
      * loops, at [stunAt] every deployed defence/combat drone of both ships gets an ion stun of 2 s; at [jumpAt] the
      * player's drones are recalled as by DroneSystem::Jump (0x637d40; taken off the ship as a jump does, without
      * leaving the beacon); then `rest` = end, (frames after the jump, slot)...: the drones are powered again at those
-     * frames (the native session's clicks) and the run ends `end` frames after the jump.
+     * frames (as clicks would) and the run ends `end` frames after the jump.
      */
     private fun stunAndJump(
         game: InGameState, drones: Drones, enemyDrones: Drones?, stunAt: Int, jumpAt: Int, rest: List<Int>,
         events: ArrayList<String>, step: () -> Unit, frame: () -> Int
     ) {
         val defence = drones.drones.first { it?.type?.type == DroneBlueprint.DroneType.DEFENSE }!!
-        // The native session's enemy fires (console god keeps the player alive): lasers for the defence drone.
+        // The enemy fires lasers for the defence drone; the player takes no damage (noCrewDamage, noDmg).
         game.debugFlags.noEnemyFire.set = false
         game.debugFlags.noCrewDamage.set = true; game.debugFlags.noDmg.set = true
         val all = (drones.drones + (enemyDrones?.drones ?: emptyList())).filterNotNull()

@@ -15,16 +15,16 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
 
 /**
- * Round 7 (C4): when a beacon the rebel fleet takes gets the ASB.
+ * When a beacon the rebel fleet takes gets the ASB.
  *
- * StarMap::OvertakeLocation (0x5f4ca0) swaps the beacon's event for a fresh fleet event, and that event's own
- * environment is the hazard on arrival (WorldManager::CreateLocation 0x6183a0 -> ModifyEnvironment 0x613640; only
- * type 6 calls SpaceManager::SetPlanetaryDefense 0x418ca0). The exit beacon gets FLEET_EASY_BEACON, with "_DLC" (and
- * so the ASB) only when the difficulty (0x916d34) is not easy: a playtester's ASB "that did not fire" was an easy
- * run's exit beacon, which has no ASB natively either (native run: easy exit pds 0 / env 0, normal exit pds 1 / env
- * 6). A beacon in a cloud gets FLEET_EASY_NEBULA, an ion storm (native: nebula and storm flags set, no ASB); an exit
- * in a cloud a plain nebula. An ASB without the fleet puts a PLANET_POPULATED planet at (600, 247) and fires from
- * its centre; a reload restarts the timer with a fresh 20-25 s goal (SpaceManager::LoadSpace 0x41d070).
+ * The fleet takeover (StarMap 0x5f4ca0) swaps the beacon's event for a fresh fleet event, and that event's own
+ * environment is the hazard on arrival (WorldManager::CreateLocation 0x6183a0 -> ModifyEnvironment 0x613640; only type
+ * 6 calls SpaceManager::SetPlanetaryDefense 0x418ca0). The exit beacon gets FLEET_EASY_BEACON, with "_DLC" (and so the
+ * ASB) only when the difficulty (0x916d34) is not easy: an easy run's exit beacon has no ASB natively (easy: no
+ * planetary defence at the exit, a plain environment; normal: one, environment type 6). A beacon in a cloud gets
+ * FLEET_EASY_NEBULA, an ion storm (nebula and storm flags set, no ASB); an exit in a cloud a plain nebula. An ASB without
+ * the fleet puts a PLANET_POPULATED planet at (600, 247) and fires from its centre; a reload restarts the timer with a
+ * fresh 20-25 s goal (SpaceManager::LoadSpace 0x41d070).
  */
 internal object GameplayParityAsb7Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -49,7 +49,7 @@ internal object GameplayParityAsb7Checks {
     }
 
     /**
-     * The playtest jump: the ship sits next to the exit, the map flashes the exit, and the click into it hands it to the
+     * A jump: the ship sits next to the exit, the map flashes the exit, and the click into it hands it to the
      * fleet. Easy: FLEET_EASY_BEACON, the fleet's ships behind an ordinary scene, no ASB, no warning, no shot in 40 s,
      * nor after a reload. Normal: FLEET_EASY_BEACON_DLC, the ASB on the player, warned and fired within 25 s.
      */
@@ -129,7 +129,7 @@ internal object GameplayParityAsb7Checks {
     }
 
     /**
-     * The event OvertakeLocation gives and the hazard it brings: FLEET_EASY_DLC (ASB) also on easy and over a beacon
+     * The event the fleet takeover gives and the hazard it brings: FLEET_EASY_DLC (ASB) also on easy and over a beacon
      * whose old event the player had cleared, FLEET_EASY_NEBULA (ion storm) in a cloud even where the old event had a
      * forced nebula, and the exit in a cloud a plain nebula.
      */
@@ -181,8 +181,8 @@ internal object GameplayParityAsb7Checks {
 
     /**
      * SetPlanetaryDefense swaps in a PLANET_POPULATED planet (480 x 460) at (600, 247) when no fleet is there, so the
-     * shots leave from (840, 477) less the player ship offset: (640, 307) with an enemy, as the native capture c5-ASB-0
-     * showed. With the fleet the planet stays where SwitchPlanet put it.
+     * shots leave from (840, 477) less the player ship offset: (640, 307) with an enemy, as the original's recording
+     * shows. With the fleet the planet stays where SwitchPlanet put it.
      */
     private fun populatedPlanet(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container, "PLAYER_SHIP_CIRCLE")

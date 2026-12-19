@@ -16,7 +16,7 @@ import xyz.znix.xftl.systems.Cloaking
 import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 
 /**
- * Playtest C1, cloaking. A cloaked ship hides its interior (ShipManager::OnRender 0x4a3c00) and none of its rooms can
+ * Cloaking. A cloaked ship hides its interior (ShipManager::OnRender 0x4a3c00) and none of its rooms can
  * be picked (CombatControl hover 0x57dd70, SelectRoom 0x57eba0) unless the player has crew aboard: no highlight, the
  * red crosshair, and a click places no target while the weapon stays armed. The enemy AI aims no charged weapon at a
  * cloaked player (0x62c000) and fires once the cloak drops; the cloak adds a flat 60 to the dodge chance (0x4a0080).

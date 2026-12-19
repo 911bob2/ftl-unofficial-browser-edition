@@ -1,5 +1,5 @@
 // Settings > Screen > Layout on a running emulator (docs/HUD_LAYOUT.md, docs/TESTS.md#screen-layout): the screen shaped
-// with `wm size` as a 16:9 phone, the Galaxy S23 Ultra (3088 x 1440), a 20:9 phone, a 2.5:1 phone and a 4:3 tablet, each
+// with `wm size` as a 16:9 phone, a 19.3:9 phone (3088 x 1440), a 20:9 phone, a 2.5:1 phone and a 4:3 tablet, each
 // in Original, Wide and Custom (the setting written to the app's "screen" preferences, the app started from its launcher).
 //   node tools/android-touch/layout.mjs --serial emulator-5572 --out <dir> [--only <size>] [--modes original,wide,custom]
 // Needs the debug build with ftl.dat imported. For each: a new run (debug console `newrun`), a fixed enemy (`layoutenemy`),
@@ -176,7 +176,7 @@ try {
             report.push({ size: name, mode, screen: scr, canvas: [s.canvasW, s.canvasH], groups: L.groups, player: L.player, enemyShip: L.enemyShip });
         }
     }
-    // the arranger on the S23 Ultra's shape
+    // the arranger on the 19.3:9 phone's shape
     d.shell('wm size 1440x3088');
     await sleep(1500);
     const scr = screen();

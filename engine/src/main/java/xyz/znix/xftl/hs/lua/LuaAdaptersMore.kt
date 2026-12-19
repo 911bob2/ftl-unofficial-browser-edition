@@ -73,7 +73,7 @@ object LuaAdaptersMore {
         LuaAdaptersSweepUi.install()
         LuaAdaptersSweepWorld.install()
         LuaAdaptersSweepCrew.install()
-        LuaAdaptersSweepUi.installCrewRender() // after slice A's placeholders: the CrewMember render family draws
+        LuaAdaptersSweepUi.installCrewRender() // after LuaAdaptersSweepCrew's placeholders: the CrewMember render family draws
         LuaAdaptersSweepLang.install()
         LuaAdaptersModFix.install()
         LuaAdaptersWritable.install()
@@ -105,8 +105,8 @@ object LuaAdaptersMore {
         LuaReg.method(A.M_new_Button, LuaMethod { ret.obj(LuaStructs.create(A.T_Button), A.T_Button) })
         val pos = A.A_GenericButton_position; val hit = A.A_GenericButton_hitbox
         fun point(b: LuaStruct, a: Int) = LuaStructs.member(b, a) as LuaStruct
-        // Button::OnInit(img, Point) (SWIG overload 1; render workstream fix: MV's OnInit(name, Point) calls did
-        // not reach the registered one)
+        // Button::OnInit(img, Point) (SWIG overload 1, so that MV's OnInit(name, Point) calls
+        // reach the registered one)
         val onInit = LuaMethod {
             val b = arg.obj(1) as LuaStruct
             val base = arg.str(2) ?: ""
@@ -147,7 +147,7 @@ object LuaAdaptersMore {
             @Suppress("UNCHECKED_CAST")
             val images = b.values[BUTTON_IMAGES] as? Array<LuaTexture> ?: return@LuaMethod 0
             // images = [_off, _on, _select2] (OnInit): Button::OnRender draws off while inactive, select2 while
-            // hovered or selected, on otherwise (render workstream fix: the indices were swapped)
+            // hovered or selected, on otherwise
             val img = when {
                 b.values[A.A_GenericButton_bActive] != true -> images[0]
                 b.values[A.A_GenericButton_bHover] == true || b.values[A.A_GenericButton_bSelected] == true -> images[2]

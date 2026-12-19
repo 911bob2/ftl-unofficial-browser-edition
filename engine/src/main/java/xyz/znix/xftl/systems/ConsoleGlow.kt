@@ -57,7 +57,7 @@ object ConsoleGlow {
     fun level(s: AbstractSystem): Int {
         val id = nativeSystemId(s)
         if (!boostable(s, id)) return 0
-        // Doors stay dark; the sensors' console shows its light (hs-gaps cr frames).
+        // Doors stay dark; the sensors' console shows its light (the original's frames).
         if (id != 7 && (s.hsState?.bLevelBoostable ?: (id == 8))) return 0
         if (s.damagedEnergyLevels != 0 || blocked(s)) return 0
         val manned = xyz.znix.xftl.hs.systems.HsSystemsLua.activeManned(s)

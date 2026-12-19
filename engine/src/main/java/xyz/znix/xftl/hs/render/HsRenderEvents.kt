@@ -136,7 +136,7 @@ object HsRenderEvents {
 
     /**
      * FTL's ship frame relative to the engine's (the ship's render origin): FTL places rooms and the hull in
-     * pixels from the ship's own origin; see docs/HS_RENDER.md for the measurement against the oracle.
+     * pixels from the ship's own origin; see docs/HS_RENDER.md, Frames.
      */
     @JvmStatic
     fun shipFrameX(ship: Ship): Float = 0f

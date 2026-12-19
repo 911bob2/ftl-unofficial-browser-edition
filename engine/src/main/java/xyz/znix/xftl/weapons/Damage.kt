@@ -97,9 +97,9 @@ class Damage() {
     // shield piercing) or does not use; they only carry the values a script set.
     @JvmField var hsShieldPiercing: Int = 0
     @JvmField var hsSelfId: Int = -1
-    /** Hyperspace Damage::ownerId: -1 for weapon damage (the oracle's projectile hits); set by scripts/abilities. */
+    /** Hyperspace Damage::ownerId: -1 for weapon damage (as in the original); set by scripts/abilities. */
     @JvmField var hsOwnerId: Int = -1
-    /** Hyperspace Damage::bFriendlyFire as scripts see it: true for weapon damage (oracle), else what a script set. */
+    /** Hyperspace Damage::bFriendlyFire as scripts see it: true for weapon damage (as in the original), else what a script set. */
     @JvmField var hsFriendlyFire: Boolean = true
     @JvmField var hsCrystalShard: Boolean = false
 

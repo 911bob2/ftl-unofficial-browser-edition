@@ -16,7 +16,7 @@ object LuaAdaptersBeam {
         private set
 
     /**
-     * CustomDamage.cpp139: DAMAGE_BEAM(ShipManager, Projectile, location, Damage, realNewTile, beamHitType). The
+     * CustomDamage.cpp:139: DAMAGE_BEAM(ShipManager, Projectile, location, Damage, realNewTile, beamHitType). The
      * callbacks share [location] and [damage] (the hook's own copies); returns the raw integer result, or [hitType]
      * when the chain returns none.
      */
@@ -115,7 +115,7 @@ object LuaAdaptersBeam {
             val storage = LuaAdapters.shipManager(spaceId) ?: game.player
             val context = HsProjectileConstruction.Context(position, first, storage, ownerId, spaceId, destination)
             val p = HsProjectileConstruction.with(context) {
-                // HS Global.cpp84: every ID other than1 resolves to the player, retaining the numeric ID.
+                // HS Global.cpp:84: every ID other than 1 resolves to the player, retaining the numeric ID.
                 BeamProjectile(game, if (destination == 1) game.enemy else game.player, last, length, heading).also {
                     it.hsOwnerId = ownerId
                     when {

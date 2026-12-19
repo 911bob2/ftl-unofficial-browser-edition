@@ -1,6 +1,6 @@
-// Reads a test account's save from a disposable fixture (save model 2, docs/SAVES.md): the save named by the first
-// argument (its id), or the most recently changed one with a run. Writes .build/test-cloud-save.json and
-// .build/engine-run.xml and prints a summary.
+// Reads a test account's save from a disposable fixture (save model 3, docs/SAVES.md): the save named by the first
+// argument (its id), or the most recently changed one with a run. Writes test-cloud-save.json and
+// engine-run.xml into the output folder and prints a summary.
 import {writeFile} from 'node:fs/promises';
 const origin='http://localhost:8081';let cookies=new Map();
 async function request(path,body,token){const r=await fetch(origin+path,{method:body?'POST':'GET',headers:{Cookie:[...cookies].map(([k,v])=>k+'='+v).join('; '),Origin:origin,...(body?{'Content-Type':'application/json','X-CSRF-TOKEN':token}:{})},body:body?JSON.stringify(body):undefined});for(const c of r.headers.getSetCookie()){const pair=c.split(';')[0],p=pair.indexOf('=');cookies.set(pair.slice(0,p),pair.slice(p+1));}if(!r.ok)throw Error(path+': '+r.status);return r.json();}

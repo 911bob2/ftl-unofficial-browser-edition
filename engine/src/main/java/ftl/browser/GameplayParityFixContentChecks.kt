@@ -24,24 +24,24 @@ import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Players' reports on 2.1.1 (Android; Multiverse and plain Hyperspace). Every mode (vanilla, F2, F3):
- * - MV101, a sector's rarity list: BlueprintManager::SetRarity (1.6.14 0x60b8e0) stores any value and the random pick
+ * Content and map rules, in every mode:
+ * - A sector's rarity list: BlueprintManager::SetRarity (1.6.14 0x60b8e0) stores any value and the random pick
  *   (0x764be0) weighs a blueprint 6 minus its rarity when the rarity is not 0, so a rarity of 6 is listed and never
  *   picked. Every sector of the loaded data builds its pool; Multiverse's hacked Union sector (mantis_free at 6) is
  *   generated and arrived at.
- * - MV103, the over-capacity slot: it is an EquipmentBox in Equipment's box list (drop table 0x5399f0, MouseUp
+ * - The over-capacity slot: it is an EquipmentBox in Equipment's box list (drop table 0x5399f0, MouseUp
  *   0x539d40), so the item in it and an owned one change places whichever of the two is carried onto the other; with
  *   the mouse and with a finger (the touch layout: a tap selects, the next press carries), for a weapon, a drone and
  *   an augment.
- * - HS104, the beacon map: StarMap::OnRender draws the hovered beacon's connections in yellow (not the one to the
+ * - The beacon map: StarMap::OnRender draws the hovered beacon's connections in yellow (not the one to the
  *   ship's beacon), and with Hyperspace's showAllConnections (CustomMap.cpp StarMap::DrawConnection) every other
- *   connection in white. The beacon a finger picked is the hovered one, as on the iPad: its connections are drawn.
- * - 108, the map markers: the ship's art is beside its beacon, level with it, so it flies along its circle; the touch
- *   layout's smaller art stands where the 64 x 64 art has its ship, as on the iPad.
- * - A crash log of 2.1.1 (Android, Multiverse): a strip on a sheet whose declared h is not whole frames. ImportAnimations
+ *   connection in white. The beacon a finger picked is the hovered one: its connections are drawn.
+ * - The map markers: the ship's art is beside its beacon, level with it, so it flies along its circle; the touch
+ *   layout's smaller art stands where the 64 x 64 art has its ship.
+ * - A strip on a sheet whose declared h is not whole frames (Multiverse). ImportAnimations
  *   (1.6.9 0x589de0) and Animation::InitPrimitives (0x59c5f0) count the rows up from the declared bottom edge.
- * - A crash log of 2.2.3 (Android, Multiverse): an event box drawn with neither an event nor a synthetic box stopped
- *   the game in DialogueWindow.drawContent. Such a box closes when drawn, in touch and mouse layouts.
+ * - An event box drawn with neither an event nor a synthetic box (Multiverse) must not stop
+ *   the game in DialogueWindow.drawContent: such a box closes when drawn, in touch and mouse layouts.
  */
 internal object GameplayParityFixContentChecks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -97,7 +97,7 @@ internal object GameplayParityFixContentChecks {
         xyz.znix.xftl.hs.render.HsMoreInfo.onLoop()
     }
 
-    // ---- MV101
+    // ---- Sector rarity lists
 
     private fun sectorRarities(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -107,7 +107,7 @@ internal object GameplayParityFixContentChecks {
         for (name in map.sectorTypeNames()) {
             val type = map.sectorType(name) ?: continue
             if (type.rarityOverrides.isNotEmpty()) lists++
-            // The pool of a sector with a rarity outside 0..5 could not be made ("Invalid rarity").
+            // A sector with a rarity outside 0..5 still builds its pool.
             val pool = LootPool(state.blueprintManager, type)
             for ((bp, rarity) in type.rarityOverrides) {
                 if (rarity !in 0..5) outside += "$name/$bp=$rarity"
@@ -135,7 +135,7 @@ internal object GameplayParityFixContentChecks {
         return "rarity lists of ${map.sectorTypeNames().size} sectors ($lists with a list; outside 0..5: ${if (outside.isEmpty()) "none" else outside.joinToString(" ")})"
     }
 
-    /** Multiverse's SECTOR_HACKER_UNIQUE (the report's sector): generated, arrived at, its map and a store drawn. */
+    /** Multiverse's SECTOR_HACKER_UNIQUE (a sector with such a list): generated, arrived at, its map and a store drawn. */
     private fun hackedSector(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
         val type = state.gameMap.sectorType("SECTOR_HACKER_UNIQUE") ?: return "hacked sector: not in this data"
@@ -160,13 +160,13 @@ internal object GameplayParityFixContentChecks {
         }
     }
 
-    // ---- crash log of 2.1.1 (Android): a strip on a sheet that is not whole frames
+    // ---- a strip on a sheet that is not whole frames
 
     /**
      * Every strip of the loaded data whose sheet's declared h is not whole frames (Multiverse's drone_vamp_foreman: 242 of
      * 35 px frames) gives all its frames from its real image, each where the original's rows from the declared bottom
      * edge put it (Animations.SpriteSheetSpec.getSprite). The Foreman's walk down, a row above the sheet's whole rows,
-     * ended the run ("Failed requirement"); its other strips showed the row above their own.
+     * loads too, and no other strip shows the row above its own.
      */
     private fun partRowSheets(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -181,7 +181,7 @@ internal object GameplayParityFixContentChecks {
                 check(frame.height == minOf(sheet.frameHeight - (maxOf(top, 0) - top), image.height)) { "${spec.name} frame $i: ${frame.height} px high" }
             }
         }
-        // The report's strip as a crew member walks it (AbstractCrew: crewStrip(..._walk_down).startLooping builds every frame).
+        // The odd strip as a crew member walks it (AbstractCrew: crewStrip(..._walk_down).startLooping builds every frame).
         val walk = state.animations.getOrNull("drone_vamp_foreman_walk_down")
         if (walk != null) check(walk.startLooping(state).sprites.size == walk.length) { "the Foreman's walk down" }
         return "part-row sheets: ${strips.map { it.sheet.sheetPath }.distinct().size} sheets, ${strips.size} strips" +
@@ -200,7 +200,7 @@ internal object GameplayParityFixContentChecks {
         return "empty event box (${if (touch) "touch" else "mouse"}): closed when drawn"
     }
 
-    // ---- MV103
+    // ---- The over-capacity slot
 
     /** A pointer on the open ship window: the mouse, or a finger through the touch router as the Android host sends it. */
     private class Pointer(val window: () -> ShipWindow, val touch: Boolean) {
@@ -340,7 +340,7 @@ internal object GameplayParityFixContentChecks {
         return "over-capacity $kind swapped both ways ($where)"
     }
 
-    // ---- HS104
+    // ---- Beacon map connections
 
     private fun rgb(c: Colour) = "${(c.r * 255).toInt()},${(c.g * 255).toInt()},${(c.b * 255).toInt()}"
 
@@ -403,7 +403,7 @@ internal object GameplayParityFixContentChecks {
         return "picked beacon's connections drawn, with all ${all.size} connections shown too ($where)"
     }
 
-    // ---- 108
+    // ---- The ship marker on the beacon map
 
     private fun mapMarkerPlace(main: MainGame, container: GameContainer, touch: Boolean): String {
         TouchMode.enabled = touch

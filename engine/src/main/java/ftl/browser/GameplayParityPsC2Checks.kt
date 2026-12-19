@@ -9,8 +9,7 @@ import xyz.znix.xftl.hs.render.HsConsole
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep C2 (hacking, mind control, cloaking, teleporter and boarding, artillery): rule checks for what the
- * sweep fixed.
+ * Hacking, mind control, cloaking, teleporter and boarding, and artillery rule checks.
  * - The player's boarders on an enemy ship that goes (WorldManager::OnLoop 1.6.14 0x61b930, ClearLocation 0x614d00,
  *   ShipManager::KillEveryone 0x4ab990, CrewMember::Kill 0x47ba00): the lost_crew flag, then a destroyed ship's
  *   boarders die and reach the clone bay, those of a ship that jumped away, of a ship left behind by the player's jump
@@ -148,7 +147,7 @@ internal object GameplayParityPsC2Checks {
         HsConsole.run(state, "LOAD $autoName 2")
         check(state.enemy != null && state.enemy !== enemy) { "LOAD gave no new ship" }
         lost(state, boarders, enemy, "LOAD")
-        // The old ship's boarder stays aboard and fighting (native capture ps-u2b u2c-ship2, ClearLocation leaves the
+        // The old ship's boarder stays aboard and fighting (as in the original; ClearLocation leaves the
         // player's ship alone).
         main.update(container, DT)
         check(state.player.crew.contains(intruder) && intruder.mode == AbstractCrew.SlotType.INTRUDER &&

@@ -318,10 +318,10 @@ object VanillaSaveParser {
         hs?.afterStarMap()
 
         // Preserve the encounter tail verbatim (kept for diagnostics and
-        // possible future use; the writer now generates its own tail from
+        // possible future use; the writer generates its own tail from
         // the template prefix/suffix plus our ship's extended info, since
         // a verbatim donor tail only loads while the ship still matches
-        // the donor's loadout). Captured FROM unknown_mu onward (including
+        // the donor's loadout). Kept from unknown_mu onward (including
         // the mu int), matching VanillaSaveFormat.TEMPLATE_TAIL's
         // convention.
         out.tail = data.copyOfRange(r.pos, data.size)

@@ -1,7 +1,7 @@
 // Mod merge unit tests against ftlman 0.7.4 ground truth (our own fixture content only); the checks are
 // web/self-tests-mods.mjs, which the Tests page runs too.
 // 1. append-cases: every case's ftlman `append` output (tests/fixtures/mods/append-expected.json).
-// 2. F1: our fixture mods (tests/fixtures/mods/f1/) zipped deterministically and merged over a synthetic base;
+// 2. F1: our fixture mods (tests/fixtures/mods/f1.mjs) zipped deterministically and merged over a synthetic base;
 //    expected file hashes come from `ftlman patch` on the same zips (f1-expected.json).
 // 3. Lua patch scripts (ftlman `*.append.lua`): API cases and the L1 merge against ftlman (tests/lib/mods-lua.mjs).
 import assert from 'node:assert/strict';

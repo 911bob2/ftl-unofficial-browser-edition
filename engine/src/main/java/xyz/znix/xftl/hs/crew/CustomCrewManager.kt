@@ -71,7 +71,7 @@ object CustomCrewManager {
         return true
     }
 
-    /** Diagnostics (the twin probe): drops every definition GetDefinition inserted, as at a game launch. */
+    /** Diagnostics: drops every definition GetDefinition inserted, as at a game launch. */
     @JvmStatic
     fun forgetAllImplicit() {
         blueprintNames.entries.removeIf { it.value.implicit }
@@ -307,7 +307,7 @@ object CustomCrewManager {
 
     /**
      * EventsParser::ProcessEvent(node, "__crewDeath"/"__crewAbility"): an event given by name (`<event load=...>` or
-     * `name=`) is returned as that name; inline events need the events workstream ([inlineEventHook]).
+     * `name=`) is returned as that name; inline events need the event code ([inlineEventHook]).
      */
     private fun inlineEvent(n: Element): String {
         inlineEventHook?.let { return it(n) }
@@ -317,7 +317,7 @@ object CustomCrewManager {
         return ""
     }
 
-    /** Set by the events workstream: registers an inline event node and returns its name (ProcessEvent). */
+    /** Set by the event code: registers an inline event node and returns its name (ProcessEvent). */
     @JvmField var inlineEventHook: ((Element) -> String)? = null
 
     /** CrewSpawn::ParseCrewSpawn. */

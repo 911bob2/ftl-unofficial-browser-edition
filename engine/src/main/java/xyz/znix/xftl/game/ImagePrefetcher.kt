@@ -7,9 +7,9 @@ import xyz.znix.xftl.rendering.StagedImageLoad
 import xyz.znix.xftl.sys.ResourceContext
 
 /**
- * Loads images ahead of the frame that needs them. Decoding and uploading one image costs from a few milliseconds
- * to a tenth of a second for a full-screen background, and doing that when the picture is first drawn is a visible
- * stall: the jump to a new beacon draws a new backdrop and planet on the very first frame of the arrival.
+ * Loads images ahead of the frame that needs them. Decoding and uploading an image, above all a full-screen
+ * background, takes time, and doing that when the picture is first drawn is a visible stall: the jump to a new beacon draws a
+ * new backdrop and planet on the very first frame of the arrival.
  *
  * Callers [request] the paths they expect to need soon; [step] (once per frame) loads them a few milliseconds at a
  * time into [images], the cache `getImg` reads, so the later `getImg` finds them. An image asked for before it is

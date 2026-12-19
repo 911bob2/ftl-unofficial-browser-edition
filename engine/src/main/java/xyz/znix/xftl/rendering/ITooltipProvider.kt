@@ -136,10 +136,10 @@ object NativeTooltip {
     /** MouseControl shows a tooltip once the hover has lasted this long. */
     const val DELAY = 0.15f
 
-    /** MouseControl::MeasureTooltip: the (width, height) of the box [draw] makes for the texts (a custom width wraps them). */
     /** The body's font: 10 in Japanese, else 12 (the same glyphs there, two pixels less leading). */
     private fun bodyFontId() = if (xyz.znix.xftl.Languages.current == "ja") 10 else 12
 
+    /** MouseControl::MeasureTooltip: the (width, height) of the box [draw] makes for the texts (a custom width wraps them). */
     fun measure(titleFont: SILFontLoader?, bodyFont: SILFontLoader, title: String?, body: String, customWidth: Int? = null): Pair<Int, Int> {
         val wrap = customWidth?.takeIf { it > 0 } ?: if (title != null) 350 else 275
         val titleLines = if (title != null && titleFont != null) titleFont.wrapString(title, wrap) else emptyList()
@@ -184,8 +184,8 @@ object NativeTooltip {
         }
 
         // Hyperspace: a box taller than 620 is cut at y 670 and scrolls (ScrollingTooltip)
-        // Without Hyperspace the original has no such limit (its own tooltips are short); a mod's taller one left the
-        // screen, so it scrolls the same way (InfoStack's rule: no text out of reach).
+        // Without Hyperspace the original has no such limit (its own tooltips are short); a mod's taller one would leave
+        // the screen, so here it scrolls the same way (InfoStack's rule: no text out of reach).
         val scrolling = height > 620 && (hs || xyz.znix.xftl.game.InfoStack.enabled)
         val visualHeight = if (scrolling) 670 - y else height
         g.colour = Colour(0f, 0f, 0f, 0.95f)

@@ -26,12 +26,12 @@ import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
 /**
- * Round 14 sweep, slice A: every remaining member of CrewMember, CrewAnimation, BoardingGoal, SCrewStats, CrewDesc,
+ * Crew Lua members: every remaining member of CrewMember, CrewAnimation, BoardingGoal, SCrewStats, CrewDesc,
  * CrewDefinition, CrewMember_Extend, CrewBlueprint, ActivatedPower(Definition/Resource), PowerResourceDefinition,
  * TemporaryPowerDefinition, StatBoostDefinition and CustomDamageDefinition. Members the engine models read and write the
  * engine; members that are native render caches, pointers or counters with no engine counterpart (the CachedImage of the
  * health bar, the Path of a walking crew member, ...) are per-object storage that starts with the value the original
- * game shows at the same moment (oracle probe `SweepCrew`), so a script can read, write and branch on them.
+ * game shows at the same moment, so a script can read, write and branch on them.
  */
 object LuaAdaptersSweepCrew {
     private val store = xyz.znix.xftl.hs.lua.HsRunMaps.any(java.util.IdentityHashMap<Any, HashMap<Int, Any?>>())
@@ -190,7 +190,7 @@ object LuaAdaptersSweepCrew {
 
         val m = LuaReg::method
         m(A.M_CrewMember_PositionShift, LuaMethod { ret.num(0f) })
-        // ApplyDamage / ShipDamage: the original leaves a full-health crew member at its health (probe row sweep-crew cs);
+        // ApplyDamage / ShipDamage: the original leaves a full-health crew member at its health;
         // Hyperspace multiplies the damage by DAMAGE_TAKEN_MULTIPLIER first, so only the multiplied amount reaches the body.
         m(A.M_CrewMember_ApplyDamage, LuaMethod { ret.bool(false) })
         m(A.M_CrewMember_ShipDamage, LuaMethod { ret.bool(false) })
@@ -630,7 +630,7 @@ object LuaAdaptersSweepCrew {
 
         // ToggleValue<T> writes (value keeps the type of the stored number or flag)
         for (a in intArrayOf(A.A_ToggleValue_float_value, A.A_ToggleValue_int_value, A.A_ToggleValue_bool_value)) {
-            val structSet = LuaReg.numSet[a] // a script-made ToggleValue (new_ToggleValue_*) is a plain struct (sweep-world toggle rows)
+            val structSet = LuaReg.numSet[a] // a script-made ToggleValue (new_ToggleValue_*) is a plain struct
             LuaReg.numSet[a] = NumSet { o, v ->
                 if (o !is xyz.znix.xftl.hs.crew.Toggle<*>) { structSet?.set(o, v); return@NumSet }
                 @Suppress("UNCHECKED_CAST") val t = o as xyz.znix.xftl.hs.crew.Toggle<Any>
@@ -1033,9 +1033,9 @@ object LuaAdaptersSweepCrew {
             x.hsExtend?.resetPower()
             0
         })
-        // Restart ( with HS's hooks): full health, standing in its slot, powers and cloneClear boosts reset
+        // Restart (with HS's hooks): full health, standing in its slot, powers and cloneClear boosts reset
         m(A.M_CrewMember_Restart, LuaMethod { c(arg.obj(1)).hsRestart(); 0 })
-        // Clone ( with HS's hooks): CREW_CLONE, alive and restarted, the clone skill loss (none for
+        // Clone (with HS's hooks): CREW_CLONE, alive and restarted, the clone skill loss (none for
         // cloneLoseSkills false), the clone bay level's health; the clone arrival animation plays where it stands
         m(A.M_CrewMember_Clone, LuaMethod {
             val x = arg.obj(1) as? LivingCrew ?: return@LuaMethod 0
@@ -1050,7 +1050,7 @@ object LuaAdaptersSweepCrew {
         })
         // Skills (blueprint.skillLevel[skill] = (progress, maximum)): GetSkillLevel is
         // 1, 2 from half the maximum, 3 at the maximum; GetSkillProgress is (progress within the level, maximum / 2);
-        // GetSkillModifier is getSkillBonus(skill, GetSkillLevel) (oracle sweep-crew cmm rows: 1, (0, 13), 5)
+        // GetSkillModifier is getSkillBonus(skill, GetSkillLevel) (as in the original)
         fun skillXp(x: LivingCrew, s: xyz.znix.xftl.crew.Skill): Pair<Int, Int> {
             val max = s.actionsPerLevel(x.blueprint) * 2
             return Pair(Math.round(x.info.skills.getValue(s) * max), max)
@@ -1079,7 +1079,7 @@ object LuaAdaptersSweepCrew {
         })
         // StartTeleport (HS: customTele.teleporting): the crew animation's teleport (status 6); an armed
         // customTele (InitiateTeleport) takes the crew member there, otherwise it is gone in place once the animation
-        // ends (CheckForTeleport: currentShipId -1; oracle sweep-crew2-fx sw2_tele)
+        // ends (CheckForTeleport: currentShipId -1, as in the original)
         m(A.M_CrewMember_StartTeleport, LuaMethod {
             val x = c(arg.obj(1))
             if (x.hsTeleShip != -1) x.hsTeleporting = true
@@ -1089,7 +1089,7 @@ object LuaAdaptersSweepCrew {
         // StartTeleportArrive: the arrival half of the animation where it stands
         m(A.M_CrewMember_StartTeleportArrive, LuaMethod { val x = c(arg.obj(1)); if (!x.isTeleporting) x.hsStartTeleportArriveNow(); 0 })
         // CrewAnimation.status: 6 (teleport) while the crew member teleports or arrives from the clone bay, 3 dying,
-        // 8 typing (manning); otherwise the last value set (0, standing or walking: oracle sweep-crew2-fx)
+        // 8 typing (manning); otherwise the last value set (0, standing or walking, as in the original)
         LuaStructs.register(A.T_CrewAnimation)
         LuaReg.num(A.A_CrewAnimation_status, NumGet { o ->
             val s = o as LuaStruct
@@ -1102,12 +1102,12 @@ object LuaAdaptersSweepCrew {
                 AbstractCrew.Action.TELEPORTING, AbstractCrew.Action.CLONING -> 6.0
                 AbstractCrew.Action.DYING -> 3.0
                 AbstractCrew.Action.MANNING -> 8.0 // typing at the console
-                // CrewAnimation::OnUpdate: repairing 2, repairing while on fire duty 4 (oracle
-                // sweep-crew4-base sw4_loop / sw4_rep_frozen)
+                // CrewAnimation::OnUpdate: repairing 2, repairing while on fire duty 4 (as in the
+                // original)
                 AbstractCrew.Action.REPAIRING, AbstractCrew.Action.REPAIRING_BREACH -> 2.0
                 AbstractCrew.Action.FIRE_FIGHTING -> 4.0
-                // fighting (a crew member, a system or a door): 7 shooting, 1 punching in a shared cell (oracle
-                // sweep-crew4-droneai: a boarder sabotaging the shields reads 7)
+                // fighting (a crew member, a system or a door): 7 shooting, 1 punching in a shared cell (as in the
+                // original for a boarder sabotaging a system)
                 AbstractCrew.Action.FIGHTING, AbstractCrew.Action.SABOTAGE, AbstractCrew.Action.ATTACKING_DOOR ->
                     if (crew.hsShooting) 7.0 else 1.0
                 else -> (s.values[A.A_CrewAnimation_status] as? Double) ?: 0.0
@@ -1138,8 +1138,8 @@ object LuaAdaptersSweepCrew {
             st(o)[OUT_OF_GAME] = true
             0
         })
-        // bOutOfGame / bDead: set at once by SetOutOfGame (oracle sweep-crew2 fl|out of game); bDead also by Kill
-        // (bDead = 1 before the ship's loop drops or queues the crew member; oracle sweep-crew4-clone)
+        // bOutOfGame / bDead: set at once by SetOutOfGame (as in the original); bDead also by Kill
+        // (bDead = 1 before the ship's loop drops or queues the crew member, as in the original)
         for (a in intArrayOf(A.A_CrewMember_bDead, A.A_CrewMember_bOutOfGame)) {
             val before = LuaReg.numGet[a]
             val killed = a == A.A_CrewMember_bDead
@@ -1157,13 +1157,13 @@ object LuaAdaptersSweepCrew {
             st(x)[A.A_CrewMember_x_destination] = p.finishX.toDouble(); st(x)[A.A_CrewMember_y_destination] = p.finishY.toDouble()
             val cell = xyz.znix.xftl.math.ConstPoint((p.finishX - r.offsetX) / 35, (p.finishY - r.offsetY) / 35)
             if (!x.setTargetRoom(r, cell)) x.setTargetRoom(r)
-            // the native walk ends on the route's exact finish point, not on a slot (oracle sw2_path: 315,210)
+            // the native walk ends on the route's exact finish point, not on a slot (as in the original)
             x.hsExactGoal = xyz.znix.xftl.math.ConstPoint(p.finishX - 17, p.finishY - 17)
             ret.bool(true)
         })
     }
 
-    // ================================================================ round 2: single steps, slots, manning, colours
+    // ================================================================ single steps, slots, manning, colours
     /** Storage keys of values that last until the crew member's next update (EmptySlot, SetCurrentSystem). */
     private const val EMPTY_SLOT = Int.MIN_VALUE + 2
     private const val CUR_SYSTEM = Int.MIN_VALUE + 3
@@ -1173,7 +1173,7 @@ object LuaAdaptersSweepCrew {
     /** One frame of game time (CFPS SpeedFactor / 16), what one native crew step advances. */
     private fun frameDt(): Float = LuaFps.speedFactor * 0.0625f
 
-    /** A value [put] during update number [AbstractCrew.hsUpdates] that the next update replaces. */
+    /** A value stored during update number [AbstractCrew.hsUpdates] that the next update replaces. */
     private class UntilUpdate(val updates: Int, val value: Any?)
 
     private fun untilUpdate(x: AbstractCrew, key: Int): UntilUpdate? =
@@ -1239,7 +1239,7 @@ object LuaAdaptersSweepCrew {
             val atGoal = kotlin.math.abs(x.hsCentreX - (g.offsetX + 17)) < 0.5f && kotlin.math.abs(x.hsCentreY - (g.offsetY + 17)) < 0.5f
             if (atGoal && x.health > 0f && x.canRepair && r != null) {
                 st(x)[A.A_CrewMember_currentRepair] = r
-                // StartRepair ends with one UpdateRepair (oracle sweep-crew4 rep|StartRepair step)
+                // StartRepair ends with one UpdateRepair (as in the original)
                 val dt = frameDt(); x.hsLuaStep { luaRepairStep(x, dt) }
             }
             0
@@ -1265,7 +1265,7 @@ object LuaAdaptersSweepCrew {
         // SetCurrentSystem(sys): currentSystem = sys, bActiveManning off. A crew member that can man (not an
         // intruder, not stunned, alive) given a system takes its id as iManningId (nil keeps iManningId) and mans it
         // when the system needs manning, it neither repairs nor fights, and it stands in the console slot of its own
-        // room, not the given system's (oracle sweep-crew4 man|SetCurrentSystem). The next update sets them again from
+        // room, not the given system's (as in the original). The next update sets them again from
         // the room it stands in (ShipManager::UpdateCrewMembers)
         m(A.M_CrewMember_SetCurrentSystem, LuaMethod {
             val x = crew(1); val sys = arg.obj(2) as? xyz.znix.xftl.AbstractSystem
@@ -1322,7 +1322,7 @@ object LuaAdaptersSweepCrew {
         // skillUp: the level-up animations, two rows of six. Indexing the outer vector hands out a copy of the row
         // (std::vector<std::vector<AnimationTracker>>: a write through skillUp[0][i] is lost, a read sees the current
         // tracker). InitializeSkills starts ((0): running, time 0) the first row's tracker of every
-        // skill at its maximum or at least half of it (oracle sweep-crew4 skup|InitializeSkills)
+        // skill at its maximum or at least half of it (as in the original)
         LuaStructs.register(A.T_AnimationTracker)
         LuaReg.obj(A.A_CrewMember_skillUp, ObjGet { o ->
             val rows = skillUpRows(c(o))

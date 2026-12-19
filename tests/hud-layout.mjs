@@ -1,8 +1,8 @@
 import {hangMs} from './lib/hang.mjs';
-// Settings > Layout on the website (docs/HUD_LAYOUT.md, round 28), in vanilla or in a Hyperspace session (the loader's
+// Settings > Layout on the website (docs/HUD_LAYOUT.md), in vanilla or in a Hyperspace session (the loader's
 // preload sets window.ftlModSession from FTL_HS_MOD_SESSION): a new run on the Kestrel with an enemy, the game bar's
-// Layout switched to Original, Wide and Custom as a player does it, and the window shaped as a 16:9 screen, the Galaxy
-// S23 Ultra's 19.3:9, a 2.2:1 phone, a 21:9 monitor and a 4:3 tablet. For each: Original keeps the 1280 x 720 picture
+// Layout switched to Original, Wide and Custom as a player does it, and the window shaped as a 16:9 screen, a
+// 19.3:9 phone (3088 x 1440), a 2.2:1 phone, a 21:9 monitor and a 4:3 tablet. For each: Original keeps the 1280 x 720 picture
 // with borders and moves nothing; Wide and Custom fill the window with no borders, keep every group on the frame and
 // apart, keep the player's rooms clear of the groups and the ships apart; the real mouse on a drawn control (the jump,
 // ship and options buttons, every system box, a weapon slot, a subsystem, a crew box) hovers that control, and on an

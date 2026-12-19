@@ -87,8 +87,10 @@ object HsSystemsLua {
         return if (level == null) 0 else level.ordinal + 1
     }
 
-    /** ShipSystem::GetMaxPower: the levels left after damage and the event loss/limit (the ion lock not counted). */
-    /** ShipSystem::GetMaxPower with HS's hook (CustomCrew.cpp): iTempPowerLoss from the current additionalPowerLoss. */
+    /**
+     * ShipSystem::GetMaxPower with HS's hook (CustomCrew.cpp): the levels left after damage and the event loss/limit,
+     * iTempPowerLoss from the current additionalPowerLoss (the ion lock not counted).
+     */
     private fun maxPower(s: AbstractSystem): Int {
         var m = s.energyLevels - s.damagedEnergyLevels - (s.hsExt?.liveLoss() ?: s.scriptedPowerLoss)
         s.scriptedPowerLimit?.let { m = minOf(m, it) }
@@ -106,7 +108,7 @@ object HsSystemsLua {
     fun setBonusPower(s: MainSystem, amount: Int, previous: Int): Int {
         if (!HsLua.hasInt[A.EV_SET_BONUS_POWER]) return amount
         // a script's SetBonusPower is ShipSystem::SetBonusPower on that system alone: the others keep their bonus
-        // (oracle ps-m1-ev sys|rb: the weapons keep their bar)
+        // (in Hyperspace the weapons keep their bar)
         luaBonusCall?.let { if (it !== s) return previous }
         ret.obj(s, A.T_ShipSystem)
         LuaJs.pushinteger(amount.toDouble())
@@ -258,7 +260,7 @@ object HsSystemsLua {
 
         // Shields::CollisionReal(x, y, damage, force) (MV tags/pop.lua: a forced zero-damage hit for the flash):
         // a raised shield or super shield takes the hit (flash at the point, super damage, a layer for hull damage,
-        // ion) -> collision type 2; otherwise 0. Not checked against the original (no fixture).
+        // ion) -> collision type 2; otherwise 0. Not verified against the original.
         LuaReg.method(A.M_Shields_CollisionReal, LuaMethod {
             val shields = arg.obj(1) as Shields
             val ship = shields.room!!.ship

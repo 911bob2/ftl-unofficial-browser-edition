@@ -6,7 +6,7 @@ import xyz.znix.xftl.game.RealSoundManager
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep U4 (audio and music), vanilla and modded: SoundControl's rules for one-shot volumes, loops sliding
+ * Audio and music, vanilla and modded: SoundControl's rules for one-shot volumes, loops sliding
  * out, names the files lack and the playlist, checked through the sound manager's trace.
  */
 internal object GameplayParityPsU4Checks {
@@ -18,7 +18,7 @@ internal object GameplayParityPsU4Checks {
         val parts = ArrayList<String>()
         try {
             // PlaySoundMix (0x5d5160) with a volume sets the channel's volume itself: explosion1 (sounds.xml volume 6)
-            // at 0.25 plays at 0.25, not 0.25 x 0.6 (Ship::OnLoop's destruction; native sound trace u4-combat).
+            // at 0.25 plays at 0.25, not 0.25 x 0.6 (Ship::OnLoop's destruction; a recorded run of the original).
             val boom = sounds.getSample("explosion1")
             val quiet = sounds.diagnosticChannelVolume(boom.playAt(.25f))
             val own = sounds.diagnosticChannelVolume(boom.play())
@@ -36,7 +36,7 @@ internal object GameplayParityPsU4Checks {
             check(sounds.diagnosticFadingLoops >= 1) { "the fire loop stopped without sliding out" }
             // The slide-out lasts 500 ms of real time. Bounded by the clock around each update, not by a fixed wait, so
             // a slow machine (fewer updates) cannot fail it: an update that ended before t0 + 500 must still find it
-            // sliding, one that began at t1 + 500 or later must end it (was: a 560 ms busy loop, then one look).
+            // sliding, one that began at t1 + 500 or later must end it.
             while (true) {
                 val before = System.currentTimeMillis()
                 sounds.updateLoopedSounds(false)
@@ -85,7 +85,7 @@ internal object GameplayParityPsU4Checks {
             sounds.setCombatMusic(false)
             parts += "playlist edges"
 
-            // Report 106 (a host rule, nothing of the original's): a change of the sound volume reaches every playing
+            // A host rule, nothing of the original's: a change of the sound volume reaches every playing
             // sound, also those listed after one that has ended. Two rounds, so that no order of the list hides it.
             // (Every effect voice is stopped first: the sounds this run played before may still hold them.)
             val store = xyz.znix.xftl.sys.SoundStore.get()
@@ -114,7 +114,7 @@ internal object GameplayParityPsU4Checks {
             }
             parts += "volume reaches all"
 
-            // Report 106: a loop that found no free voice when it started is not silent for as long as it is wanted;
+            // A loop that found no free voice when it started is not silent for as long as it is wanted;
             // it starts within LOOP_RESTART_UPDATES updates of a voice being free again.
             val hum = listOf("nebula", "ionStorm", "distress").firstNotNullOfOrNull { sounds.getLoopOrNull(it) } ?: fire
             repeat(40) { sounds.updateLoopedSounds(false) }
@@ -160,7 +160,7 @@ internal object GameplayParityPsU4Checks {
             }
             parts += "door sounds"
 
-            // Hyperspace crew powers (CrewAbilities.cpp; HS oracle sound trace u4hs): ActivatePower's effect sound and
+            // Hyperspace crew powers (CrewAbilities.cpp): ActivatePower's effect sound and
             // PreparePower's power sound at the use (in that order), the temporary power's finish sound when it ends.
             if (BrowserGameplayParityDiagnostics.modded && xyz.znix.xftl.hs.crew.CustomCrewManager.isRace("unique_tully")) {
                 val c = xyz.znix.xftl.hs.crew.HsCrew.addCrewMemberFromString(state.player, "U4 power", "unique_tully", false, 0, true, true)

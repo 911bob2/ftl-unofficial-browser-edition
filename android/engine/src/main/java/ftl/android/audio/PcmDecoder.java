@@ -14,9 +14,9 @@ import org.newdawn.slick.openal.OggInputStream;
 
 /**
  * Sound files to PCM. Ogg Vorbis goes through the engine's Java decoder: the platform's codec gives back one packet per
- * round trip, which took a four minute track about 90 s on the emulator, so music started that late. Plain PCM in a
- * WAV file is read here too: the platform's codec took 260 to 550 ms to set up for a click of 30 ms (emulator), so a
- * button's sound came that late the first time, and again each time it had been freed. Anything else, or a file those
+ * round trip, which makes a long track far too slow to start. Plain PCM in
+ * a WAV file is read here too: the platform's codec takes far longer to set up than a short click lasts, so a
+ * button's sound would come that late the first time, and again each time it had been freed. Anything else, or a file those
  * two refuse, goes through the platform's.
  */
 final class PcmDecoder {
@@ -105,7 +105,7 @@ final class PcmDecoder {
 
     /**
      * Writes straight into the final buffer. A direct buffer is an ordinary array in ART's Java heap, so a track decoded
-     * through a growing byte array and copied at the end needed three to four times its size at the peak, on top of
+     * through a growing byte array and copied at the end would need three to four times its size at the peak, on top of
      * the sounds already cached.
      */
     private static Pcm decodeOgg(byte[] file, java.util.function.BooleanSupplier stopped) throws IOException {

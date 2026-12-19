@@ -303,9 +303,8 @@ return false;
     }
 
     /**
-     * Diagnostics only (UI parity captures on disposable fixtures): start a run
-     * from an original continue.sav, so the port can be compared against the
-     * original game in the same state. Nothing is written to the run save.
+     * Diagnostics only: start a run from a save file of the original game.
+     * Nothing is written to the run save.
      */
     public void startVanillaSaveForParity(byte[] bytes) {
         useAdvancedEdition(true);
@@ -318,7 +317,7 @@ return false;
         }
     }
 
-    /** Diagnostics only: parse an original continue.sav against this content's ship layouts. */
+    /** Diagnostics only: parse a save file of the original game against this content's ship layouts. */
     public VanillaSaveData parseVanillaSaveForParity(byte[] bytes) {
         return VanillaSaveParser.INSTANCE.parse(bytes, name -> {
             ShipBlueprint blueprint = content.blueprintManager.getShip(name);
@@ -376,7 +375,7 @@ return false;
     /** Diagnostics deliberately cover locked layouts without changing profile progress. */
     public void startDiagnosticGame(String ship, Difficulty difficulty) {
         // The generation stream starts from the wall clock; a diagnostic game takes its seed from the (restorable)
-        // simulation stream instead, so a seeded probe builds the same map, events and ships every run.
+        // simulation stream instead, so a seeded run builds the same map, events and ships every run.
         ftl.browser.NativeRandom.seed(ftl.browser.NativeRandom.freshSeed());
         startConfiguredRun(new RunConfiguration(ship, difficulty, content.enableAdvancedEdition), null);
     }
@@ -409,8 +408,8 @@ return false;
     }
 
     /**
-     * Called by the Android activity when the app loses focus (GitHub
-     * issue #96): open the pause menu so returning to the app never
+     * Called by the Android activity when the app loses focus:
+     * open the pause menu so returning to the app never
      * resumes an unpaused battlefield. One-way - it never closes or
      * navigates anything. No-op outside a run.
      */
@@ -598,7 +597,7 @@ return false;
         }
 
         this.currentState = currentState;
-        // The static drone maps let go of the runs this one replaced (they kept each replaced run alive until a frame ran)
+        // The static drone maps let go of the runs this one replaced (otherwise each replaced run stays alive until a frame runs)
         if (currentState instanceof InGameState game) xyz.znix.xftl.drones.DroneRuntime.runInstalled(game);
 
         gameContainer.getInput().removeAllListeners();
@@ -614,7 +613,7 @@ return false;
         // (Upstream never saves here - the comment below is upstream's.)
         writeRunSave();
 
-        // With a main menu (issue #2), Save+Quit returns there, where the
+        // With a main menu (Pocket Wormhole issue #2), Save+Quit returns there, where the
         // player can use Continue to get back into this run.
         switchToMainMenu();
     }
@@ -644,7 +643,7 @@ return false;
             // WorldManager::SaveGame (1.6.14 0x61a3a0, 1.6.9 0x5f5410) starts with CheckForNewLocation(1): a jump whose
             // fuel is spent is completed (CommandGui::ForceJumpComplete, CreateLocation) before anything is written,
             // for every save (Save and Quit, closing the window, the autosave). Without it a save in the 2 s jump-out
-            // held the old beacon with the fuel already spent.
+            // would hold the old beacon with the fuel already spent.
             if (!state.browserRunEnded) state.browserSettleForSave();
             ftl.browser.BrowserFiles.setRun(state.browserRunEnded ? null : ftl.browser.BrowserXml.write(state.saveGameState()));
         }

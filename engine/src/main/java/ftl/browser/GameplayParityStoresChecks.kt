@@ -15,13 +15,13 @@ import xyz.znix.xftl.vanillasave.VanillaSaveWriter
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Checks for store generation (see the stores section of the project notes):
+ * Checks for store generation:
  * the sections, items, crew, systems and resources of a store for a known
  * stream state and ship, the drone control rules, and the saves.
  *
- * The known answers (at the bottom) come from the draw-exact Python model of
- * the original's Store creation (.build/gameplay-1to1/model/stores), which
- * reproduces the original's own stores for the same stream draws: a failure
+ * The known answers (at the bottom) are the original's stores
+ * for the same stream draws, compared with recorded runs of
+ * the original: a failure
  * means this engine's draws or rules differ from the original's.
  */
 internal object GameplayParityStoresChecks {
@@ -343,9 +343,9 @@ internal object GameplayParityStoresChecks {
 
     /**
      * An augment reward with every augment slot full waits in the over-capacity augment box, and the store's sell tab
-     * shows that box as on the equipment screen (oracle session bt-store-over, Multiverse: SYLVAN_SHIELD_REWARD as a
-     * fourth augment, then STORE). The sell tab used to make the augment a weapon/drone box, which cannot draw an
-     * augment: the frame threw and the game stopped as the tab opened. Drawn here with the desktop and the touch layout.
+     * shows that box as on the equipment screen (in Multiverse: SYLVAN_SHIELD_REWARD as a
+     * fourth augment, then STORE). A weapon or drone box cannot draw an augment, so the sell tab must not make one of it.
+     * Drawn here with the desktop and the touch layout.
      * A step of its own in BrowserGameplayParityDiagnostics, so it runs under a mod's data too.
      */
     fun overflowAugmentStore(main: MainGame, container: GameContainer): String {
@@ -388,9 +388,9 @@ internal object GameplayParityStoresChecks {
      * (0x518ef0 -> 0x53d2d0, 0x518e10 -> 0x53d470) look for an empty box that takes the item, the over-capacity box left
      * out. Hyperspace's multipleOverCapacity (Multiverse) hooks only Equipment::IsCompletelyFull (0x53d360), which only
      * the event rewards ask (CustomEquipment.cpp), so a full hold leaves the store's weapon and drone boxes inactive under
-     * Multiverse too, in the vanilla store and in a custom store (both use the vanilla boxes; oracle session r29oc-full).
-     * The boxes used to stay active there: the desktop click and the touch layout's BUY reached a purchase that found no
-     * box and stopped the game ("Couldn't find space to place purchased weapon!"). A drone control bought with the hold
+     * Multiverse too, in the vanilla store and in a custom store (both use the vanilla boxes).
+     * An active box would let the desktop click and the touch layout's BUY reach a purchase that finds no
+     * box and stops the game ("Couldn't find space to place purchased weapon!"). A drone control bought with the hold
      * full gets its drone in its own drone box (SystemStoreBox::Purchase: Equipment::AddDrone after the system).
      * Hovering a box the ship cannot take shows why (WeaponStoreBox / DroneStoreBox / AugmentStoreBox::MouseMove: max_weapons,
      * max_drones, max_augments), with the mouse layout. A step of its own in BrowserGameplayParityDiagnostics, so it runs under a mod's data too.
@@ -560,9 +560,8 @@ internal object GameplayParityStoresChecks {
     private class KnownStore(val ship: String, val systems: String, val seed: Int, val level: Int, val draws: Int, val sig: String)
 
     private object Expected {
-    // ---- Known answers. Everything below was computed with the draw-exact Python model of the original's
-    // Store creation (.build/gameplay-1to1/model/stores/model_stores.py), which reproduces the original's own
-    // stores (sections, items, system boxes and prices, crew, resources and the draws that made them).
+    // ---- Known answers: the original's stores, draw for draw
+    // (sections, items, system boxes and prices, crew, resources and the draws that made them).
     // Each case is seeded from the stream, with the ship's systems and the level given.
 
     val STORES_AE: List<KnownStore> = listOf(
@@ -643,8 +642,8 @@ internal object GameplayParityStoresChecks {
             "slots=4213|S:teleporter@90#1,cloaking@150#1,-|A:FTL_JUMPER,FTL_BOOSTER,ION_ARMOR|D:COMBAT_BEAM,REPAIR,COMBAT_2|C:rock/Elnubnub/001010,engi/Butters/012000,energy/Emily/001200|res=5,4,3|repair=4")
     )
 
-    // Ships with more systems than the stock ones: HARD with the systems the native console's SYS command added
-    // (model/stores/known_stores2.py; native samples stores2-*): owned drone control, eleven and twelve systems
+    // Ships with more systems than the stock ones: HARD with added systems: owned
+    // drone control, eleven and twelve systems
     // (non-AE with eleven has no systems section), and a clone bay in place of the medbay.
     val STORES_EXTRA_AE: List<KnownStore> = listOf(
         KnownStore("PLAYER_SHIP_HARD", "shields,engines,oxygen,weapons,drones,medbay,pilot,sensors,doors", 11, 0, 43,

@@ -20,7 +20,7 @@ import xyz.znix.xftl.vanillasave.VanillaSaveWriter
  * - every run the engine writes carries the current revision; a loaded run keeps it over a round trip, and a run of a
  *   newer revision loads as it is;
  * - a run without a revision is one of release 2.1.1 or earlier and gets the migrations: migration 1 frees a crew
- *   member that is mind controlled while no mind control system holds it (report HS105), aboard or waiting in the
+ *   member that is mind controlled while no mind control system holds it, aboard or waiting in the
  *   clone bay, and leaves one that a system holds;
  * - the same state in a run of the current revision stays as it is;
  * - a migrated run written again carries the current revision and is not migrated again;
@@ -148,7 +148,7 @@ internal object GameplayParitySaveMigrationChecks {
     }
 
     /**
-     * Report HS105 as a 2.1.1 run holds it: a crew member of the player's with the mind control mark, nobody
+     * The stuck mind control mark as a 2.1.1 run holds it: a crew member of the player's with the mind control mark, nobody
      * holding it, after the fight. Loading frees it; the run written afterwards is of the current revision and its
      * load migrates nothing.
      */

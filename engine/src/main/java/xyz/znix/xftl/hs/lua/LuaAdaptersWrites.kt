@@ -73,7 +73,7 @@ object LuaAdaptersWrites {
         g.popTransform()
     }
 
-    /** Members the original writes again in its next frame (oracle hw-kw, hw-kc): a write holds until the frame ends. */
+    /** Members the original writes again in its next frame: a write holds until the frame ends. */
     private fun recomputed() {
         for (a in intArrayOf(A.A_WeaponAnimation_bFiring, A.A_WeaponAnimation_fChargeLevel, A.A_WeaponAnimation_bPowered, A.A_WeaponAnimation_slideDirection,
             A.A_WeaponAnimation_fActualChargeLevel, A.A_WeaponAnimation_iHackLevel, A.A_WeaponMount_gib, A.A_HackingSystem_spendDrone,
@@ -83,7 +83,7 @@ object LuaAdaptersWrites {
             LuaReg.strSet[a] = StrSet { o, v -> LuaStored.frame(o, a, v) }
     }
 
-    /** Ship state read from members a script can move (oracle hw-ks, hw-kc). */
+    /** Ship state read from members a script can move (as in the original). */
     private fun shipFields() {
         fun ship(o: Any?) = (o as xyz.znix.xftl.AbstractSystem).room?.ship
         LuaReg.numSet[A.A_WeaponSystem_slot_count] = NumSet { o, v -> LuaStored.put(o, A.A_WeaponSystem_slot_count, v); ship(o)?.hsWeaponSlots = v.toInt() }
@@ -128,7 +128,7 @@ object LuaAdaptersWrites {
                 p.hsFlightName = spec.name
             }
         }
-        // bTurnedOn: the battery gives its power until something turns it off (no timer was started: oracle hw-bt).
+        // bTurnedOn: the battery gives its power until something turns it off (no timer was started, as in the original).
         LuaReg.numSet[A.A_BatterySystem_bTurnedOn] = NumSet { o, v -> (o as xyz.znix.xftl.systems.BackupBattery).hsWriteTurnedOn(v != 0.0) }
         LuaReg.objSet[A.A_ArtillerySystem_projectileFactory] = ObjSet { o, v ->
             (v as? xyz.znix.xftl.weapons.AbstractWeaponInstance)?.let { (o as xyz.znix.xftl.systems.Artillery).hsSetWeapon(it) }
@@ -366,7 +366,7 @@ object LuaAdaptersWrites {
         // originalCrewCount: how many entries of the crew list a ship built later takes.
         int(A.A_ShipBlueprint_originalCrewCount) { o, v -> LuaStored.put(o, A.A_ShipBlueprint_originalCrewCount, v.toDouble()); b(o).hsCrewCount = v }
         int(A.A_ShipBlueprint_maxCrew) { o, v -> LuaStored.put(o, A.A_ShipBlueprint_maxCrew, v.toDouble()); b(o).hsMaxCrew = v }
-        // The ids a hangar lists; a ship is built from systemInfo (oracle hw-bp4: the ship keeps all its systems).
+        // The ids a hangar lists; a ship is built from systemInfo (in the original the ship keeps all its systems).
         LuaReg.objGet[A.A_ShipBlueprint_systems]?.let { computed ->
             LuaReg.objGet[A.A_ShipBlueprint_systems] = ObjGet { o ->
                 LuaViews.cached(o!!, -A.A_ShipBlueprint_systems) { x ->

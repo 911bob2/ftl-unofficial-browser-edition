@@ -12,8 +12,8 @@ import xyz.znix.xftl.sys.GameContainer
 /**
  * Mod data naming something that does not exist: a weapon's explosion or art, a drone's image, a ship's weapon, drone,
  * augment or crew, an event's reward, ship, list or sound. Every kind runs through an event, a fight, a render and a save
- * and load, on whatever game files are loaded, and the game has to go on. tools/hs-oracle's missing-names sessions run the
- * same data in the original. `hsRuntimeProbe("mn CASE...")` prints one line per case.
+ * and load, on whatever game files are loaded, and the game has to go on, as in a recorded run of the original
+ * on the same data. `hsRuntimeProbe("mn CASE...")` prints one line per case.
  */
 object BrowserMissingNamesDiagnostics {
     private const val MISSING = "MN_MISSING"

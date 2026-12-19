@@ -13,10 +13,10 @@ import xyz.znix.xftl.systems.Drones
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Release 2.2.4 (Android, Multiverse): a run could not be resumed, "Missing object for ID: 'drone_battle2:7'". The
- * enemy's Battle Mk II boarding drones were aboard the player's ship when that ship was destroyed; their bodies stayed
- * in the player's crew list until their next update, the destroyed event's box (and its autosave) came first, and the
- * save gave each body an ID without writing it while a crew member fighting one named it as its target.
+ * A run must resume after enemy boarding drones' bodies outlive their ship ("Missing object for ID"). When the
+ * enemy's Battle Mk II boarding drones are aboard the player's ship as that ship is destroyed, their bodies stay
+ * in the player's crew list until their next update, the destroyed event's box (and its autosave) comes first, and a
+ * crew member fighting one names it as its target.
  *
  * - a body left over from a ship that was destroyed, or that jumped away, is not in the save, and its fighter has no
  *   target after the load, as in the game going on (the body's next update takes it off and clears the fight), and as
@@ -102,7 +102,7 @@ internal object GameplaySaveDroneBodyChecks {
     }
 
     /**
-     * The user's run: the drone's ship is destroyed ([escaped] false) or jumps away while its body is aboard and
+     * The case: the drone's ship is destroyed ([escaped] false) or jumps away while its body is aboard and
      * fought. The frame the ship goes, the body is still in the crew list (its update comes first in the frame), and
      * the event box that opens then saves the run.
      */

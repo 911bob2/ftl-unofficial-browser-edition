@@ -21,9 +21,8 @@ import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Player report r29 (Android): the touch layout's purchase box (the price and BUY / UPGRADE / SELL) stood off its place or
- * under the wrong box: FIX ALL showed it at the top with no info box, a crew member's under the skills, fuel's 1 too low,
- * an upgrade's under the levels box.
+ * The touch layout's purchase box (the price and BUY / UPGRADE / SELL) stands at its place under the right box,
+ * also for FIX ALL, a crew member, fuel and an upgrade.
  *
  * The touch layout's rule: the info boxes are anchored at the window's (600, -25) (the upgrades' (593, -25)); the
  * description box's frame starts 7 right of and 74 below the anchor (a crew member's 40 higher), 323 wide for an item, a
@@ -45,7 +44,7 @@ import xyz.znix.xftl.weapons.DroneBlueprint
  * next touch. An item bought, changed in the store or no longer able to act never gets BUY back; another store keeps
  * nothing. The desktop layout draws no purchase box and keeps nothing.
  *
- * Decision R29-D2: with the hold full, a tapped weapon showed its description without BUY and nothing else. The touch layout's rule for an item the ship cannot take (see [cannotTake]): its box still takes the
+ * The touch layout's rule for an item the ship cannot take (see [cannotTake]): its box still takes the
  * finger and is picked; it keeps its off frame, its name and price turn the picked colour while it is picked, and its
  * info box shows without BUY; no text, sound or tooltip says why.
  */

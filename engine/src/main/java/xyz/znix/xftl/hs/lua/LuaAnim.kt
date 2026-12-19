@@ -15,7 +15,7 @@ object LuaAnimations : LuaTyped { override val luaType get() = A.T_AnimationCont
  * AnimationControl::GetAnimation returns an Animation by value: a struct filled from the engine's animation spec
  * (info = AnimationDescriptor, tracker = AnimationTracker with the strip's total time). Start/Update/OnRender/
  * SetCurrentFrame/Done follow FTL's AnimationTracker model: Update advances one 60 fps frame of game time.
- * Not checked against the original yet (oracle): the tracker's time step and frame rounding.
+ * Not verified against the original: the tracker's time step and frame rounding.
  */
 object LuaAnim {
     const val SPEC = -2
@@ -41,7 +41,7 @@ object LuaAnim {
         info.values[A.A_AnimationDescriptor_frameHeight] = sheet.frameHeight.toDouble()
         val tr = s(A.A_Animation_tracker, an)
         tr.values[A.A_AnimationTracker_time] = spec.totalTime.toDouble()
-        // a fresh Animation (HS oracle): finished (done), no loop delay running (currentDelay -1), fScale 1, fYStretch 0 (no
+        // a fresh Animation (as in Hyperspace): finished (done), no loop delay running (currentDelay -1), fScale 1, fYStretch 0 (no
         // stretch), the mask the frame's size
         tr.values[A.A_AnimationTracker_done] = true
         tr.values[A.A_AnimationTracker_currentDelay] = -1.0
@@ -80,7 +80,7 @@ object LuaAnim {
         LuaReg.method(A.M_Animation_SetProgress, LuaMethod {
             val an = arg.obj(1) as LuaStruct; val tr = s(A.A_Animation_tracker, an)
             tr.values[A.A_AnimationTracker_current_time] = (arg.float(2) * num(tr, A.A_AnimationTracker_time).toFloat()).toDouble()
-            // the frame follows the tracker's Progress, which is 0 while it is not running (oracle A3.SetProgress)
+            // the frame follows the tracker's Progress, which is 0 while it is not running (as in the original)
             an.values[A.A_Animation_currentFrame] = if (tr.values[A.A_AnimationTracker_running] == true) frameOf(an).toDouble() else 0.0
             0
         })
@@ -133,7 +133,7 @@ object LuaAnim {
             val content = HsLua.game?.gameContent ?: return@LuaMethod 0
             if (HsLua.graphics == null) return@LuaMethod 0
             val frame = (num(an, A.A_Animation_currentFrame).toInt()).coerceIn(0, maxOf(0, spec.length - 1))
-            // K10: the strip frame images are made once per animation (a sub-image per call was the callback's main cost)
+            // the strip frame images are made once per animation, not one sub-image per call
             // the strip a script put in Animation::animationStrip (SetAnimationId) replaces the sheet; its sprites are made again
             val strip = (an.values[A.A_Animation_animationStrip] as? LuaTexture)?.also { LuaGraphics.resolve(it) }?.image ?: content.getImg(spec.sheet.sheetPath)
             if (an.values[STRIP] !== strip) { an.values[SPRITES] = null; an.values[STRIP] = strip }

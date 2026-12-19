@@ -125,7 +125,7 @@ interface IProjectile {
 
     companion object {
         /** Native Projectile/SpaceDrone::CollisionMoving: only finish-to-target distance, strictly below ten pixels.
-         * Verified with real 1.6.14 calls: crossing the target with a distant endpoint misses; exact ten misses. */
+         * As in 1.6.14: crossing the target with a distant endpoint misses; exact ten misses. */
         fun endpointContact(finish: FPoint, target: FPoint): Boolean {
             val x = finish.xf - target.xf; val y = finish.yf - target.yf
             return x * x + y * y < 100f

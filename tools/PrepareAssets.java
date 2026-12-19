@@ -7,7 +7,7 @@ import java.util.*;
 import java.util.zip.GZIPOutputStream;
 import javax.xml.parsers.*;
 
-/** Private preparation of an owner-supplied DAT; never run during image builds. */
+/** Prepares the server's game assets from a supplied ftl.dat; never run during image builds. */
 public class PrepareAssets {
     record Entry(String name,byte[] bytes,String hash){}
     static String hash(byte[] bytes)throws Exception{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}

@@ -13,7 +13,7 @@ import kotlin.math.max
 
 /**
  * Tutorial instruction overlay rendering native dialogue panels, continue controls,
- * and directional arrows using private original assets. Panel anchors and widths
+ * and directional arrows using the player's original assets. Panel anchors and widths
  * follow native 0x00416930. Font ID12 maps to JustinFont11Bold in 0x005c38d0.
  */
 class BrowserTutorialOverlay(private val main: MainGame) {
@@ -286,7 +286,7 @@ class BrowserTutorialOverlay(private val main: MainGame) {
     }
 
     /**
-     * Native panel coordinates from Reference_00416930.c:
+     * Native panel coordinates (0x00416930):
      * - STAR_MAP_1: (50, 200)
      * - UPGRADES_1, UPGRADES_1_2: (0, 230)
      * - INVENTORY_2: (0, 185)

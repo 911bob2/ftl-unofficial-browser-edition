@@ -1,5 +1,5 @@
 import {hangMs} from './lib/hang.mjs';
-// The over-capacity boxes (docs/TESTS.md, round 21): a fourth augment, a weapon past full cargo, both at once, and a
+// The over-capacity boxes (docs/TESTS.md): a fourth augment, a weapon past full cargo, both at once, and a
 // crew member past the limit, reached through the debug console's get (docs/CONSOLE.md), in vanilla or in a Hyperspace
 // session (the loader's preload sets window.ftlModSession from FTL_HS_MOD_SESSION). For each state the engine's
 // layout probe (BrowserEngine.overcapProbe) gives the boxes of the open ship window in the mouse layout and in the
@@ -94,9 +94,9 @@ try{
  await shipWindow('augment');await page.waitForTimeout(500);await shot('1-augment');
  await checkEquipment('augment',['augment'],1);
  pass(mode+': the augment over-capacity box');
- // Player report MV103, with the real mouse: the augment waiting in the over-capacity slot and an owned one change
- // places whichever of the two is carried onto the other (the original's Equipment: the slot is a box like the others;
- // an owned item carried onto the slot did nothing, the box under the slot took the drop).
+ // With the real mouse: the augment waiting in the over-capacity slot and an owned one change
+ // places whichever of the two is carried onto the other (as in the original's Equipment, where the slot is a box like
+ // the others).
  if(hasLayout){
   const drag=async(o,a,b)=>{const [x1,y1]=await at(o.x+a.x+a.w/2,o.y+a.y+a.h/2),[x2,y2]=await at(o.x+b.x+b.w/2,o.y+b.y+b.h/2);
    await page.mouse.move(x1,y1);await flush();await page.mouse.down();await flush();
@@ -113,7 +113,7 @@ try{
   assert.equal(over()?.item,waiting,'carried back onto it, '+waiting+' waits in the slot again');
   assert.ok(m.items.some(i=>i.kind==='augment'&&i.item===owned.item),owned.item+' is owned again');
   pass(mode+': the waiting augment and an owned one change places either way (mouse)');
-  // Player report 202, with the real mouse: the info boxes of a hovered item stay on the screen (InfoStack). A text
+  // With the real mouse: the info boxes of a hovered item stay on the screen (InfoStack). A text
   // that fits keeps the original's boxes; Multiverse's toggle recon drone (a long description and a long tip) gets
   // boxes that end at the screen's edge, and the wheel moves the text to its end.
   const info=async()=>JSON.parse(await page.evaluate(()=>window.overcapProbe(false,'info')));let shown=null;
@@ -173,7 +173,7 @@ try{
    for(const o of c.others)assert.ok(!rectsOverlap(c.drop,o.rect),name+': the over-capacity box clear of the '+o.name);
    if(hs)assert.ok(c.crew.find(b=>b.over&&b.crew),name+": the extra crew member's own box");
    // the iPad's DISMISSAL DropBox on the touch crew screen without Hyperspace (CrewManifest's second DropBox, at (600, 500));
-   // none on the mouse layout, none under Hyperspace (user, FU1-C1)
+   // none on the mouse layout, none under Hyperspace
    if(touch&&hs)assert.equal(c.dismissBox,null,'touch, Hyperspace: no DISMISSAL box');
    else if(touch){assert.ok(c.dismissBox&&inside(c.dismissBox,c.screen),'touch: the DISMISSAL box on the screen '+JSON.stringify(c.dismissBox));
     assert.deepEqual([c.dismissBox.x,c.dismissBox.y],[600,507],"touch: the DISMISSAL box at the iPad's (600, 500), the widget 7 px in");

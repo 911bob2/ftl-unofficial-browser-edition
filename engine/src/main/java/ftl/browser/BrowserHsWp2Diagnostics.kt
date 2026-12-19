@@ -8,7 +8,7 @@ import xyz.znix.xftl.hs.ship.HsShips
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * WP2 in-run UI probe (`BrowserEngine.hsWp2Probe`): sets up a run and leaves the engine in it, so a browser test can
+ * In-run UI probe (`BrowserEngine.hsWp2Probe`): sets up a run and leaves the engine in it, so a browser test can
  * click through the real input path and take frames. Commands (see tests/hs-wp2ui.mjs):
  * - `start:<ship blueprint>`: a diagnostic run with the start beacon answered, unpaused.
  * - `give:<blueprint>`: Ship.addBlueprint (forced), `slots:aug=N,cargo=M`, `cargo`: the cargo state (JSON).

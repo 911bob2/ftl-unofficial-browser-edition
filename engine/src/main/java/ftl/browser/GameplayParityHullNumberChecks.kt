@@ -13,29 +13,26 @@ import xyz.znix.xftl.sys.GameContainer
 import kotlin.math.abs
 
 /**
- * The target box's hull number (player reports r28-2, "Health HP number is misaligned", and r31, "the 13 HP is misaligned
- * again", Android), every mode:
- * - vanilla: 1.6.14 draws none (CombatControl::RenderTarget 0x578950 prints only the class and relationship; native
- *   capture u3v-a): no pixel of either layout's box changes when the number is hidden.
+ * The target box's hull number, every mode:
+ * - vanilla: 1.6.14 draws none (CombatControl::RenderTarget 0x578950 prints only the class and relationship):
+ *   no pixel of either layout's box changes when the number is hidden.
  * - Hyperspace, mouse layout: CombatControl::RenderTarget (HullNumbers.cpp) prints `enemyText` (`bossText`) at its x and
  *   y in the 1280 x 720 frame, centred (MV and HS both say align="center"), in the box image's number field, red
  *   (1, 0.2, 0.2) for a hostile ship; a `language` entry for TextLibrary::currentLanguage wins (HS's es, it and ja
  *   entries, for those languages' own box images). The number is found as the pixels that change when it is hidden.
- *   In the boss frame (the Flagship Constructions, [BOSSES], when drawn in it) the digits' bounds equal the HS oracle's
- *   (r31s-f2/f3) within a pixel: `bossText` in the title field right of "TARGET".
+ *   In the boss frame (the Flagship Constructions, [BOSSES], when drawn in it) the digits' bounds equal the original's
+ *   within a pixel: `bossText` in the title field right of "TARGET".
  * - Hyperspace, touch layout (the box has no title strip, so no number field): the number stands after the HULL label,
  *   centred on the label's tab (its drawn rows, measured in the frame: 12), within the tab's rows or, for digits taller
  *   than the tab (HS's num_font: 14 rows), over its top and bottom by the same row, with at least two clear rows above
- *   the hull bar; inside the box, red. Every screen layout (Original, Wide, Custom) on a 4:3 tablet, an S23 Ultra
+ *   the hull bar; inside the box, red. Every screen layout (Original, Wide, Custom) on a 4:3 tablet, a 19.3:9 phone
  *   (3088 x 1440) and a 2000 x 900 phone canvas, both focus states; at the phone in Wide every language, and the
  *   Flagship Constructions (the game's BOSS_SPECIAL, Multiverse's boss) in each layout. The tab must show (nothing else
  *   drawn over it); where the language's font for the number's type is the size-by-ID fallback only a speck may change,
- *   as the original prints (named in the result). Before r28 it kept the mouse layout's
- *   offset from the box corner and floated on the box's top frame; r28 centred it on 14 rows, two of them below the
- *   tab, so it sat 2 rows (num_font) or 1 row (Multiverse's type 3) below the tab.
+ *   as the original prints (named in the result).
  */
 internal object GameplayParityHullNumberChecks {
-    /** Touch canvases: a 4:3 tablet (the HUD block alone), a Galaxy S23 Ultra (3088 x 1440) and a 2000 x 900 phone. */
+    /** Touch canvases: a 4:3 tablet (the HUD block alone), a 19.3:9 phone (3088 x 1440) and a 2000 x 900 phone. */
     private val canvases = listOf("4x3" to TouchMode.canvasWidthFor(2048, 1536), "s23u" to TouchMode.canvasWidthFor(3088, 1440),
         "2000x900" to TouchMode.canvasWidthFor(2000, 900))
 
@@ -46,7 +43,7 @@ internal object GameplayParityHullNumberChecks {
     private const val CUSTOM = "enemy:1,0,-30,100"
 
     /**
-     * The bosses of the r31 report's kind, drawn at the phone canvas when the data has them: the game's own Flagship
+     * The bosses with a boss frame, drawn at the phone canvas when the data has them: the game's own Flagship
      * Construction (the blueprint BOSS_SPECIAL) and Multiverse's (a ship event, one of its <bossShip>s: the boss box).
      */
     private val BOSSES = listOf("BOSS_SPECIAL", "SHIP_FLASHSHIP_CONSTRUCTION")
@@ -180,7 +177,7 @@ internal object GameplayParityHullNumberChecks {
     }
 
     /**
-     * The original's number in the boss frame, mouse layout (HS oracle r31s-f2 and r31s-f3, 1280 x 720: the Flagship
+     * The original's number in the boss frame, mouse layout (1280 x 720: the Flagship
      * Constructions at full hull): `bossText` (864, 16), in the frame's title field right of "TARGET". Bounds of the
      * digits by font type and hull: num_font "10" 856..871 x 14..27; Multiverse's type 3 "10" 857..872 x 17..27 and
      * "15" 857..871 x 17..27.
@@ -188,7 +185,7 @@ internal object GameplayParityHullNumberChecks {
     private val bossOracle = mapOf((0 to 10) to intArrayOf(856, 14, 871, 27), (3 to 10) to intArrayOf(857, 17, 872, 27),
         (3 to 15) to intArrayOf(857, 17, 871, 27))
 
-    /** Each of [BOSSES] the data has and draws in the boss frame, at the oracle's hull: the number where the original's is. */
+    /** Each of [BOSSES] the data has and draws in the boss frame, at a fixed hull (10 for BOSS_SPECIAL, else 15): the number where the original's is. */
     private fun mouseBoss(main: MainGame, container: GameContainer, graphics: Graphics): String {
         TouchMode.enabled = false
         val state = fight(main, container)
@@ -205,7 +202,7 @@ internal object GameplayParityHullNumberChecks {
             check(enemy.health == hull) { "$ship: hull ${enemy.health}, not $hull" }
             val type = HsHullNumbers.config().boss.type
             val box = number(main, container, graphics, 800, 0, 140, 45) ?: error("$ship: no hull number in the boss frame's title field")
-            val want = bossOracle[type to hull] ?: error("$ship: no oracle frame for font type $type at hull $hull")
+            val want = bossOracle[type to hull] ?: error("$ship: no frame of the original for font type $type at hull $hull")
             check((0..3).all { abs(box[it] - want[it]) <= 1 }) {
                 "$ship: the boss frame's number at ${box[0]}..${box[2]} x ${box[1]}..${box[3]}, the original's at ${want[0]}..${want[2]} x ${want[1]}..${want[3]}"
             }
@@ -216,7 +213,7 @@ internal object GameplayParityHullNumberChecks {
     }
 
     /**
-     * Every touch case: per canvas a new fight (the enemy at 13, as in the r31 report); in it each screen layout and both
+     * Every touch case: per canvas a new fight (the enemy at 13 hull); in it each screen layout and both
      * focus states; at the phone canvas the Flagship Constructions ([BOSSES]) in each layout, and in Wide every
      * language. [each] runs with the case drawn 1:1 on the canvas ([frameFor]), so a box at a wide frame's right edge is
      * read whole.
@@ -324,8 +321,8 @@ internal object GameplayParityHullNumberChecks {
         }
         val label = state.enemyShipUI?.diagnosticHullLabel ?: error("$name: no HULL label")
         // A language whose font for the number's type is the size-by-ID fallback (Multiverse's type 3 in Japanese and
-        // Chinese: GetJapaneseFont / GetChineseFont of an unknown ID, 3 px): the original prints a speck there too (HS
-        // oracle r31h-f3-ja, r31h-f3-zh-hans). Then only a speck after the label, nothing legible elsewhere.
+        // Chinese: GetJapaneseFont / GetChineseFont of an unknown ID, 3 px): the original prints a speck there too.
+        // Then only a speck after the label, nothing legible elsewhere.
         val cfg = HsHullNumbers.config()
         val lang = xyz.znix.xftl.Languages.current
         val type = (if (state.enemy!!.isUsingBossUI) cfg.bossLoc[lang] ?: cfg.boss else cfg.enemyLoc[lang] ?: cfg.enemy).type
@@ -357,8 +354,8 @@ internal object GameplayParityHullNumberChecks {
         val tabRows = (labelT - 4..labelT + 20).filter { y ->
             (labelL + 8 until labelR - 11).any { x -> inside(x, y) && rgb(x, y).let { c -> c.sum() > bg + 150 && c[0] > c[1] + 20 } }
         }
-        // No tab rows: another HUD element is drawn over the tab (as Multiverse's speed control was over the boss frame
-        // in the Original layout before r31; GameplayParityTargetBoxClearChecks holds the whole strip).
+        // No tab rows: another HUD element is drawn over the tab (as Multiverse's speed control could be over the boss frame
+        // in the Original layout; GameplayParityTargetBoxClearChecks holds the whole strip).
         check(tabRows.isNotEmpty()) { "$name: no row of the HULL tab is drawn (another HUD element covers it)" }
         val tabT = tabRows.first()
         var tabB = tabT
@@ -388,7 +385,7 @@ internal object GameplayParityHullNumberChecks {
     }
 
     /**
-     * Evidence probe (`hsRuntimeProbe("hull-shots")`): the frame of each case above as a PNG data URL, with its name,
+     * Screenshot probe (`hsRuntimeProbe("hull-shots")`): the frame of each case above as a PNG data URL, with its name,
      * JSON lines. Not part of the check.
      */
     fun shots(main: MainGame, container: GameContainer, graphics: Graphics): String {

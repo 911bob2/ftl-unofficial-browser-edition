@@ -263,14 +263,15 @@ object HsGeneration {
     }
 
     /**
-     * Diagnostics (r8 resync, null in production): replaces the destination index of a runFromFleet relocation. Arguments:
-     * the event name, the candidate beacons as "x,y", our index, whether the draw followed unpaused frames since the last reseed.
+     * A hook for the port's checks (null in normal play): replaces the destination index of a runFromFleet relocation.
+     * Arguments: the event name, the candidate beacons as "x,y", our index, whether the draw followed unpaused frames since
+     * the stream was last seeded.
      */
     @JvmField var steerFleet: ((String, List<String>, Int, Boolean) -> Int)? = null
 
     private fun runFromFleet(game: InGameState, sector: Sector, loc: Beacon, requireClosest: Boolean, jumpTarget: Beacon?) {
         val current = game.currentBeacon
-        // Location::known (verified against the oracle): visited, or next to a visited beacon.
+        // Location::known (as in the original): visited, or next to a visited beacon.
         fun known(b: Beacon) = b.visited || b.neighbours.any { it.visited }
         // StarMap::Dijkstra(loc, to, false) walks known beacons only; its path is empty when either end is unknown or
         // no known route joins them, and the size counts the beacons on the route.

@@ -40,9 +40,9 @@ public final class BrowserEngine {
         render();
     }
     @JSExport public static void pause(){game.autoPauseIfInFlight();}
-    /** Mods: which loaded Hyperspace features are not implemented (JSON, see HS.capabilityReport). */
-    /** ships workstream diagnostics: "defs" | "ships" | "start <ship> [difficulty]" | "menu" (JSON / text). */
+    /** Ships diagnostics: "defs" | "ships" | "start <ship> [difficulty]" | "menu" (JSON / text). */
     @JSExport public static String hsShipsProbe(String what){return BrowserHsShipsDiagnostics.INSTANCE.run(game,what,container,graphics);}
+    /** Mods: which loaded Hyperspace features are not implemented (JSON, see HS.capabilityReport). */
     @JSExport public static String hsCapabilityReport(){return xyz.znix.xftl.hs.HS.capabilityReport();}
     /** Hyperspace's start-up error boxes of this start (HS.errorBoxes), a JSON array of texts; the page shows each before the first frame. */
     @JSExport public static String hsErrorBoxes(){StringBuilder b=new StringBuilder("[");for(String t:xyz.znix.xftl.hs.HS.errorBoxes){if(b.length()>1)b.append(',');b.append(BrowserDebug.quote(t));}return b.append(']').toString();}
@@ -64,19 +64,19 @@ public final class BrowserEngine {
     @JSExport public static void hsLuaRelease(int h){xyz.znix.xftl.hs.lua.Handles.release(h);}
     @JSExport public static int hsLuaTableid(int h){return xyz.znix.xftl.hs.lua.Handles.tableId(h);}
     @JSExport public static void hsLuaRegistered(int kind,int id){xyz.znix.xftl.hs.lua.HsLua.registered(kind,id);}
-    /** Mods: HS gate and modded run/profile save checks (BrowserHsDiagnostics); returns "PASS ..." or throws. */
+    /** Mods: HS on/off switch and modded run/profile save checks (BrowserHsDiagnostics); returns "PASS ..." or throws. */
     @JSExport public static String hsCoreProbe(String ship){return BrowserHsDiagnostics.INSTANCE.run(game,ship);}
     @JSExport public static String hsRenderProbe(String cmd){return BrowserHsRenderDiagnostics.INSTANCE.run(game,container,cmd);}
     @JSExport public static String hsWeaponsProbe(String part){return BrowserHsWeaponsDiagnostics.INSTANCE.run(game,container,part);}
     /** Mods: HS races and per-ship starting crew stats (BrowserStatCrewDiagnostics); returns JSON. */
     @JSExport public static String hsStatCrewProbe(String ships){return BrowserStatCrewDiagnostics.INSTANCE.run(game,ships);}
-    /** Mods: the oracle statcrew-powers Lua scenario replayed here (BrowserStatCrewDiagnostics.luaScenario). */
+    /** Mods: a crew powers Lua scenario, compared with a recorded run of the original (BrowserStatCrewDiagnostics.luaScenario). */
     @JSExport public static String hsStatCrewLua(String code,String keys,int frames,String reloadAt){return BrowserStatCrewDiagnostics.INSTANCE.luaScenario(game,code,keys,frames,reloadAt==null?"":reloadAt);}
     @JSExport public static String r27PowersLua(String append,String lists,String code,String keys,String pre,String parts,int frames,String reloadAt){return BrowserR27PowersDiagnostics.INSTANCE.luaRun(game,append,lists,code,keys,pre,parts,frames,reloadAt==null?"":reloadAt);}
     @JSExport public static String hsEventsProbe(String script){return BrowserHsEventsDiagnostics.INSTANCE.run(game,container,graphics,script);}
     /** Mods: a full policy-driven run over all sectors (BrowserHsFullRunDiagnostics); returns JSON lines. */
     @JSExport public static String hsFullRunProbe(String script){return BrowserHsFullRunDiagnostics.INSTANCE.run(game,container,graphics,script);}
-    /** fix-runtime diagnostics: "ships [from] [count]" (evasion, dodge, paths and crew AI on every enemy blueprint; JSON). */
+    /** Runtime diagnostics: "ships [from] [count]" (evasion, dodge, paths and crew AI on every enemy blueprint; JSON). */
     @JSExport public static String hsRuntimeProbe(String what){return BrowserHsRuntimeDiagnostics.INSTANCE.run(game,container,what);}
     @JSExport public static String hsSystemsProbe(String part){return BrowserHsSystemsDiagnostics.INSTANCE.run(game,container,part);}
     @JSExport public static String hsWp2Probe(String cmd){return BrowserHsWp2Diagnostics.INSTANCE.run(game,container,cmd);}
@@ -86,7 +86,7 @@ public final class BrowserEngine {
     @JSExport public static String hsWp6EventsProbe(String cmd){return BrowserHsWp6EventsDiagnostics.INSTANCE.run(game,container,graphics,cmd);}
     @JSExport public static String hsWp7UiProbe(String cmd){return BrowserHsWp7UiDiagnostics.INSTANCE.run(game,container,graphics,cmd);}
     @JSExport public static void parityNoBackground(boolean value){BrowserDebug.parityNoBackground=value;}
-    /** UI parity captures only: start the original's continue.sav (base64). */
+    /** Diagnostics only: start a run from a save of the original game (base64). */
     @JSExport public static void parityImportVanillaSave(String base64){game.startVanillaSaveForParity(java.util.Base64.getDecoder().decode(base64));}
     @JSExport public static String nativeImportProbe(String run,String profile,String prefix){return BrowserNativeImportDiagnostics.INSTANCE.run(game,run,profile,prefix);}
     @JSExport public static String parityDescribeSave(String base64){return BrowserParity.INSTANCE.describeSave(game.parseVanillaSaveForParity(java.util.Base64.getDecoder().decode(base64)));}
@@ -142,7 +142,7 @@ public final class BrowserEngine {
     @JSExport public static void newRunLayout(String ship,int difficulty,int layoutSeed){NativeRandom.setLayoutSeedOverride(layoutSeed);NativeRandom.trace=new ArrayList<Integer>();game.startNewGame(ship,xyz.znix.xftl.game.Difficulty.values()[difficulty],null);}
     /** Diagnostics: the draws recorded since newRunLayout (seeds are Integer.MIN_VALUE then the seed), comma separated. */
     @JSExport public static String nativeTrace(){ArrayList<Integer> t=NativeRandom.trace;if(t==null)return "";StringBuilder b=new StringBuilder();for(int i=0;i<t.size();i++){if(i>0)b.append(',');b.append(t.get(i));}return b.toString();}
-    /** Diagnostics: the start beacon's scene built again from a native capture's draws (comma separated), then shown. */
+    /** Diagnostics: the start beacon's scene built again from given draws (comma separated), then shown. */
     @JSExport public static String sceneReplay(String csv){String[] p=csv.split(",");int[] v=new int[p.length];for(int i=0;i<p.length;i++)v[i]=Integer.parseInt(p[i].trim());xyz.znix.xftl.game.InGameState g=(xyz.znix.xftl.game.InGameState)game.getCurrentState();g.getGameMap().setSpaceBack(null);g.getGameMap().setSpacePlanet(null);NativeRandom.startReplay(v);xyz.znix.xftl.environment.BeaconScene sc=xyz.znix.xftl.environment.BeaconScene.create(g,g.getCurrentBeacon());NativeRandom.startReplay(null);g.getCurrentBeacon().clearEnvironment();return "{\"back\":\""+sc.backdrop+"\",\"planet\":\""+sc.planet+"\",\"box\":["+sc.planetW+","+sc.planetH+","+sc.planetX+","+sc.planetY+","+sc.planetTurned+"]}";}
     @JSExport public static void newRun(String ship,int difficulty){game.startNewGame(ship,xyz.znix.xftl.game.Difficulty.values()[difficulty],null);}
     @JSExport public static void restore(String xml){game.loadSavedGame(BrowserXml.parse(xml));}
@@ -173,9 +173,9 @@ public final class BrowserEngine {
     static int[] diagnosticView(){return new int[]{viewW,viewH};}
     @JSExport public static String hudLayoutChecks(){return BrowserHudLayoutDiagnostics.INSTANCE.run(game,container);}
     @JSExport public static String hudLayoutSpawnEnemy(){return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState state?BrowserHudLayoutDiagnostics.INSTANCE.spawnEnemy(state):null;}
-    /** The frame the current screen draws, in game units: 1280 x 720, or in flight under Wide or Custom the view's shape (HudLayout.desktopFrame). */
     /** Diagnostics that draw a touch canvas whole (GameplayParityTargetShipChecks): the frame as Android's, canvas wide x 768; 0 = off. */
     static int diagnosticFrameW=0,diagnosticFrameH=0;
+    /** The frame the current screen draws, in game units: 1280 x 720, or in flight under Wide or Custom the view's shape (HudLayout.desktopFrame). */
     private static int[] frame(){if(diagnosticFrameW>0)return new int[]{diagnosticFrameW,diagnosticFrameH};return game!=null&&game.getCurrentState() instanceof xyz.znix.xftl.game.InGameState?xyz.znix.xftl.game.HudLayout.desktopFrame(viewW,viewH):new int[]{1280,720};}
     @JSExport public static int frameWidth(){return frame()[0];}
     @JSExport public static int frameHeight(){return frame()[1];}
@@ -213,11 +213,11 @@ public final class BrowserEngine {
     @JSExport public static int abilitySweepCount(){return BrowserAbilitySweepDiagnostics.INSTANCE.count(game);}
     @JSExport public static String abilitySweepName(int i){return BrowserAbilitySweepDiagnostics.INSTANCE.name(game,i);}
     @JSExport public static String abilitySweepProbe(int i){return BrowserAbilitySweepDiagnostics.INSTANCE.run(game,container,graphics,i);}
-    /** r27 unit sweep: every crew race and drone blueprint through spawn, use, death and destruction with save/loads. */
+    /** Unit sweep: every crew race and drone blueprint through spawn, use, death and destruction with save/loads. */
     @JSExport public static int unitSweepCount(){return BrowserUnitSweepDiagnostics.INSTANCE.count(game);}
     @JSExport public static String unitSweepName(int i){return BrowserUnitSweepDiagnostics.INSTANCE.name(game,i);}
     @JSExport public static String unitSweepProbe(int i){return BrowserUnitSweepDiagnostics.INSTANCE.run(game,container,graphics,i);}
-    /** Ship sweep (BrowserShipSweepDiagnostics): the number of cases, a case's name, case i, and the oracle comparison's rows. */
+    /** Ship sweep (BrowserShipSweepDiagnostics): the number of cases, a case's name, case i, and the rows compared with the original. */
     @JSExport public static int shipSweepCount(){return BrowserShipSweepDiagnostics.INSTANCE.count(game);}
     @JSExport public static String shipSweepName(int i){return BrowserShipSweepDiagnostics.INSTANCE.name(game,i);}
     @JSExport public static String shipSweepProbe(int i){return BrowserShipSweepDiagnostics.INSTANCE.run(game,container,graphics,i);}
@@ -238,14 +238,14 @@ public final class BrowserEngine {
     @JSExport public static String droneProbe(){return BrowserDiagnostics.INSTANCE.droneProbe(game,container,graphics);}
     @JSExport public static String unlockProbe(){return BrowserDiagnostics.INSTANCE.unlockProbe(game,container,graphics);}
     @JSExport public static String achievementProbe(){return BrowserDiagnostics.INSTANCE.achievementProbe(game,container,graphics);}
-    @JSExport public static String tutorialProbe(){BrowserTutorialDiagnostics.INSTANCE.definition(game);return "PASS 33 official desktop tutorial steps, instructions, continuation flags and arrows; ordinary run/profile/mode/RNG unchanged. Data coverage only; native presentation and human play remain unverified.";}
-    @JSExport public static String tutorialIsolationProbe(){BrowserTutorialDiagnostics.INSTANCE.isolation(game,container,graphics);return "PASS tutorial save/profile/RNG/mode isolation, Continue, restart, failed initialization and shutdown; instruction flow is tested separately; native presentation and human play remain unverified.";}
-    @JSExport public static String tutorialGatesProbe(){BrowserTutorialDiagnostics.INSTANCE.gates(game);return "PASS 33 desktop controller steps, 15 automatic gates, 4 latched Continue gates, wrong-action rejection and equipment/upgrade acceptance; native presentation and human play remain unverified.";}
-    @JSExport public static String tutorialAdapterProbe(){BrowserTutorialAdapterDiagnostics.INSTANCE.run(game,container,graphics);return "PASS 33 tutorial steps observed from live engine actions, explicit/modal pause, crew movement/repair, airlocks/fire, weapon firing/reload and window acceptance; native presentation and human play remain unverified.";}
-    @JSExport public static String tutorialOverlayProbe(){BrowserTutorialOverlayDiagnostics.INSTANCE.run(game,container,graphics);return "PASS all 33 tutorial instruction panels/arrows, Continue/Exit, modal priority, captured click/drag/reload, native power-box flashes/arrow pulse and unchanged state/RNG; native presentation and human play remain unverified.";}
-    @JSExport public static String tutorialEntryProbe(){BrowserTutorialEntryDiagnostics.INSTANCE.run(game,container);return "PASS tutorial entry power, engine/crew damage, localized crew placement, random fire attempts, real repair/venting, save/reload idempotence and ordinary-run guards; encounter coverage is separate; native presentation and human play remain unverified.";}
+    @JSExport public static String tutorialProbe(){BrowserTutorialDiagnostics.INSTANCE.definition(game);return "PASS 33 official desktop tutorial steps, instructions, continuation flags and arrows; ordinary run/profile/mode/RNG unchanged. Data coverage only; not human play.";}
+    @JSExport public static String tutorialIsolationProbe(){BrowserTutorialDiagnostics.INSTANCE.isolation(game,container,graphics);return "PASS tutorial save/profile/RNG/mode isolation, Continue, restart, failed initialization and shutdown; instruction flow is tested separately; not human play.";}
+    @JSExport public static String tutorialGatesProbe(){BrowserTutorialDiagnostics.INSTANCE.gates(game);return "PASS 33 desktop controller steps, 15 automatic gates, 4 latched Continue gates, wrong-action rejection and equipment/upgrade acceptance; not human play.";}
+    @JSExport public static String tutorialAdapterProbe(){BrowserTutorialAdapterDiagnostics.INSTANCE.run(game,container,graphics);return "PASS 33 tutorial steps observed from live engine actions, explicit/modal pause, crew movement/repair, airlocks/fire, weapon firing/reload and window acceptance; not human play.";}
+    @JSExport public static String tutorialOverlayProbe(){BrowserTutorialOverlayDiagnostics.INSTANCE.run(game,container,graphics);return "PASS all 33 tutorial instruction panels/arrows, Continue/Exit, modal priority, captured click/drag/reload, native power-box flashes/arrow pulse and unchanged state/RNG; not human play.";}
+    @JSExport public static String tutorialEntryProbe(){BrowserTutorialEntryDiagnostics.INSTANCE.run(game,container);return "PASS tutorial entry power, engine/crew damage, localized crew placement, random fire attempts, real repair/venting, save/reload idempotence and ordinary-run guards; encounter coverage is separate; not human play.";}
     @JSExport public static String tutorialEncountersProbe(){BrowserTutorialEncounterDiagnostics.INSTANCE.run(game,container,graphics);return "PASS tutorial starting/map events, actual jump arrival, once-only missile delivery, modal deferral, ammunition replenishment, both pirate reward routes and save restoration; controlled encounter fixtures, not a complete played tutorial.";}
-    @JSExport public static String tutorialPlayProbe(){BrowserTutorialPlayDiagnostics.INSTANCE.run(game,container,graphics);return "PASS complete 33-step tutorial action traversal, real repairs/venting, map jump, normal combat/rewards, equipment drag, upgrades and isolated exit; time-stepped automation, human play and native presentation comparison remain pending.";}
+    @JSExport public static String tutorialPlayProbe(){BrowserTutorialPlayDiagnostics.INSTANCE.run(game,container,graphics);return "PASS complete 33-step tutorial action traversal, real repairs/venting, map jump, normal combat/rewards, equipment drag, upgrades and isolated exit; time-stepped automation, not human play.";}
     @JSExport public static void performancePreset(int phase){BrowserDiagnostics.INSTANCE.performancePreset(game,container,phase);}
     @JSExport public static String campaignProbe(int difficulty,int seed){return BrowserDiagnostics.INSTANCE.campaignProbe(game,container,graphics,difficulty,seed);}
     @JSExport public static void mouse(int x,int y,int type,int button){BrowserInput in=container.input;if(xyz.znix.xftl.hs.HS.luaActive&&xyz.znix.xftl.hs.lua.LuaEvents.mouse(x,y,in.x,in.y,type,button,in.buttons.contains(0),in.buttons.contains(1),in.buttons.contains(2)))return;in.mouse(x,y,type,button);}

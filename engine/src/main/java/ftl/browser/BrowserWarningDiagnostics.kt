@@ -82,7 +82,7 @@ object BrowserWarningDiagnostics {
                 state.shipUI.escapePressed()
                 val escapeWarning = pauseAction(state, restart)
                 escapeWarning.onTextInput(Input.KEY_ESCAPE, '\u0000')
-                // Escape closes the whole pause menu, NO only the prompt (native vz-hangar-esc, vx-restart-esc).
+                // Escape closes the whole pause menu, NO only the prompt (as the original does).
                 check(state.shipUI.diagnosticWindow == "game" && main.currentState === state) { "BrowserWarningDiagnostics.kt:81" }
                 check(save(state) == before && BrowserFiles.getRun() == checkpoint) { "BrowserWarningDiagnostics.kt:82" }
             }

@@ -55,12 +55,11 @@ fun HsCrew.queueEvent(name: String) {
  * CrewMember::Kill(noClone) from Lua (1.6.9 0x4701c0, 1.6.14 0x47ba00): health 0 and bDead at once (no dying animation,
  * the clone queue takes it next frame), the repair target and bFighting cleared, the door it held let go, the slot
  * emptied. Ending the fight matters for the save: a queued body that kept its target pointed into a ship that may be
- * gone ("Unregistered object", found by C2 for BoardersLost).
+ * gone ("Unregistered object" for BoardersLost).
  */
 fun HsCrew.luaKill(c: AbstractCrew, noClone: Boolean) {
-    // Kill(true) clears clone_ready (0x4701c0: `if (clone_ready) { if (!noClone) skip; clone_ready = 0 }`), so the
-    // clone bay never takes the body (HS oracle r27p-powers1/2 and r27u-late: the driver's Kill(true) of each scenario's
-    // crew left no clone; ours cloned them, a crew member more on the enemy every few scenarios)
+    // Kill(true) clears clone_ready (`0x4701c0`), so the
+    // clone bay never takes the body (in Hyperspace, Kill(true) of a crew member leaves no clone)
     if (noClone) {
         ex(c).noClone = true
         c.hsCloneReady = false
@@ -68,7 +67,7 @@ fun HsCrew.luaKill(c: AbstractCrew, noClone: Boolean) {
     c.health = 0f
     c.hsKilled = true
     c.hsClearFight()
-    // Kill's EmptySlot: the slot is free at once (oracle sweep-crew4 slot|before)
+    // Kill's EmptySlot: the slot is free at once (as in the original)
     c.room.ship.updateCrewReservedSlots()
 }
 
@@ -159,7 +158,7 @@ fun HsCrew.toDamage(d: HsDamage, owner: Ship?): Damage {
 /**
  * ShipManager::DamageArea for crew effects (death explosions, activated powers): with shipFriendlyFire false
  * (CustomCrew.cpp DamageArea hook, priority 200) damage on the owner's own ship only reaches the crew of the room,
- * each through DamageCrew with the whole Damage: (max(0, iDamage) + iPersDamage) x 15 health (oracle ps-c6-pw dm: an
+ * each through DamageCrew with the whole Damage: (max(0, iDamage) + iPersDamage) x 15 health (an
  * intruder loses 45 to damage 1 + persDamage 2), no system, hull, fire or breach.
  */
 fun HsCrew.damageArea(ship: Ship, room: xyz.znix.xftl.layout.Room, dmg: Damage, shipFriendlyFire: Boolean) {
@@ -289,7 +288,7 @@ fun HsCrew.spawnCrew(spawn: CrewSpawn, ship: Ship, intruderIn: Boolean, x: Float
  * The slot a non-tile spawn walks to: AddCrewMemberFromString puts the crew member in [first] (CrewMember::SetRoom:
  * the room's first empty slot), then SpawnCrew's MoveToRoom(room, that slot, true) finds the slot taken - by the crew
  * member itself - and takes the room's next empty one (CrewMember -> Room::GetEmptySlot), emptying
- * the first. Oracle sweep-crew4-damage: the snowman of a hit on the medbay (machine in slot 0) walks to slot 2. With
+ * the first. In the original, the snowman of a hit on the medbay (machine in slot 0) walks to slot 2. With
  * no other empty slot it keeps [first].
  */
 private fun secondFreeSlot(first: xyz.znix.xftl.math.RoomPoint, mode: AbstractCrew.SlotType): xyz.znix.xftl.math.RoomPoint {
@@ -322,8 +321,8 @@ private fun closestFreeSlot(room: xyz.znix.xftl.layout.Room, mode: AbstractCrew.
 /**
  * ShipManager::OnLoop (CustomCrew.cpp): each functional HS crew member in a system room other than piloting adds
  * POWER_DRAIN to that system's additionalPowerLoss when it is an intruder or has POWER_DRAIN_FRIENDLY. HS adds it to
- * iTempPowerLoss in ShipSystem::GetMaxPower / CheckMaxPower; applying it to system power is the systems
- * workstream's (read [of]).
+ * iTempPowerLoss in ShipSystem::GetMaxPower / CheckMaxPower; applying it to system power is the system
+ * code's (read [of]).
  */
 object HsPowerDrain {
     private val additional = xyz.znix.xftl.hs.lua.HsRunMaps.run(java.util.IdentityHashMap<xyz.znix.xftl.AbstractSystem, Int>())
@@ -363,7 +362,7 @@ fun HsCrew.medbayRate(c: AbstractCrew): Float {
 
 /**
  * CrewMember::UpdateHealth's heal factor for a crew drone (CustomCrew.cpp): HEAL_SPEED_MULTIPLIER when HS defines its
- * race, else CrewDrone's 0.2 (MV's roomba heals 6.4 hp/s in its drone room: oracle sweep-crew4-droneai).
+ * race, else CrewDrone's 0.2 (MV's roomba heals 6.4 hp/s in its drone room, as in the original).
  */
 fun HsCrew.droneHealFactor(c: AbstractCrew): Float {
     val ex = ex(c)

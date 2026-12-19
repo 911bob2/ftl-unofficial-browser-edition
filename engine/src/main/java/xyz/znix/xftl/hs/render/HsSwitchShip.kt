@@ -57,9 +57,9 @@ object HsSwitchShip {
         val bp = target(game, name) ?: return false
         val charge = game.player.ftlChargeProgress
         game.hsRebuildPlayerShip(name)
-        // the FTL drive stays as it was (oracle sw2-switch s1: JUMP ready right after the switch)
+        // the FTL drive stays as it was (as in the original: a ready jump stays ready)
         game.player.ftlChargeProgress = charge
-        // name.data = bp->name.GetText(): an enemy blueprint without a <name> reads "should not be seen" (oracle sw2-switch)
+        // name.data = bp->name.GetText(): an enemy blueprint without a <name> reads "should not be seen" (as in the original)
         game.player.displayName = bp.real.shipTitle?.let { game.translator[it] } ?: "should not be seen"
         return true
     }
@@ -71,7 +71,7 @@ object HsSwitchShip {
      * to the cargo). Systems: 0 the old ones plus the blueprint's, 1 the old ones in place of the blueprint's (each where
      * the new layout has a room for it), 2 the blueprint's; their levels (0, 1) and the reactor carry over. Then the
      * cargo, scrap, fuel, missiles, drone parts, the hull as a percentage (rounded up) of the new maximum and the name.
-     * Oracle sw2-swall (MV Kestrel -> PLAYER_SHIP_MANTIS): crew, weapons, cargo, resources, systems and name kept.
+     * As in the original, the crew, weapons, cargo, resources, systems and name are kept.
      */
     @JvmStatic
     fun switchShipTransfer(game: InGameState, name: String, overrideSystem: Int): Boolean {
@@ -130,7 +130,7 @@ object HsSwitchShip {
         ship.dronesCount = droneParts
         ship.health = ship.maxHealth * healthRatio / 100
         ship.displayName = shipName
-        // SaveToBlueprint lists the systems by id, so the rebuilt vSystemList runs in id order (oracle sw2-swall sa-sys)
+        // SaveToBlueprint lists the systems by id, so the rebuilt vSystemList runs in id order (as in the original)
         xyz.znix.xftl.hs.lua.HsShipLuaState.of(ship).systemOrder.let { o -> o.clear(); o += ship.systems.sortedBy { HsSystems.nameToId(it.codename) } }
         game.updatePlayerCrew()
         return true

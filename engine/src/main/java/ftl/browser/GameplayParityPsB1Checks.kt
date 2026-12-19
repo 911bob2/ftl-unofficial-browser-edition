@@ -14,17 +14,17 @@ import java.util.IdentityHashMap
 import kotlin.math.sqrt
 
 /**
- * Parity sweep bug piece B1 (user reports). Every mode (vanilla, F2, F3):
+ * Flak volleys and nebula sensors, in every mode:
  * - flak: a whole volley of each flak gun reaches the target ship, every piece aimed inside the blueprint radius
  *   around the room it was fired at, and every piece reaches its point. The native 1.6.14 factory (ProjectileFactory::
  *   Update 0x40dc80 BURST) aims each piece at the room centre plus its own offset; Hyperspace's GetProjectile
- *   (CustomWeapons.cpp) moves the queued pieces of a group to the first one's position and keeps their targets. Under
- *   Hyperspace our copy of the position also overwrote the target, so only one piece of a volley hit (Flak I fired
- *   "one shot"). The player's guns and an enemy's gun are both checked.
+ *   (CustomWeapons.cpp) moves the queued pieces of a group to the first one's position and keeps their targets, so
+ *   every piece of a volley hits its own point.
+ *   The player's guns and an enemy's gun are both checked.
  * - nebula sensors: an event in a nebula carries StatusEffect::GetNebulaEffect (1.6.9 0x5eba80: both ships' sensors
  *   limited to 0, added by EventGenerator::CreateEvent 0x5b8940 and StarMap::GenerateNebulas 0x5d17e0), so the
- *   sensors box shows every bar capped (crossed) and the grey, unpowered icon without its crew-slot icon, as the native
- *   1.6.14 capture ps-b1-van b1v-neb shows. The touch HUD draws its boxes from the same system state.
+ *   sensors box shows every bar capped (crossed) and the grey, unpowered icon without its crew-slot icon, as native
+ *   1.6.14 shows. The touch HUD draws its boxes from the same system state.
  */
 internal object GameplayParityPsB1Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -194,7 +194,7 @@ internal object GameplayParityPsB1Checks {
         }
         expectCapped(game.player, "player")
         check(!sensors.isIonised && !sensors.damaged) { "the player's sensors are damaged or ionised" }
-        // The crew-slot icon goes with the power (FUN_0063b8a0), on the desktop box and the touch box alike.
+        // The crew-slot icon goes with the power (0x0063b8a0), on the desktop box and the touch box alike.
         check(!sensors.boxCrewSlotShown) { "the sensors' crew-slot icon is still shown in the nebula" }
         // The hover box (0x004df760): no power line for the unpowered subsystem, then temp_disabled.
         val tip = xyz.znix.xftl.game.SystemButtonTooltip(game, sensors).getText()

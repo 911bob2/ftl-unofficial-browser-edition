@@ -5,7 +5,7 @@ package xyz.znix.xftl.hs.lua
 import xyz.znix.xftl.hs.lua.LuaApi as A
 
 /**
- * Script API semantics checked against Hyperspace's LuaLibScript.cpp / InternalEvents.cpp / RenderEvents.cpp:
+ * The script API semantics of Hyperspace's LuaLibScript.cpp / InternalEvents.cpp / RenderEvents.cpp that this check runs:
  * stable priority order (higher first, registration order within a priority), Chain CONTINUE/HALT/PREEMPT and
  * non-integer returns, argument rewriting by chain callbacks (non-nil only), first non-nil return of plain events,
  * errors logged and skipped, registration checks with HS's messages, render pre/post order with HALT/PREEMPT,

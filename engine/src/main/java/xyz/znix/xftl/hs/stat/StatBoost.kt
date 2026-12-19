@@ -52,7 +52,7 @@ class StatBoostDefinition {
     @JvmField var cloneClear = true
 
     @JvmField var boostAnim = ""
-    /** The raw `<roomAnim>` node (RoomAnimDef belongs to the render/ships workstreams). */
+    /** The raw `<roomAnim>` node (RoomAnimDef belongs to the render and ship code). */
     @JvmField var roomAnim: Element? = null
 
     @JvmField var affectsSelf = false

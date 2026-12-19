@@ -75,7 +75,7 @@ class BrowserRunProgress(private val game: InGameState) {
     /**
      * A victory without the flagship (Hyperspace's win crew power): AchievementTracker::SetVictoryAchievement alone,
      * which awards only the ship's victory (1.6.9 0x430040: SetAchievement(<ship> + "_VICTORY")) and runs HS's unlock
-     * hook; ACH_WIN_EASY/NORMAL stay with the flagship (oracle ps-c6-win: no Federation Victory popup on a profile
+     * hook; ACH_WIN_EASY/NORMAL stay with the flagship (in the original: no Federation Victory popup on a profile
      * without achievements).
      */
     fun shipVictoryOnly() {

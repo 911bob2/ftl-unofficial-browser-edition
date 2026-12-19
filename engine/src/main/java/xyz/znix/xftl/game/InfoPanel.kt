@@ -230,7 +230,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
         addChanceString(lines, "breach_chance", blueprint.breachChance)
         if(hangar==null || hangar.advancedEdition) addChanceString(lines, "stun_chance", blueprint.stunChance)
         // WeaponBlueprint::GetDescription (1.6.14 0x605a80): ion damage, stun, then the blueprint's own personnel damage
-        // (only above 0, in hp) and system damage, not the hull damage they add in a hit (1.6.14 ps-w3-van s-h-weap1:
+        // (only above 0, in hp) and system damage, not the hull damage they add in a hit (1.6.14:
         // Hull Laser I has no crew damage line).
         if (blueprint.ionDamage != 0) {
             lines += translator["ion_damage"].replaceArg(blueprint.ionDamage)
@@ -253,8 +253,8 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
 
     fun drawCrew(g: Graphics, info: LivingCrewInfo, skills: Boolean = true, nativeLift: Boolean = true) {
         // InfoBox::OnRender (1.6.9 0x54c710): a crew member's box with the skills (CrewStoreBox::SetInfoBox 0x518d20, the
-        // crew screen) is drawn 40 above the InfoBox's place, 323 wide like the item boxes (1.6.14 ps-w3-van s-h-crew1,
-        // u-h-crew1: 942..1265 from y 119). Desktop layout only; the hangar has its own box.
+        // crew screen) is drawn 40 above the InfoBox's place, 323 wide like the item boxes (1.6.14:
+        // 942..1265 from y 119). Desktop layout only; the hangar has its own box.
         // The touch layout's store does the same (its info boxes are the original's, with the BUY box under them).
         if (skills && hangar == null && ((!TouchMode.enabled && !xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.isTouchUi) || purchase == Purchase.BUY)) {
             val (place, width) = position to customWidth
@@ -453,7 +453,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
         }
 
         // InfoBox::CreateTipBox (1.6.14 0x55d980): the tip wraps in font 9 at the description's width + 2 and its frame
-        // is 323 wide (1.6.14 ps-w3-van s-h-weap1: "...a system or a subsystem." on two lines).
+        // is 323 wide (1.6.14: "...a system or a subsystem." on two lines).
         // The desktop layout and the touch layout's info boxes with a purchase box; other touch screens keep their own.
         val desktop = (!TouchMode.enabled && !xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.isTouchUi) || purchase != null
         fun tipLines(narrow: Boolean): List<TextLine> {
@@ -502,7 +502,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
      * The levels box of a system. [maxPower]: InfoBox::maxPower, the ship system's maximum (SetSystem) or the blueprint's
      * (a system for sale). Hyperspace (CustomUpgrades.cpp InfoBox::OnRender / RenderPowerBoxesPlain / GetLevelDescription
      * hooks): over 8 levels the box shows eight of them, scrolled so the reached level sits four below the top (or the
-     * top eight), and writes the prices itself, where the original puts them (oracle sw4-up24 u-h0: HS's location + 105
+     * top eight), and writes the prices itself, where the original puts them (Hyperspace's location + 105
      * lands on this 98).
      */
     fun drawSystemPowerBox(g: Graphics, system: SystemBlueprint, energyLevels: Int, undoablePower: Int, maxPower: Int = system.maxPower) {
@@ -561,7 +561,7 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
             scrapIcon.draw(x + 68, boxY)
             if (!hasLevel || undoable) {
                 // a level past the blueprint's price list (HS: a ship `max` above it) reads past InfoBox's vector in the
-                // original; as the upgrade box, it cannot be bought (oracle sw4-up24 u-h0: "--" under MV's threshold)
+                // original; as the upgrade box, it cannot be bought (Hyperspace: "--" under MV's threshold)
                 val price = if (xyz.znix.xftl.hs.HS.active && i - 1 >= system.upgradeCost.size) Int.MAX_VALUE else system.upgradeCost.getOrElse(i - 1) { -1 }
                 numberFont.drawString(x + 98f, boxY + 19f, xyz.znix.xftl.hs.render.HsUpgrades.priceText(price), Colour.white)
             }

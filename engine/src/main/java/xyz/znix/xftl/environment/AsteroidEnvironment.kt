@@ -25,7 +25,7 @@ import kotlin.random.Random
 import kotlin.random.nextInt
 
 class AsteroidEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironment(game, beacon) {
-    // See doc/asteroids for more information about the mechanics here
+    // See upstream xftl's doc/asteroids for more information about the mechanics here
 
     override val type: Beacon.EnvironmentType get() = Beacon.EnvironmentType.ASTEROID
 
@@ -70,12 +70,12 @@ class AsteroidEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironme
         phaseTimeRemaining = (if (state == 1) slowTime else fastTime).next(startDraw()).toFloat()
     }
 
-    /** Diagnostics (native 1.6.14 replay): state, phase timer, firing timer, next target index. */
+    /** Diagnostics (compared with a recorded 1.6.14 run): state, phase timer, firing timer, next target index. */
     internal fun diagnosticTimers(): FloatArray = floatArrayOf(state.toFloat(), phaseTimeRemaining, firingTimer, targetIndex.toFloat())
 
     /**
      * StartAsteroids (1.6.14 0x418a40) leaves the scene alone: SpaceManager::OnRenderBackground and OnRenderForeground
-     * draw the beacon's backdrop, planet and fleet as anywhere else (HS oracle wp6-map-env e03-stack: the planet behind
+     * draw the beacon's backdrop, planet and fleet as anywhere else (in Hyperspace the planet lies behind
      * the field), and OnRenderAsteroids (0x41a770) adds the three layers.
      */
     override fun renderBackground(gc: GameContainer, g: Graphics) {
@@ -195,7 +195,7 @@ class AsteroidEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironme
     }
 
     /**
-     * RandomAmount::Get (0x5caf40): an integer in min until the (bumped)
+     * The RandomAmount roll (0x5caf40): an integer in min until the (bumped)
      * max. The max grows by one on every draw, so the range slowly widens
      * for as long as the field lasts.
      */

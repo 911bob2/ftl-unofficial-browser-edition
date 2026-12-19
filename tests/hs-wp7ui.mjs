@@ -1,10 +1,10 @@
 import {hangMs} from './lib/hang.mjs';
 import {gameWait,steppedClock} from './lib/input.mjs';
-// WP7 slice B (UI, console, tabs, text) check (Hyperspace): the oracle session tools/hs-oracle/sessions/wp7-ui.json (id wp7-ui-<part>) replayed
-// through the real UI (new game on the Kestrel start, the session steps, keys, typing and clicks) with the oracle's own Lua driver
-// (tools/hs-oracle/tracer/data/hs_oracle/wp7-ui.lua, mounted at /app/tests/wp7-ui.lua) read through hsWp7UiProbe, the session's
-// hs_options.append nodes added to the config and the tracer's authored images (tracer/img, mounted at /app/tests/wp7-img) put
-// into the file store. HS7_PART=console, console2, misc, empty, warn, style, tabs1, lua as the session ids say.
+// Hyperspace UI, console, tabs and text check: the session's fixed script played
+// through the real UI (new game on the Kestrel start, its steps, keys, typing and clicks) with the session's Lua driver
+// read through hsWp7UiProbe, the session's hs_options.append nodes added to the config and its authored images
+// put into the file store; the rows are compared with recorded runs of the original.
+// HS7_PART=console, console2, misc, empty, warn, style, tabs1 or lua.
 // Output: /out/<part>.rows (the driver's rows) and /out/<part>-*.png. Test-only.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -31,7 +31,7 @@ const driver=await readFile('/app/tests/wp7-ui.lua','utf8');
 const sessions=JSON.parse(await readFile('/app/tests/wp7-ui.json','utf8'));
 const evx=await readFile('/app/tests/events.xml.append','utf8'),bpx=await readFile('/app/tests/blueprints.xml.append','utf8');
 const browser=withOnboarding(await chromium.launch({headless:true,args:['--disable-dev-shm-usage']}),origin),context=await browser.newContext({viewport:{width:1280,height:720}}),page=await context.newPage();
-// The oracle session's pauses and its "no box for 3 s" are game time (lib/input.mjs): the original ran at full speed.
+// The session's pauses and its "no box for 3 s" are game time (lib/input.mjs).
 await steppedClock(context);
 const errors=[],logs=[];page.setDefaultTimeout(120000);
 page.on('pageerror',e=>errors.push('PAGE '+e.message));page.on('crash',()=>{errors.push('PAGE CRASHED');console.log('PAGE CRASHED');});
@@ -49,7 +49,7 @@ try{
  const flush=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  const at=async(x,y)=>{const box=await page.locator('#game').boundingBox(),s=Math.min(box.width/1280,box.height/720);return [box.x+(box.width-1280*s)/2+x*s,box.y+(box.height-720*s)/2+y*s];};
  const move=async(x,y)=>{const [px,py]=await at(x,y);await page.mouse.move(px,py);await flush();};
- const click=async(x,y)=>{const [px,py]=await at(x,y);await page.mouse.move(px,py);await flush();await page.mouse.down();await flush();await wait(150);await page.mouse.up();await flush();await wait(150);}; // held for frames, as xdotool's 0.15 s click (a press and release within one frame is not seen by the polled input)
+ const click=async(x,y)=>{const [px,py]=await at(x,y);await page.mouse.move(px,py);await flush();await page.mouse.down();await flush();await wait(150);await page.mouse.up();await flush();await wait(150);}; // held for frames, as a real click's 0.15 s press (a press and release within one frame is not seen by the polled input)
  const key=async k=>{await page.locator('#game').press(k);await flush();};
  const wait=ms=>gameWait(page,ms/1000);
  const shot=async name=>{await page.locator('#game').screenshot({path:join(out,part+'-'+name+'.png')});};
@@ -57,7 +57,7 @@ try{
  const ok=async c=>{const r=await probe(c);assert.ok(!r.startsWith('FAILED'),c.slice(0,80)+': '+r);return r;};
  const state=async()=>JSON.parse(await ok('state'));
  const lua=async c=>{const r=await ok('lua:'+c);const [head,...lines]=r.split('\n');assert.equal(head,'PASS',c+': '+head);rows.push(...lines);return lines;};
- // oracle ["pick", EVENT, key]: wait until EVENT's box is the open one, then press the key.
+ // a session's ["pick", EVENT, key]: wait until EVENT's box is the open one, then press the key.
  const pick=async(ev,k,s=30)=>{const end=Date.now()+hangMs(s*1000);let b;while((b=await probe('box'))!==ev){if(Date.now()>end)throw Error('pick '+ev+': open box '+b);await wait(200);}
   await wait(400);await key(String(k));await wait(300);};
  const openMap=async()=>{await click(572,48);await wait(1500);await move(640,700);await wait(700);};
@@ -77,8 +77,8 @@ try{
  };
  await wait(2000);
  const session=sessions.find(s=>s.id==='wp7-ui-'+part||s.id===part)||{steps:[]};
- // the oracle's steps up to its Start click (1160,40) are the menu and hangar; their move/wait/shot steps after the hangar opens
- // (1070,366) are replayed in the hangar here (round 14 hangar frames), the rest from the Start click on as they are
+ // the session's steps up to its Start click (1160,40) are the menu and hangar; their move/wait/shot steps after the hangar opens
+ // (1070,366) are played in the hangar here (hangar frames), the rest from the Start click on as they are
  const startAt=session.steps.findIndex(s=>s[0]==='click'&&s[1]===1160&&s[2]===40);
  const hangarAt=session.steps.findIndex(s=>s[0]==='click'&&s[1]===1070&&s[2]===366);
  const hangarSteps=startAt>0?session.steps.slice(hangarAt+1,startAt).filter(s=>['move','wait','shot'].includes(s[0])):[];assert.ok(session.steps.length||part==='v'||part==='miss'||part==='dbg','no session '+part);
@@ -106,7 +106,7 @@ try{
   await browser.close();server.kill('SIGTERM');process.exit(0);
  }
  if(part==='miss'){
-  // port-only: the Lua members and methods of the UI classes that nothing implements yet
+  // port-only: the Lua members and methods of the UI classes that have no adapter
   const r=await ok('missing:'+(process.env.HS7_PREFIXES||'MouseControl,CommandGui,CombatControl,ArmamentControl,WeaponControl,FocusWindow,GenericButton,Button,FTLButton,TextButton,TextButton0,WindowFrame,TimerHelper,TutorialManager,TabbedWindow,Description,CommandGui,Rect,xml_node,xml_document,xml_attribute,CrewControl,ResourceControl,SoundControl,TutorialArrow'));
   await writeFile(join(out,'miss.txt'),r.split('\n').slice(1).join('\n')+'\n');console.log('PASS missing '+r.split('\n').length);
   await browser.close();server.kill('SIGTERM');process.exit(0);
@@ -131,7 +131,7 @@ try{
   else if(op==='probe')console.log('PROBE '+a+' => '+await ok(a));
   else if(op==='cursor')rows.push('cursor|'+a+'|'+await page.evaluate(()=>String(window.ftlCursorKey)+'|'+(document.querySelector('#game')?.style.cursor==='none'?'none':'shown')));
   else if(op==='waittrace'){
-   // the oracle's wait for a trace line: here for a probe row containing [a] (up to [b] s)
+   // the session's wait for a logged line: here for a probe row containing [a] (up to [b] s)
    const end=Date.now()+hangMs((b||30)*1000);let hit=rows.some(r=>r.includes(a));
    while(!hit&&Date.now()<end){await wait(100);const nr=(await ok('drain')).split('\n').slice(1).filter(Boolean);rows.push(...nr);hit=nr.some(r=>r.includes(a));}
    if(!hit)throw Error('waittrace '+a);

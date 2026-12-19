@@ -561,8 +561,7 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
         /**
          * The shelf's right end: [SHELF_GAP] short of the target box at its largest ([TARGET_BOX_LEFT]), so nothing on
          * it (the FTL_BUTTON drawing, Multiverse's speed control, ends here) meets the box's labels in either box, at
-         * either focus, in Original and in Wide (which only moves the box away from the status bar). It ran to 506, under
-         * the scrap counter's right end, and the speed control lay over the boss frame's HULL label and hull number.
+         * either focus, in Original and in Wide (which only moves the box away from the status bar).
          */
         const val SHELF_RIGHT = TARGET_BOX_LEFT - 12
         const val SHELF_Y = 63
@@ -582,9 +581,8 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
             HsTriggeredGui.PART_DEFAULT, HsTriggeredGui.PART_SCRAP, HsTriggeredGui.PART_TOP_RIGHT, HsTriggeredGui.PART_WARNINGS
         )
 
-        /** An event button's zone by its `<location>` (ShipStatus::OnLoop's order); null for a customLocation one. */
-        @JvmStatic
         /** The HUD group (HudLayout) a zone's pieces move with; null for the overlay, which is fitted to the canvas. */
+        @JvmStatic
         fun groupOf(zone: Zone): HudLayout.Group? = when (zone) {
             Zone.BEFORE_SHIP, Zone.AFTER_SHIP, Zone.AFTER_STORE, Zone.TOP_END, Zone.SECOND_ROW, Zone.SHELF, Zone.SHELF_RIGHT -> HudLayout.Group.STATUS
             Zone.CREW, Zone.CREW_PAGE -> HudLayout.Group.CREW
@@ -592,6 +590,7 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
             Zone.OVERLAY -> null
         }
 
+        /** An event button's zone by its `<location>` (ShipStatus::OnLoop's order); null for a customLocation one. */
         fun zoneForLocation(location: Int?): Zone? = when (location) {
             null, -1 -> null
             0 -> Zone.SECOND_ROW

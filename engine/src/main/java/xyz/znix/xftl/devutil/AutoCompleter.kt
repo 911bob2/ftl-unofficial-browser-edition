@@ -49,7 +49,7 @@ abstract class BasicCompletionEngine<T>(console: DebugConsole, val owner: Argume
     /** Shown after the name, dimmer. */
     protected open fun note(item: T): String? = null
 
-    /** The new commands' suggestions glow (ConsoleUi.rainbow). */
+    /** The featured commands' suggestions glow (ConsoleUi.rainbow). */
     protected open fun isFeatured(item: T): Boolean = false
 
     override val autoCompleteSuggestion: String? get() = bestSuggestion?.let { priorCommandText + getItemName(it) }

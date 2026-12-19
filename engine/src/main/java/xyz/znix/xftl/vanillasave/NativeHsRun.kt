@@ -10,7 +10,7 @@ package xyz.znix.xftl.vanillasave
  * What a Hyperspace run file holds beyond the original's (docs/SAVES.md, "Saves from the original game"). Hyperspace
  * writes its data inside the original's layout, where its hooks run: before or after the original function, in the
  * order of the hook chain (a higher priority sits closer to the original; equal priorities by install order). The
- * order below was read from Hyperspace's source and checked on real Multiverse saves.
+ * order below is Hyperspace's source order.
  *
  * Floats go through FileHelper::writeFloat, which stores the value times 1000 as an int: [milli].
  */

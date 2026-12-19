@@ -41,7 +41,7 @@ object LuaCrewFactory : LuaTyped { override val luaType get() = A.T_CrewMemberFa
 class LuaCrewBlueprint(@JvmField val crew: AbstractCrew) : LuaTyped { override val luaType get() = A.T_CrewBlueprint }
 
 /**
- * WP3 adapters (crew, crew control, the clone queue's factory and the crew power definitions). Members follow
+ * Crew adapters (crew, crew control, the clone queue's factory and the crew power definitions). Members follow
  * hyperspace.i; the virtuals HS replaces (CrewVTable.cpp) read the crew stats as HS does.
  */
 object LuaAdaptersWP3 {
@@ -83,7 +83,7 @@ object LuaAdaptersWP3 {
             val x = c(o)
             val sys = x.room.system
             if (x.currentAction == AbstractCrew.Action.MANNING) xyz.znix.xftl.ai.nativeSystemId(sys).toDouble()
-            // a system's room: the crew standing there keep its id, manning or not (oracle sweep-world-y1, ph-ci)
+            // a system's room: the crew standing there keep its id, manning or not (as in the original)
             else if (sys != null && x.mode == AbstractCrew.SlotType.CREW &&
                 x.pathingTarget == null) xyz.znix.xftl.ai.nativeSystemId(sys).toDouble() else -1.0
         })
@@ -97,7 +97,7 @@ object LuaAdaptersWP3 {
         LuaReg.bool(A.A_CrewMember_bFrozenLocation, { false })
         LuaReg.bool(A.A_CrewMember_bOutOfGame, { false })
         // CrewMember::bResisted (+0x6f4): ShipManager's crew drawing pops up the magenta RESIST 20 pixels left of the
-        // crew member and clears it (GetResisted, 0x4a4059), so it reads false after the next frame (MV
+        // crew member and clears it (CrewMember::GetResisted), so it reads false after the next frame (MV
         // mind-control.lua sets it for crew that resist a mind-control weapon). Shown at once here.
         LuaReg.bool(A.A_CrewMember_bResisted, { false }) { o, v ->
             val crew = c(o)
@@ -171,8 +171,8 @@ object LuaAdaptersWP3 {
             ret.obj(FloatPairView(A.T_pair_float_float, { a }, { a = it }, { b }, { b = it }), A.T_pair_float_float)
         })
         LuaReg.method(A.M_CrewMember_GetSpecies, LuaMethod { ret.str(c(arg.obj(1)).hsSpecies) })
-        // GetName: blueprint.crewName, the ShortenName form (one word when the whole name is too wide; oracle
-        // sweep-crew4 name|S4N control = control); GetLongName: crewNameLong
+        // GetName: blueprint.crewName, the ShortenName form (one word when the whole name is too wide, as in the
+        // original); GetLongName: crewNameLong
         // A crew drone's body answers with its drone's names (AbstractIndoorsDrone.hsCrewName)
         LuaReg.method(A.M_CrewMember_GetName, LuaMethod {
             val o = arg.obj(1)
@@ -192,7 +192,7 @@ object LuaAdaptersWP3 {
                 return@LuaMethod 0
             }
             val x = o as? LivingCrew ?: return@LuaMethod 0
-            // a living crew member alike (oracle sweep-ui11 sw5-tip ln-0/ln-1)
+            // a living crew member alike (as in the original)
             textOf(arg.obj(2))?.let { x.info.hsSetName(it, arg.bool(3)) }
             0
         })
@@ -256,7 +256,6 @@ object LuaAdaptersWP3 {
         return s
     }
 
-    /** The text of a TextString argument (a LuaStruct, a LuaTextRef or our text view): literal text or the translated id. */
     /** CrewBlueprint::ShortenName as LivingCrewInfo measures it (font 6, the English glyphs for an ignoreLanguage name). */
     private fun shortCrewName(game: xyz.znix.xftl.game.InGameState, name: String): String {
         if (game.isRunningAutomatedTest) return name
@@ -266,6 +265,7 @@ object LuaAdaptersWP3 {
         return game.nameManager.shorten(name) { font.getExtentWidth(it) }
     }
 
+    /** The text of a TextString argument (a LuaStruct or a LuaTextRef): literal text or the translated id; null for anything else. */
     private fun textOf(o: Any?): String? = when (o) {
         is LuaTextRef -> o.text()
         is LuaStruct -> {
@@ -343,7 +343,7 @@ object LuaAdaptersWP3 {
             }
         })
         LuaReg.bool(A.A_CrewBlueprint_male, { o -> (cb(o).crew as? LivingCrew)?.info?.male != false })
-        // GetNameShort: crewName, CrewMember::GetName's (oracle sweep-ui11 sw5-tip ln-0, sw5-dname)
+        // GetNameShort: crewName, CrewMember::GetName's (as in the original)
         LuaReg.method(A.M_CrewBlueprint_GetNameShort, LuaMethod {
             val c = cb(arg.obj(1)).crew
             ret.str((c as? LivingCrew)?.info?.shortName ?: (c as? AbstractIndoorsDrone.Pawn)?.drone?.hsCrewName(false, LuaAdaptersMore::translate) ?: "")

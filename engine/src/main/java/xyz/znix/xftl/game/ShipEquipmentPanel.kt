@@ -306,10 +306,10 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
     }
 
 
-    /** EquipmentBox for an augment (box_augment art, name in font 13); also the over-capacity augment box. */
     /** CustomAugments.cpp `locked`: such an augment is not moved, and shows a padlock beside its box. */
     private fun hsLocked(bp: Blueprint?): Boolean = hsUi && bp is AugmentBlueprint && xyz.znix.xftl.hs.ship.HsAugments.isLocked(bp.name)
 
+    /** EquipmentBox for an augment (box_augment art, name in font 13); also the over-capacity augment box. */
     private fun augmentButton(buttonPos: IPoint, augment: Blueprint?, overBox: Boolean = false): Buttons.DragDropBlueprintButton {
         val size = ConstPoint(235, 40)
         // Use a separate variable so we can use the button in its callback.
@@ -373,7 +373,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
         return button
     }
 
-    /** Diagnostics (WP2 probe): the paging state of the Hyperspace equipment screen. */
+    /** Diagnostics: the paging state of the Hyperspace equipment screen. */
     val diagnosticState: String get() = "{\"augPage\":$hsAugPage,\"augPages\":$hsAugPageCount,\"cargoPage\":$hsCargoPage,\"cargoPages\":$hsCargoPageCount," +
         "\"over\":${xyz.znix.xftl.hs.ship.HsEquipment.overCount(ship)},\"buttons\":${buttons.size}}"
 
@@ -502,7 +502,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
         }
 
         // Draw the augments area. ShipInfo::augList is a std::map: Equipment fills the boxes in blueprint-name order,
-        // whatever order the augments came in (oracle sw2-ship q1, HS leaves the native Equipment boxes alone).
+        // whatever order the augments came in (Hyperspace leaves the native Equipment boxes alone).
         if (ship.augments.zipWithNext().any { (a, b) -> a.name > b.name }) ship.augments.sortBy { it.name }
         augmentButtons.clear()
         augmentIndex.clear()
@@ -523,7 +523,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
         // DropBox body offset (DropBox::GetBodySpaceOffset 0x4e80c0: title and text1 + 65). A box stays, emptied,
         // until the next jump once something was put in it (Equipment +0x3e0/+0x3e1, Ship.overCapacityBoxShown).
         // The store's sell tab draws the same boxes (Equipment::OnRender checks bOverCapacity/bOverAugCapacity, not
-        // bStoreMode; oracle bt-store-over 05-store-sell); only the touch sell tab keeps them in its info column.
+        // bStoreMode; as in the original); only the touch sell tab keeps them in its info column.
         cargoButtons.clear()
         cargoSlots.clear()
         overCapacityBoxes.clear()
@@ -938,7 +938,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
 
     /**
      * WeaponEquipBox::RemoveItem -> WeaponSystem::RemoveWeapon: the weapon leaves the system's list, so the weapons after
-     * it move up a slot (1.6.14 ps-w3-van w3v-equip e-3-to-hold: the third slot's laser to the hold, the fourth slot's
+     * it move up a slot (1.6.14: the third slot's laser to the hold, the fourth slot's
      * Fire Bomb now third and the fourth slot empty).
      */
     private fun removeWeaponClosingGap(slot: Int) {
@@ -1129,7 +1129,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
                 // For the over-capacity boxes
             } else {
                 // Equipment::MouseMove (HS CustomEquipment::MouseMove keeps it): the value is the dragged item's, else
-                // the hovered one's, and empty over nothing (1.6.14 ps-w3-van s-h-sell1: 19 for the hovered Artemis).
+                // the hovered one's, and empty over nothing (1.6.14: 19 for the hovered Artemis).
                 val shown = draggingBlueprint ?: getHovered()
 
                 if (shown != null) {
@@ -1172,7 +1172,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
             val body = (container.byId["message"] as Label).text
             val valueLabel = (container.byId["value_label"] as Label).text
             val titleExtra = if ('\n' in title) 24f else 0f
-            // Measured: four 24px lines give an 83px body (three gaps plus 11).
+            // Four 24px lines give an 83px body (three gaps plus 11).
             val bodyHeight = body.count { it == '\n' } * 24f + 11f
 
             img.draw(x, y, x + w, y + 32f, 0f, 0f, w, 32f)
@@ -1205,7 +1205,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
             // widened touch boxes, see create().
             private const val SELL_ICON_ART_LEFT = 186
 
-            // Gap between the number's right edge and the icon (by-eye).
+            // Gap between the number's right edge and the icon.
             private const val SELL_NUMBER_ICON_GAP = 6
 
             fun create(
@@ -1238,7 +1238,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
                 val message = widget.byId["message"] as Label
                 message.text = game.translator[messageKey]
 
-                // Touch layouts have no vertical room to spare (user):
+                // Touch layouts have no vertical room to spare:
                 // collapse the vanilla 4-line message to 3 by merging its
                 // last two lines. The box auto-widens horizontally to fit
                 // the longer line, trading width for height. Generic -
@@ -1266,7 +1266,7 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
                 // On a widened (touch) box the art band with the baked-in
                 // scrap icon stretches too: the icon slides right and ends
                 // up under the value number, whose fixed pLeft assumes the
-                // art's natural 272px width (pocket-wormhole issue 39).
+                // art's natural 272px width (Pocket Wormhole issue #39).
                 // Wide boxes: re-anchor the number to sit just LEFT of the
                 // icon's drawn position. At natural width (scale 1) this
                 // computes to the XML pLeft and nothing moves.

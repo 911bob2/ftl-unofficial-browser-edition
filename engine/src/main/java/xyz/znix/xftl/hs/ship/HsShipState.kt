@@ -27,7 +27,7 @@ class HsShipState(@JvmField val ship: Ship) {
     /** Room definitions of the ship's custom definition by room id (`Room_Extend` fields; systems/render use them). */
     @JvmField val roomDefs = HashMap<Int, RoomDefinition>()
 
-    /** Ship icon names (`ShipManager_Extend::icons`, drawn by the render workstream). */
+    /** Ship icon names (`ShipManager_Extend::icons`, drawn by the render code). */
     @JvmField val shipIcons = ArrayList<String>()
 
     /** Extra cargo slots and the over-capacity list (CustomEquipment). */
@@ -71,13 +71,13 @@ class HsShipState(@JvmField val ship: Ship) {
     companion object {
         const val ELEMENT = "hsShip"
 
-        /** Default bars per crew member when no race defines `CREW_SLOTS` (statcrew may replace [crewCapacityUsed]). */
+        /** Default bars per crew member when no race defines `CREW_SLOTS` (the stat/crew code may replace [crewCapacityUsed]). */
         @JvmField
         var crewCapacityUsed: ((Ship) -> Float)? = null
 
         /**
          * The crew slots a race takes (StatBoostManager::CalculateStatDummy(CREW_SLOTS) of its CrewDefinition), or null for a
-         * race without a definition (one slot); [crewNoSlot] races always fit. Both are statcrew's to set.
+         * race without a definition (one slot); [crewNoSlot] races always fit. Both are the stat/crew code's to set.
          */
         @JvmField
         var crewSlots: ((String) -> Float?)? = null
@@ -99,7 +99,7 @@ class HsShipState(@JvmField val ship: Ship) {
             val def = HsShips.def(ship.type.name)
             for ((name, count) in def.hiddenAugs) st.hiddenAugs[name] = count
             for ((id, room) in def.roomDefs) if (id < ship.rooms.size) st.roomDefs[id] = room
-            xyz.znix.xftl.hs.render.HsRoomAnims.create(ship, st.roomDefs, false) // RoomAnim(def, room): render workstream
+            xyz.znix.xftl.hs.render.HsRoomAnims.create(ship, st.roomDefs, false) // RoomAnim(def, room): render code
             st.shipIcons.addAll(def.shipIcons)
             def.forceAutomated?.let { ship.isAutomated = it }
             HsAugments.updateAugments(ship)
@@ -136,7 +136,7 @@ class HsShipState(@JvmField val ship: Ship) {
          * `species` (a blueprint list when `list="true"`: `rand() % size`, "human" for an empty list), then
          * AddCrewMemberFromString(name, species, false, room, false, random32() % 2), which resolves any further list
          * level with `random32() % size` (CustomCrew.cpp hook). `rand()` and `random32()` both draw from
-         * [NativeRandom] here (see the ships report: HS 1.6.9's CRT `rand()` stream is not modelled).
+         * [NativeRandom] here (HS 1.6.9's CRT `rand()` stream is not modelled).
          * [drawStartingCrew] makes the draws (in the original they come right after OnInit's equipment draws, before
          * the blueprint's crew); a race the engine does not know is recorded and skipped.
          */
@@ -154,7 +154,7 @@ class HsShipState(@JvmField val ship: Ship) {
                 }
                 val male = NativeRandom.next31() % 2 == 1
                 // ShipManager::AddCrewMemberFromString (CustomCrew.cpp) -> GetCrewBlueprint: a list gives one of its
-                // races, an unknown race the human blueprint (statcrew's HsCrewContent).
+                // races, an unknown race the human blueprint (HsCrewContent).
                 val race = xyz.znix.xftl.hs.crew.HsCrewContent.crewBlueprint(manager, species, NativeRandom)
                 val factory = game.crewFactory
                 val colours = factory.drawColours(race)
@@ -172,7 +172,7 @@ class HsShipState(@JvmField val ship: Ship) {
          * system of PLAYER_STATIONS the ship starts with (pilot, engines, weapons, shields, oxygen, sensors, doors,
          * cloaking, medbay, drones, hacking, teleporter, the first artillery); a member beyond that list draws
          * `random32() % room count`. The engine's vanilla placement only knows the first four stations, which is
-         * all a vanilla ship needs; MV ships with a missing station or more crew need the rest (oracle: CLOAK_2's
+         * all a vanilla ship needs; MV ships with a missing station or more crew need the rest (in the original: CLOAK_2's
          * fourth crew member in the oxygen room). The random draws are made here, after the crew's own draws.
          */
         @JvmStatic
@@ -213,7 +213,7 @@ class HsShipState(@JvmField val ship: Ship) {
         @JvmStatic
         fun crewLimit(ship: Ship): Int = HsShips.def(ship.type.name).crewLimit
 
-        /** `CrewMemberFactory::GetCrewCapacityUsed`: one slot per crew member unless statcrew provides race slots. */
+        /** `CrewMemberFactory::GetCrewCapacityUsed`: one slot per crew member unless the stat/crew code provides race slots. */
         @JvmStatic
         fun capacityUsed(ship: Ship, playerCrew: Int): Float = crewCapacityUsed?.invoke(ship) ?: playerCrew.toFloat()
 

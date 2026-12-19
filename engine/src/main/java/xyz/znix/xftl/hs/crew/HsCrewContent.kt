@@ -42,7 +42,7 @@ object HsCrewContent {
         HsCrewSlots.install()
         StatBoostDefs.weaponsFirst()
         // Saved crew powers and resources name their definition by index: the weapons' few (Alder's Additions has one)
-        // keep the numbers after hyperspace.xml's they had before the weapons were parsed first.
+        // take the numbers after hyperspace.xml's, as older saves numbered them.
         fun <T> weaponsLast(list: ArrayList<T>, from: Int, count: Int, setIndex: (T, Int) -> Unit) {
             if (count <= 0) return
             val moved = ArrayList(list.subList(from, from + count))
@@ -76,7 +76,7 @@ object HsCrewContent {
 
     /**
      * BlueprintManager::GetCrewBlueprint as HS hooks it: a blueprint list gives one of its names
-     * (`random32() % size` from [random]), and a name without a crew blueprint gives "human" (recorded).
+     * (`random32() % size` from [random]), and a name without a crew blueprint gives "human" (as the original shows).
      */
     @JvmStatic
     fun crewBlueprint(bm: BlueprintManager, name: String, random: kotlin.random.Random): xyz.znix.xftl.crew.CrewBlueprint =

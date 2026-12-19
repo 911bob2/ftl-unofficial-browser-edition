@@ -1,7 +1,7 @@
 # FTL Hyperspace (Hyperspace.ftl, redistributed unmodified)
 
 Servers running this project can hand signed-in players an unmodified copy of `Hyperspace.ftl` from the official
-FTL Hyperspace release **v1.23.2** (the Mods panel's "our server" source). The file is not in this repository or in
+FTL Hyperspace release **v1.23.2** (the Mods panel's "This server" source). The file is not in this repository or in
 the application image; an operator places it in the server's mods directory, and the server checks it against the
 pinned SHA-256 below before offering it.
 
@@ -19,8 +19,9 @@ pinned SHA-256 below before offering it.
   (https://creativecommons.org/licenses/by-sa/4.0/); the project moved to GPL-3.0-or-later after that release.
   The file is passed on unchanged, with this attribution, the licence text and the source link above.
 
-The browser engine of this project does not run Hyperspace's code; it reimplements Hyperspace behaviour (see the
-Hyperspace row in NOTICE.md). `Hyperspace.ftl` contains Hyperspace's data files (XML, images, Lua scripts).
+The browser engine of this project does not run Hyperspace's compiled code; its engine code is ported from the
+Hyperspace sources, and the Lua `%luacode` of its SWIG modules runs unchanged (see the FTL Hyperspace rows in
+[NOTICE.md](NOTICE.md)). `Hyperspace.ftl` contains Hyperspace's data files (XML, images, Lua scripts).
 
 ## Credits (release README and mod metadata)
 
@@ -32,7 +33,7 @@ Special thanks: _Kilburn, Qaser7, slow (slowriderxcorps), Masala, bamalf, Puffia
 
 ## Hyperspace COPYRIGHT.md (verbatim)
 
-FTL Hyperspace is licensed under `GPL-3.0-or-later`, see [LICENSE](LICENSE). 
+FTL Hyperspace is licensed under `GPL-3.0-or-later`, see [LICENSE](GPL-3.0.txt). 
 The source code of official releases is available at https://github.com/FTL-Hyperspace/FTL-Hyperspace/releases. Modified versions must provide their own source code.
 
 The components below keep their original licenses. Modifications made to them by the Hyperspace team are licensed under `GPL-3.0-or-later` as part of Hyperspace.
@@ -62,15 +63,15 @@ SOFTWARE.
 ```
 
 ZHL files:
-- [`src/zhl/zhl.cpp`](src/zhl/zhl.cpp)
-- [`src/zhl/zhl.h`](src/zhl/zhl.h)
-- [`src/zhl/zhl_private.h`](src/zhl/zhl_private.h)
-- [`src/zhl/zhl_internal.h`](src/zhl/zhl_internal.h)
-- [`src/zhl/SigScan.cpp`](src/zhl/SigScan.cpp)
-- [`src/zhl/SigScan.h`](src/zhl/SigScan.h)
-- [`libzhlgen/lua/parsefuncs.lua`](libzhlgen/lua/parsefuncs.lua)
-- [`libzhlgen/lua/cparser.lua`](libzhlgen/lua/cparser.lua)
-- [`libzhlgen/test/IDA Formatting.txt`](<libzhlgen/test/IDA Formatting.txt>)
+- [`src/zhl/zhl.cpp`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/src/zhl/zhl.cpp)
+- [`src/zhl/zhl.h`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/src/zhl/zhl.h)
+- [`src/zhl/zhl_private.h`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/src/zhl/zhl_private.h)
+- [`src/zhl/zhl_internal.h`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/src/zhl/zhl_internal.h)
+- [`src/zhl/SigScan.cpp`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/src/zhl/SigScan.cpp)
+- [`src/zhl/SigScan.h`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/src/zhl/SigScan.h)
+- [`libzhlgen/lua/parsefuncs.lua`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/libzhlgen/lua/parsefuncs.lua)
+- [`libzhlgen/lua/cparser.lua`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/libzhlgen/lua/cparser.lua)
+- [`libzhlgen/test/IDA Formatting.txt`](https://github.com/FTL-Hyperspace/FTL-Hyperspace/blob/v1.23.2/libzhlgen/test/IDA%20Formatting.txt)
 
 ### RapidXML
 MIT License

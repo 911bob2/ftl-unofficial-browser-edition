@@ -206,7 +206,7 @@ td button { margin-right: .4rem; }
 .new-save-mods { list-style: none; margin: 0; padding: .5rem .7rem; display: grid; gap: .35rem; opacity: .6; border: 1px solid rgba(255, 255, 255, .14); }
 .new-save-mods li { display: flex; align-items: center; gap: .5rem; }
 .dialog-foot { justify-content: space-between; align-items: center; margin-top: 1rem; }
-/* Save model 2: the Saves panel is built by app.mjs; its server markup stays out of sight until then. */
+/* Save model 3: the Saves panel is built by app.mjs; its server markup stays out of sight until then. */
 #saves-panel:not([data-built]) > * { visibility: hidden; }
 .save-main > .text-sm { margin-top: .15rem; overflow-wrap: anywhere; }
 .confirm-dialog p { margin: .6rem 0; }
@@ -222,7 +222,7 @@ td button { margin-right: .4rem; }
 #game { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; flex: 1; min-height: 0; }
 .game-container:fullscreen #game { height: 0; }
 /* Settings > Layout (web/layout-setting.mjs): Wide and Custom fill the window's width and the height left under the game
-   bar (--game-h, measured), with the frame's own shape; fullscreen fills the screen as before. */
+   bar (--game-h, measured), with the frame's own shape; fullscreen fills the screen as without the setting. */
 .site-page[data-panel="game-panel"] .site-main:has(.layout-free) { width: 100%; }
 .game-container.layout-free:not(:fullscreen) #game { aspect-ratio: auto; height: var(--game-h, calc(100dvh - var(--gamebar-h, 0px))); flex: none; }
 .layout-panel { width: 21rem; }
@@ -389,7 +389,7 @@ td button { margin-right: .4rem; }
  .welcome-screen { gap: 1.3rem; }
  .welcome-actions .btn { min-height: 60px; font-size: 1.3rem; }
 }
-/* Hyperspace's start-up error box (hs-error-box.mjs): the original's system box "Error", measured from its capture. */
+/* Hyperspace's start-up error box (hs-error-box.mjs): the system box "Error", as in the original. */
 .hs-error-box { position: fixed; inset: auto; left: var(--hs-box-x, 50%); top: var(--hs-box-y, 50%); transform: translate(-50%, -50%); margin: 0; width: 414px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 6px 4px 5px 10px; border: 0; border-radius: 0; background: #f5f5f5; color: #202020; font: 11px/13px Tahoma, "DejaVu Sans", Verdana, "Segoe UI", sans-serif; box-shadow: none; }
 .hs-error-box::backdrop { background: transparent; }
 .hs-error-body { display: flex; gap: 8px; align-items: flex-start; }

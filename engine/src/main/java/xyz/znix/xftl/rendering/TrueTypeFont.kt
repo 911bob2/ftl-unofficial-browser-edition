@@ -14,8 +14,8 @@ import kotlin.math.sqrt
  * The desktop game draws `fonts/zh-Hans/black.ttf` (and Hyperspace a `<language fontOverride>` font) through
  * FreeType. We parse the font ourselves and fill each glyph outline with exact area coverage, the way FreeType's
  * smooth rasteriser does. The TrueType bytecode hinter is not run: the game's SimHei has no glyph programs (its
- * fpgm/prep only set up the CVT), so FreeType's hinted load leaves its outlines as scaled, and the original's frames
- * match the unhinted fill. Advances and the size metrics follow FreeType's rounding for a scalable font requested
+ * fpgm/prep only set up the CVT), so FreeType's hinted load leaves its outlines as scaled, which is the unhinted
+ * fill. Advances and the size metrics follow FreeType's rounding for a scalable font requested
  * at an integer pixel size.
  */
 class TrueTypeFont(private val data: ByteArray) {

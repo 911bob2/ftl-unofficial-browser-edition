@@ -8,7 +8,7 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 
 /**
- * Playtest fixes after round 6: the FTL drive's status text needs working engines and piloting (FTLButton::OnRender
+ * The FTL drive's status text needs working engines and piloting (FTLButton::OnRender
  * 0x559650 writes "ready" or "charging" only while both systems function), and an open window resets the mouse
  * (CommandGui::RenderStatic 0x535070 calls MouseControl::ResetArmed, CommandGui::MouseMove 0x535e00 gives the ship
  * (-1,-1)), so a door or weapon cursor hovered when an event pops up does not stay.

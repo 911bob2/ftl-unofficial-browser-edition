@@ -16,9 +16,9 @@ import xyz.znix.xftl.weapons.DroneBlueprint
 import xyz.znix.xftl.weapons.IRoomTargetingWeapon
 
 /**
- * Release 2.2.5 (Android, Multiverse): the game stopped ("Unregistered object", Temporal.saveSystem) when the player
- * destroyed an enemy ship while the player's temporal system was dilating one of its rooms: the destroyed ship is not
- * in the save (WorldManager::SaveGame 1.6.14 0x61a3a0 writes no destroyed ship), and the system named its room.
+ * Saving must not stop the game ("Unregistered object", Temporal.saveSystem) when the player
+ * destroys an enemy ship while the player's temporal system is dilating one of its rooms: the destroyed ship is not
+ * in the save (WorldManager::SaveGame 1.6.14 0x61a3a0 writes no destroyed ship), and the system names its room.
  *
  * Every fight here ends three ways, with the run saved on every frame from the end's start until 40 frames after the
  * ship is gone (the event box opening autosaves, and Android saves whenever the app goes to the background):
@@ -36,14 +36,14 @@ import xyz.znix.xftl.weapons.IRoomTargetingWeapon
  * - each in its own fight (Lanius B): hacking (probe landed and pulsing), mind control on an enemy crew member, a
  *   teleport ordered to an enemy room every frame while the enemy is there (crew on the way), a boarding pod launched
  *   as the end starts, a bomb fired at its rooms every frame (Hyperspace holds it in the weapon's queue through the fire
- *   animation; release 2.2.3 stopped on such a bomb, BombProjectile.saveToXML).
+ *   animation; a save must not stop on such a bomb, BombProjectile.saveToXML).
  * Each save must succeed; the save after the ship went and the last one must load without repairs and step.
  *
  * And a crew member still leaving for the enemy when the location changes at once (the save and close of a jump in
  * progress settles it, InGameState.browserSettleForSave; a jump during an animation too): WorldManager::ClearLocation
  * (1.6.14 0x614d00) ends with CompleteShip::Jump (0x40a270), which empties the teleport parties, so the crew member
  * plays the departure out and is lost between ships (CheckForTeleport 0x47d3e0: currentShipId -1; CompleteShip::OnLoop
- * 0x409ee0 places only party members). Release 2.2.5 put it aboard the ship left behind and its save named that ship.
+ * 0x409ee0 places only party members).
  */
 internal object GameplaySaveRefsChecks {
     private const val DT = .05f

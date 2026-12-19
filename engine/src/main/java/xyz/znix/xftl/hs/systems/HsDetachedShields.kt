@@ -13,8 +13,8 @@ import xyz.znix.xftl.systems.SystemBlueprint
 /**
  * ShipManager::shieldSystem while the ship has no shield system installed: CreateSystems makes the Shields object when the
  * blueprint lists shields (an unbought slot: `Shields(location[0])`) and, with HS's `shieldWithoutSystem`, also without
- * (`Shields(-1)`). It is not in vSystemList (systemKey[0] stays -1) and sits at level 0, unpowered (oracle sweep-world-y1
- * y-genshield: 'Shields *', room -1, power 0, super 0); CONSTRUCT_SHIP_SYSTEM runs for it before the other systems.
+ * (`Shields(-1)`). It is not in vSystemList (systemKey[0] stays -1) and sits at level 0, unpowered (as in the original);
+ * CONSTRUCT_SHIP_SYSTEM runs for it before the other systems.
  * Buying the shields later (AddSystem(0)) installs this same object.
  */
 object HsDetachedShields {

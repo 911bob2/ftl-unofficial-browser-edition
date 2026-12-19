@@ -83,7 +83,7 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
     /**
      * Hyperspace `ShipManager.vCrewList`: ShipManager::CreateCrewDrone puts an anti-personnel or repair
      * drone's CrewDrone into vCrewList when the drone is added, so until it is deployed scripts see it there, dead,
-     * roomless and at 0,0 (oracle sw4-cdrone d0). The body that stands for it (never on the ship); null once deployed.
+     * roomless and at 0,0 (as in the original). The body that stands for it (never on the ship); null once deployed.
      */
     fun hsIdlePawn(room: Room): Pawn? {
         if (pawn != null || (this !is AntiPersonnelDrone && this !is RepairDrone && this !is BoardingDrone)) return null
@@ -107,7 +107,7 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
 
     /**
      * The stand-in's health: CrewDrone's own maximum, as the CrewDrone is made; HS's race stats apply once it is deployed
-     * (oracle sw4-cdrone d0-c3: MV battle drone 150/150 undeployed, 175/175 deployed).
+     * (Multiverse's battle drone has 150 health undeployed and 175 deployed).
      */
     fun hsIdleHealth(crew: AbstractCrew): Float =
         (crew as? Pawn)?.hsBaseMaxHealth ?: crew.maxHealth
@@ -174,9 +174,9 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
         if (p != null && ship != ownerShip && ship != ownerShip.sys.getEnemyOf(ownerShip)) {
             // The enemy's drone when the fight ends with its ship still here and whole (its crew died, it
             // surrendered): the original powers the pod off and its crew drone gets 0 health at once, so it dies with
-            // its explosion where it stands (HS oracle ps-fu5-edrone2: the explosion in the first 0.3 s after the
-            // fight's end; ps-fu3-edrone rows: health 0 at once, dead 1.8 s later). A ship that left or broke up
-            // takes its drone along as before.
+            // its explosion where it stands (in Hyperspace the explosion comes within 0.3 s of the fight's end; the
+            // drone's health is 0 at once and it is dead 1.8 s later). A ship that left or broke up
+            // takes its drone along.
             if (!ownerShip.isPlayerShip && ownerShip.sys.isShipPresent(ownerShip) && !ownerShip.isDead && explosionSpec != null) {
                 ship.playCentredAnimation(explodeAnimation, p.getPixelPositionCentre())
                 explodeSound.play()
@@ -271,7 +271,7 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
         private var hsPowerUpIcon: Any? = null
 
         // Hyperspace CrewMember_Extend::Initialize (the CrewMember constructor, a CrewDrone's too): the race's powers
-        // (oracle sweep-crew4-droneai: MV's roomba has its BREACH power, 0/15 and charges INT_MAX, while undeployed)
+        // (Multiverse's roomba has its BREACH power, at 0 of 15 and with unlimited charges, while undeployed)
         init {
             if (xyz.znix.xftl.hs.HS.active && hsDefinition() != null) xyz.znix.xftl.hs.crew.HsCrew.ex(this).calculatePowerDef()
         }
@@ -365,8 +365,8 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
 
         /**
          * Hyperspace ShipManager::OnLoop (CustomCrew.cpp): a raced crew drone adds its BONUS_POWER to the system of its
-         * room while Functional (powered), as crew do (HS oracle r27u-drones1: Multiverse's MANNING, power 0 with race
-         * `manning` bonusPower 1, deployed in the drone room gives the drone system an effective power of 1).
+         * room while Functional (powered), as crew do (Multiverse's MANNING drone, whose race `manning` has bonusPower 1,
+         * deployed in the drone room gives a drone system at power 0 an effective power of 1).
          */
         override val bonusSystemPower: Int
             get() = if (hsDefinition() != null && xyz.znix.xftl.hs.crew.HsCrew.ex(this).functional)
@@ -418,8 +418,8 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
             // Only progress on movement, fighting, repairs, etc if we're powered,
             // and the power-up/power-down animation isn't playing.
             // CrewDrone::OnLoop: the power-up animation plays while the crew loop
-            // runs, so a drone walks and fights at once (native 1.6.14 drone probe: a system repair drone walks from
-            // 0.2 s into its 1 s power-up; HS oracle sweep-crew4-droneai: the roomba leaves the drone room in its first
+            // runs, so a drone walks and fights at once (native 1.6.14: a system repair drone walks from
+            // 0.2 s into its 1 s power-up; Hyperspace: the roomba leaves the drone room in its first
             // half second)
             val hsPoweringUp = isRunning && powerUpDuration > 0f
             val on = isRunning && (powerUpDuration == 0f || hsPoweringUp)
@@ -440,7 +440,7 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
                 if (pawn != null) {
                     updatePawnPassive(dt)
                     // GetControllable inside CrewAI::OnLoop (requiresFullControl -1): CONTROLLABLE, NO_AI or !CAN_MOVE,
-                    // not selectable (oracle sweep-crew4-droneai: MV's selectable roomba fights and walks home)
+                    // not selectable (in the original: MV's selectable roomba fights and walks home)
                     if (!(xyz.znix.xftl.hs.HS.active && skippedByCrewAI) &&
                         !(xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.crew.HsDroneAI.update(this@AbstractIndoorsDrone, pawn!!))) updatePawn(dt)
                 }
@@ -465,8 +465,7 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
 
         /**
          * A drone turned on or off starts its power-up or power-down animation. This also runs from the power change
-         * itself ([onPowerChanged]): the original shows the power-up's first frame while the game is still paused
-         * (native 1.6.14 frame pair c4v-d, d-powerup-paused).
+         * itself ([onPowerChanged]): the original shows the power-up's first frame while the game is still paused.
          */
         fun syncPowerAnimation() {
             if (isRunning == runningLastUpdate) return
@@ -502,7 +501,7 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
          * tinted with its ship's colour: CrewDrone::OnRender (1.6.14 0x4410a0) draws baseLayer, then lightLayer in
          * (100, 255, 100) for the player's drones and (255, 50, 50) for the enemy's (the 255-scaled vectors its static
          * initialiser copies from 0x877d00 and 0x877cf0); the walking and fighting frames show the same green lights
-         * (native 1.6.14 frames ps-c4-drones c4v-d). The sheets share one layout (the CrewDrone constructor builds
+         * as in the original. The sheets share one layout (the CrewDrone constructor builds
          * both names from the drone type; Hyperspace's hook from the race's animSheet).
          */
         override fun drawImage(x0: Float, y0: Float, x1: Float, y1: Float, baseFrame: xyz.znix.xftl.rendering.Image, alpha: Float) {
@@ -554,7 +553,7 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
             // Hyperspace: a boarder pod made by CreateSpaceDrone (MV temporary drones) has no DroneSystem, the only
             // thing that turns its crew drone's death into the pod's SetDestroyed (DroneSystem::OnLoop 0x639a50; the
             // BoarderPodDrone and its CrewDrone are separate native objects). The pod stays deployed and delivered
-            // (oracle wp4-drone-fight: the temporary boarder stays deployed to the end).
+            // (in the original: the temporary boarder stays deployed to the end).
             if (xyz.znix.xftl.hs.HS.active && drone is BoardingDrone && drone.body?.let { it.system == null } == true)
                 drone.hsCrewLost = true
             else

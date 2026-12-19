@@ -1,7 +1,7 @@
 package ftl.mods
 
 /**
- * What a mod set's Lua scripts use of io, os, debug and package/require (sweep M1b, docs/HS_LUA.md "Files, programs and
+ * What a mod set's Lua scripts use of io, os, debug and package/require (docs/HS_LUA.md "Files, programs and
  * the sandbox"), found before the game starts so the player can say Run or Don't run. The same rules as the website's
  * web/mods/lua-scan.mjs (cases: tests/hs-lua/lua-scan-cases.json): names read as Lua reads them (comments and strings
  * skipped), `io.open`, `io["open"]`, a library kept in a variable, `_G.io`, `_G["io"]`. Names built at run time are not

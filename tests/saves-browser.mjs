@@ -1,5 +1,5 @@
 import {hangMs,hangError} from './lib/hang.mjs';
-// Save model 2 in the website (docs/SAVES.md), Chromium and Firefox, against the disposable 8084 fixture. Every browser
+// Save model 3 in the website (docs/SAVES.md), Chromium and Firefox, against the disposable 8084 fixture. Every browser
 // context is one device (its own device store and device id); a second page in a context is another tab.
 // Covers: offline play that keeps going and syncs later; the missing-content notice; two tabs (lock line, Override, the
 // overridden tab stops at once); another device (lock line, Override, the overridden game's notice once, then an
@@ -57,9 +57,9 @@ const api = (page, path, {method = 'GET', body, headers = {}} = {}) => page.eval
   const r = await fetch('/api' + path, {method, headers: {'Content-Type': 'application/json', ...(csrf ? {'X-CSRF-TOKEN': csrf} : {}), ...headers}, body: body === undefined ? undefined : JSON.stringify(body)});
   const text = await r.text(); return {status: r.status, body: text ? JSON.parse(text) : null};
 }, {path, method, body, headers});
-/** The cloud copy of a save, read outside the page (page routes do not apply). */
 /** Polls `test` (an async check in Node) until it holds. */
 async function until(test, what, timeout = 30000) { const end = Date.now() + hangMs(timeout); while (!await test()) { if (Date.now() > end) throw hangError(what, timeout); await new Promise(r => setTimeout(r, 200)); } }
+/** The cloud copy of a save, read outside the page (page routes do not apply). */
 const cloud = async (context, id) => (await context.request.get(origin + '/api/saves/' + id)).json();
 const deviceSave = (page, id) => page.evaluate(async id => {
   const {deviceStore, LOCAL_ACCOUNT} = await import('/web/device-store.mjs'), me = await (await fetch('/api/auth/me')).json();

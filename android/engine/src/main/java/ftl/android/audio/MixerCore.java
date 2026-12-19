@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 
 /**
  * The mixer's sources, sounds and rules, with nothing of Android's in it (AudioMixer gives it the decoder, the threads
- * and the AudioTrack; MixerCoreTest gives it fakes): the same source and buffer model as the browser's Web Audio host
+ * and the AudioTrack; AudioMixerTest gives it fakes): the same source and buffer model as the browser's Web Audio host
  * (web/audio.mjs).
  *
  * <p>A sound keeps its id for the whole game, because the engine asks for it once and remembers it

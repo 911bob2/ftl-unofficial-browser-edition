@@ -19,20 +19,20 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
 
 /**
- * Full-run verification (fullrun workstream, `BrowserEngine.hsFullRunProbe`): plays a seeded Hyperspace run on its own
- * with the same fixed policy as the oracle's `autoplay` with full=1 (tools/hs-oracle/oracle.py): the first enabled
+ * Full-run verification (`BrowserEngine.hsFullRunProbe`): plays a seeded Hyperspace run on its own
+ * with a fixed policy: the first enabled
  * choice whose text does not open MV's ship menus, the unvisited neighbour closest to the exit beacon (the flagship's
  * beacon in the last sector), NEXT SECTOR and sector 1 of the map (the upper node), a hostile enemy destroyed at once
- * (console DELETE), boarders killed (HS_ORACLE.repel), store windows closed after listing their contents, and at every
- * beacon HS_ORACLE.heal(6): hull to maximum, player crew to full health, fuel to at least 6. It writes one JSON line
- * per choice box, per beacon (state), per sector (map) and the frame times, for tools/hs-oracle/fullrun_compare.py.
+ * (console DELETE), boarders killed, store windows closed after listing their contents, and at every
+ * beacon a heal: hull to maximum, player crew to full health, fuel to at least 6. It writes one JSON line
+ * per choice box, per beacon (state), per sector (map) and the frame times, for comparison with the original.
  * Diagnostics only: nothing here changes game logic. Needs HS data. Leaves the engine at the main menu. A run is
  * reproducible: BrowserRandom is seeded from the run seed and the Lua frame clock advances by fixed frames.
  */
 object BrowserHsFullRunDiagnostics {
     private const val DT = 0.05f
 
-    /** One choice box of the oracle trace (r8 resync): its event and the random32 state read while it was open ([state] decimal, null if unread). */
+    /** One reference choice box: its event and the stream state given for it ([state] decimal, null when none is given). */
     private class OracleBox(val index: Int, val event: String, val state: String?, val res: List<Int>?, val reseed: Int?)
 
     /** Names that only differ by a trailing counter ('X destroyed  21547') count as one event. */
@@ -41,7 +41,7 @@ object BrowserHsFullRunDiagnostics {
     private val MENU_PREFIXES = listOf("Do something onboard", "Perform a task", "Do some last minute", "Change your toggle",
         "(Sylvan) Use Sylvan to hail Sylvan")
 
-    /** The oracle's `policy`: first enabled (type != 1) choice that does not open a ship menu, else the first enabled. */
+    /** The autoplay `policy`: first enabled (type != 1) choice that does not open a ship menu, else the first enabled. */
     private fun policy(choices: List<Pair<String, Int>>): Int {
         if (choices.isEmpty()) return 0
         val enabled = choices.indices.filter { choices[it].second != 1 }
@@ -59,13 +59,13 @@ object BrowserHsFullRunDiagnostics {
         val lines = scriptText.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.map { it.split('\t') }
         val opts = HashMap<String, String>()
         for (l in lines.drop(1)) if (l[0] == "opt") opts[l[1]] = l[2]
-        // `opt anygame 1`: a run without Hyperspace too, as a baseline for measurements (it has no oracle to compare with).
+        // `opt anygame 1`: a run without Hyperspace too, as a baseline for measurements (there is no original run to compare with).
         if (!HS.active && opts["anygame"] != "1") return "SKIP hs-fullrun: Hyperspace is not active"
         val maxBeacons = opts["beacons"]?.toInt() ?: 140
         // A policy caught in a mod's menu loop (MV add-on ship menus) never ends; the run stops at this many boxes.
         val maxBoxes = opts["boxes"]?.toInt() ?: 5000
-        // r8 resync: `ob<TAB>index<TAB>event<TAB>state` lines (tools/hs-fullrun/steer.py) carry the oracle's choice boxes and
-        // the stream state read from its process while the box was open; `oq<TAB>box<TAB>quest<TAB>x,y` the beacon a
+        // Resync: `ob<TAB>index<TAB>event<TAB>state` lines carry reference choice boxes and
+        // the stream state given for each; `oq<TAB>box<TAB>quest<TAB>x,y` the beacon a
         // fleet-run quest landed on. `opt steer 1` turns the steering on; without it only the classification is logged.
         val steerOn = (opts["steer"] ?: "0") == "1"
         val oracleBoxes = lines.filter { it[0] == "ob" && it.size >= 3 }
@@ -93,7 +93,7 @@ object BrowserHsFullRunDiagnostics {
         var shipGapName = ""
         var rngTrace: ArrayList<Int>? = null
         val rngMarks = ArrayList<String>()
-        // r8 resync: which draws are live-stream (NativeRandom.Live), and the steering against the oracle table.
+        // Resync: which draws are live-stream (NativeRandom.Live), and the steering against the reference table.
         var lastSeed = 0
         var seededInInterval = false
         var drawsSinceSeed = 0
@@ -103,7 +103,7 @@ object BrowserHsFullRunDiagnostics {
         val liveSites = LinkedHashMap<String, Int>()
         var oc = 0
         var boxOpen = false
-        // `rngall` 1: every draw's site per interval, in order (the rngsync line's rngRuns), for tools/hs-fullrun/drawsites.py.
+        // `rngall` 1: every draw's site per interval, in order (the rngsync line's rngRuns).
         var allSites = false
         val drawRuns = ArrayList<Pair<String, Int>>()
         fun drawSite(): String {
@@ -134,7 +134,7 @@ object BrowserHsFullRunDiagnostics {
             }
         }
         fun norm(e: String) = normEvent(e)
-        /** The oracle box this box lines up with (the cursor, else up to 6 further on), or null. */
+        /** The reference box this box lines up with (the cursor, else up to 6 further on), or null. */
         fun matchOracle(event: String): OracleBox? {
             for (k in 0..6) {
                 val b = oracleBoxes.getOrNull(oc + k) ?: return null
@@ -144,7 +144,7 @@ object BrowserHsFullRunDiagnostics {
         }
         /**
          * A box of this beacon's chain was a live-stream point (ours drew live there): a reward rolled then (at the event's creation,
-         * applied by a later pick of the chain) is the oracle's roll, not ours. Set at that box, ends with the first box of the next beacon.
+         * applied by a later pick of the chain) is the reference roll, not ours. Set at that box, ends with the first box of the next beacon.
          */
         var prevLive = false
         var liveBeacon = ""
@@ -173,8 +173,8 @@ object BrowserHsFullRunDiagnostics {
             if (!boxOpen) NativeRandom.liveFrames++
             if (HS.luaActive) {
                 // As BrowserEngine.step with scripts running: the step goes through CFPS (Hyperspace.FPS), then
-                // ON_TICK. Two real 25 ms frames per harness frame: SpeedFactor 0.4, 0.025 game seconds each, so the
-                // harness frame stays DT game seconds and the Lua clock is the same in every run.
+                // ON_TICK. Two real 25 ms frames per probe frame: SpeedFactor 0.4, 0.025 game seconds each, so the
+                // probe frame stays DT game seconds and the Lua clock is the same in every run.
                 repeat(2) {
                     game0.update(container, xyz.znix.xftl.hs.lua.LuaFps.onLoop(DT / 2))
                     xyz.znix.xftl.hs.lua.LuaEvents.onTick()
@@ -224,12 +224,12 @@ object BrowserHsFullRunDiagnostics {
                 .put("crew", p.crew.filterIsInstance<xyz.znix.xftl.crew.LivingCrew>().count { it.ownerShip === p && it.health > 0f })
                 .put("weapons", p.hardpoints.mapNotNull { it.weapon?.type?.name })
                 .put("augs", p.augments.map { it.name })
-                // Round 7: the player's crew in InGameState.playerCrew order (the HS crew picks' list), race:room:health.
+                // The player's crew in InGameState.playerCrew order (the HS crew picks' list), race:room:health.
                 .put("crewList", game.playerCrew.map { "${it.blueprint.name}:${it.room.id}:${it.health.toInt()}" })
                 .put("cargo", p.cargoBlueprints.mapNotNull { it?.name })
                 .put("boarders", p.crew.filter { it is xyz.znix.xftl.crew.LivingCrew && it.ownerShip !== p && it.health > 0f }.map { it.blueprint.name }))
             o.put("questSeed", HsSeeds.questSeed)
-            // Rebel fleet (round 6): the danger zone centre, the pursuit modifier and the overtaken beacons.
+            // Rebel fleet: the danger zone centre, the pursuit modifier and the overtaken beacons.
             val sec = game.currentBeacon.sector
             o.put("fleet", Obj().put("x", sec.dangerZoneCentre.x).put("y", sec.dangerZoneCentre.y)
                 .put("mod", sec.fleetAdvanceModifier)
@@ -311,7 +311,7 @@ object BrowserHsFullRunDiagnostics {
 
         try {
             HsSeeds.requestedSeed = lines[0][0].toLong()
-            // Reproducible runs (fullrun D8): the combat/timed generator starts from the seed instead of the page's
+            // Reproducible runs: the combat/timed generator starts from the seed instead of the page's
             // clock-seeded state, and the Lua frame clock (CFPS) from zero instead of the last real frame's values.
             BrowserRandom.restore((lines[0][0].toLong() xor 0x5DEECE66DL).toString())
             if (HS.luaActive) xyz.znix.xftl.hs.lua.LuaFps.resetClock()
@@ -352,10 +352,10 @@ object BrowserHsFullRunDiagnostics {
                     line(Obj().put("k", "quest").put("event", name).put("at", "${at.pos.x},${at.pos.y}")
                         .put("suitable", suitable.map { "${it.pos.x},${it.pos.y}" }).put("questSeed", HsSeeds.questSeed))
                 }
-                // Generation-time HasEquipment calls (the oracle's HAS_EQUIPMENT hook fires for the same ones), with the
+                // Generation-time HasEquipment calls (the original's HAS_EQUIPMENT hook fires for the same ones), with the
                 // stream state and the sector seed the generation was seeded with.
                 // Draws between GENERATOR_CREATE_SHIP_POST (the end of ShipGenerator::CreateShip) and the next choice
-                // box, with the ship seed they follow (the oracle's probes measure the same window).
+                // box, with the ship seed they follow (compared with recorded runs of the original).
                 xyz.znix.xftl.shipgen.ShipGenerator.diagnosticCreated = { name ->
                     if (NativeRandom.trace == null) { shipGap = ArrayList(); shipGapName = name; NativeRandom.trace = shipGap }
                 }
@@ -371,7 +371,7 @@ object BrowserHsFullRunDiagnostics {
                 }
             }
             // `rngfrom` (box number): record the generation stream from that box on, one `rng` line per box and arrival
-            // with the reseeds and draw counts since the previous line (r7b drift bisection).
+            // with the reseeds and draw counts since the previous line.
             val rngFrom = opts["rngfrom"]?.toInt() ?: -1
             allSites = opts["rngall"] == "1"
             fun rngLine(at: String) {
@@ -390,7 +390,7 @@ object BrowserHsFullRunDiagnostics {
                 t.clear()
             }
             // `rngprobe` (event name): from the first box of that event on, one generation draw per box after the
-            // PRE_CREATE_CHOICEBOX callbacks, as the oracle's probe callback (Hyperspace.random32) does.
+            // PRE_CREATE_CHOICEBOX callbacks (Hyperspace.random32).
             val probeFrom = opts["rngprobe"]
             var probing = false
             if (probeFrom != null) xyz.znix.xftl.hs.events.HsEventsLua.diagnosticPreBox = { created ->
@@ -411,8 +411,8 @@ object BrowserHsFullRunDiagnostics {
                 }
                 pendingSynthetic.clear()
             }
-            // r8 resync: runs just before the policy's key press, when the oracle's process was sampled too (its box had been open
-            // for a second and the game was paused): classify the draws since the previous such point, then take the oracle's state.
+            // Resync: runs just before the policy's key press, with the box open and the game paused: classify the
+            // draws since the previous such point, then take the reference state.
             fun syncBox(boxName: String) {
                 val classLive = liveSince
                 val classSeed: Int? = if (seededInInterval) lastSeed else null
@@ -423,7 +423,7 @@ object BrowserHsFullRunDiagnostics {
                 val oracleBox = matchOracle(boxName)
                 val oursState = NativeRandom.snapshot()
                 // A live draw can become a ship/quest seed: onSeed clears liveSince, but the event tree's
-                // rewards were already rolled before that reseed. Match compare.py's `live-seed` rule;
+                // rewards were already rolled before that reseed. Take the reference roll;
                 // equal reseeds with different draw counts remain gaps, never resource-steered here.
                 val liveSeed = oracleBox?.state != null && oracleBox.reseed != null && classSeed != null &&
                     oracleBox.reseed != classSeed && classAny > 0
@@ -468,7 +468,7 @@ object BrowserHsFullRunDiagnostics {
                     shipGap = null
                 }
                 // tier 2: the live box before this one rolled a reward from the live stream (autoReward after unpaused frames):
-                // the resources the oracle shows here are that roll's outcome. Replace ours and log both values.
+                // the reference resources here are that roll's outcome: ours are replaced and both logged.
                 if (steerOn && prevLive) {
                     val name = created.template.hsName ?: created.template.debugId
                     val want = (0..6).firstNotNullOfOrNull { k -> oracleBoxes.getOrNull(oc + k)?.takeIf { b -> norm(b.event) == norm(name) } }
@@ -495,7 +495,7 @@ object BrowserHsFullRunDiagnostics {
                 boxes++; boxSeq++
                 lastBoxEvent = created.template.hsName ?: created.template.debugId
             }
-            // AUGMENT_FULL / EQUIP_FULL: the original shows them as event boxes (the oracle records a box), ours as synthetic
+            // AUGMENT_FULL / EQUIP_FULL: the original shows them as event boxes (its recording has a box), ours as synthetic
             // events in the open window: record them as boxes too.
             // Recorded once the resources are applied: the original builds that box after the rest of ModifyResources
             // (HS's variables), before the next tick (MV's Lua trackers).
@@ -531,7 +531,7 @@ object BrowserHsFullRunDiagnostics {
             var shipCloses = 0
             var ftlWaitFrames = 0
 
-            // Save, reload through the loader and compare: the harness state before and after, and the save XML written again
+            // Save, reload through the loader and compare: the probe's state before and after, and the save XML written again
             // from the reloaded game (a save must be a fixed point of save+load). Returns a failure text or null.
             fun reloadNow(tag: String): String? {
                 val sec = game.currentBeacon.sector.sectorNumber
@@ -541,7 +541,7 @@ object BrowserHsFullRunDiagnostics {
                     val rngBefore = NativeRandom.snapshot() + "/" + BrowserRandom.snapshot()
                     // Hyperspace's SeededRng::Import discards `counter` draws and then draws once more (an off-by-one against
                     // SeededRng::operator()), so a loaded seeded run takes different sector seeds than the one it was saved from.
-                    // That is Hyperspace's own behaviour (ported 1:1); the unreloaded oracle cannot show it, so the harness puts
+                    // That is Hyperspace's own behaviour (ported 1:1); an unreloaded original run cannot show it, so the probe puts
                     // both generators back to the exact state they had.
                     val worldBefore = HsSeeds.worldRng.seed to HsSeeds.worldRng.counter
                     val secretBefore = HsSeeds.secretRng.seed to HsSeeds.secretRng.counter
@@ -560,8 +560,8 @@ object BrowserHsFullRunDiagnostics {
                         .replace(Regex(" action=\"[A-Z_]+\""), "").replace(Regex("<pathingTarget [^>]*/>"), "").replace(Regex("<nextTargetPos [^>]*/>"), "")
                     val n0 = normXml(xml0); val n1 = normXml(BrowserXml.write(loaded.saveGameState()))
                     repeat(4) { frame(main) }
-                    // The settling frames are the harness's, not the run's: the streams go on from the loaded state (the
-                    // unreloaded oracle run has no such frames).
+                    // The settling frames are the probe's, not the run's: the streams go on from the loaded state (the
+                    // unreloaded original run has no such frames).
                     val rngLoaded = rngAfter.split("/")
                     NativeRandom.restore(rngLoaded[0]); BrowserRandom.restore(rngLoaded[1])
                     val after = main.currentState as? InGameState ?: return "FAILED fullrun reload: not in game after loading"
@@ -621,7 +621,7 @@ object BrowserHsFullRunDiagnostics {
                 val dlg = game.shipUI.diagnosticDialogue
                 boxOpen = dlg != null
 
-                // Boxes: stable for one game second, then the policy's key (the oracle waits 0.8 + 0.4 s).
+                // Boxes: stable for one game second, then the policy's key (the policy waits 0.8 + 0.4 s).
                 if (dlg != null) {
                     quiet = 0
                     if (game.isPlayerJumping) { boxIdle = 0; continue }
@@ -663,7 +663,7 @@ object BrowserHsFullRunDiagnostics {
                     window.escapePressed(); quiet = 0; continue
                 }
                 if (window is xyz.znix.xftl.game.ShipWindow && shipCloses++ < 6) {
-                    // the ship screen nobody asked for: Escape closes it (the oracle side has no such window to close)
+                    // the ship screen nobody asked for: Escape closes it (a recorded run of the original has no such window)
                     line(Obj().put("k", "close").put("window", "ship").put("beacon", beaconN))
                     game.shipUI.escapePressed(); quiet = 0; continue
                 }
@@ -699,7 +699,7 @@ object BrowserHsFullRunDiagnostics {
                     if (++ftlWaitFrames % 100 == 0) {
                         for (sy in player.systems) sy.damagedEnergyLevels = 0
                         player.engines?.let { sy -> var n = 0; while (sy.powerSelected < sy.undamagedEnergy && n++ < 8) { val b = sy.powerSelected; sy.increasePower(); if (sy.powerSelected == b) break } }
-                        // Round 7 (both sides, HS_ORACLE.fixdrive): nobody pilots, so the first living crew member on board
+                        // Both sides: nobody pilots, so the first living crew member on board
                         // (playerCrew order) outside the piloting room walks there.
                         val pil = player.piloting
                         val pilRoom = pil?.room
@@ -716,7 +716,7 @@ object BrowserHsFullRunDiagnostics {
                     continue
                 }
 
-                // The beacon is done: heal (HS_ORACLE.heal(6)), dump, and leave.
+                // The beacon is done: heal (hull, crew and fuel), dump, and leave.
                 val cur = game.currentBeacon
                 val sec = cur.sector.sectorNumber
                 if (dumpedFor != beaconN) {
@@ -828,7 +828,7 @@ object BrowserHsFullRunDiagnostics {
         }
     }
 
-    /** The oracle's rule: among the neighbours the unvisited ones (else all) closest to the exit (the boss in the last stand), ties by x then y. */
+    /** The autoplay rule: among the neighbours the unvisited ones (else all) closest to the exit (the boss in the last stand), ties by x then y. */
     private fun pickTarget(game: InGameState, cur: Beacon, lastStand: Boolean): Beacon? {
         val sector = cur.sector
         val goal: Beacon = (if (lastStand) sector.bosses.firstNotNullOfOrNull { it.beacon } else null) ?: sector.finishBeacon

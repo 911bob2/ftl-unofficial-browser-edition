@@ -60,7 +60,7 @@ check('Test-start rate limits are enforced per account without spawning fixture 
 const manifest=await player.json('/api/assets/manifest');
 // Server game files must not stay in the browser's HTTP cache after the account signs out or loses access.
 {const audio=await player.request('/api/assets/audio/'+manifest.audio[0].hash);assert.equal(audio.status,200);assert.equal(audio.headers.get('cache-control'),'private, no-store');await audio.arrayBuffer();}
-// Save model 2 (docs/SAVES.md): per-save revisions and locks; tests/saves-v2.mjs covers the full API.
+// Save model 3 (docs/SAVES.md): per-save revisions and locks; tests/saves-v2.mjs covers the full API.
 const saveId=crypto.randomUUID(),tab=instance=>({'X-FTL-Instance':instance,'X-FTL-Device':'browser;security-fixture;Security fixture'});
 const save={name:'Security',setup:{key:'vanilla',mods:[]},meta:{},run:'<xftlSaveGame test="security-fixture"/>'};
 const simultaneous=await Promise.all(Array.from({length:6},()=>player.request('/api/saves/'+saveId,'PUT',save,{...tab('tab-a'),'If-Match':'"0"'})));
@@ -102,7 +102,7 @@ await promisify(execFile)('dotnet',[assembly,'expire-user-sessions',resolve(fixt
 const expired=await Promise.all(Array.from({length:20},()=>player.request('/api/auth/me')));
 assert.ok(expired.every(r=>r.status===401));
 assert.equal((await admin.request('/api/auth/me')).status,200); // Administrator remains independent.
-// The session list was removed from the product: abandoned sessions are purged server-side instead.
+// There is no session list: abandoned sessions are purged server-side.
 assert.equal((await admin.request('/api/auth/sessions')).status,404);assert.equal((await admin.request('/api/auth/sessions/'+userId,'DELETE')).status,404);
 check('Real expired session cookies return 401 across concurrent requests without affecting other accounts');
 // An anonymous upload that trickles in must not hold the write gate shared by every account's saves and sign-ins.

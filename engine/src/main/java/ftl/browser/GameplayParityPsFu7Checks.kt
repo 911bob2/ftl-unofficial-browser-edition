@@ -7,12 +7,12 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep follow-up FU7. Every mode (vanilla, F2, F3):
+ * Enemy boarding requests, in every mode:
  * - ShipAI::OnLoop (1.6.14 0x625c50) asks for CountCrew(false) (0x49c180) minus the crew it keeps: CountCrew skips a
- *   crew member only once it is bDead (+0x1fc), so one in its death hold still counts and one a script killed (Lua
- *   CrewMember::Kill: bDead at once) no longer does. HS oracle ps-fu7-mt / -en: the moment C6's mind control scenario
- *   kills its crew the request drops to zero, the crew member walking to the teleporter turns back and fights the new
- *   boarder, and the new enemy crew member is sent instead (teleporter used 1.5 s later, as in ps-c6-en).
+ *   crew member only once it is bDead (+0x1fc), so one in its death hold still counts and one killed outright by a
+ *   script (CrewMember::Kill) no longer does. So in Hyperspace, once a script kills the enemy's crew member the
+ *   request drops to zero, the crew member walking to the teleporter turns back and fights the new boarder, and the
+ *   new enemy crew member is sent instead.
  */
 internal object GameplayParityPsFu7Checks {
     fun run(main: MainGame, container: GameContainer): String {

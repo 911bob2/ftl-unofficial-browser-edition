@@ -131,7 +131,7 @@ class HsDamageDef {
     @JvmField var ionBeamFix = false
     @JvmField var statBoostChance = -1
     @JvmField var roomStatBoostChance = -1
-    /** `<statBoost>` elements; the stat boost workstream parses them (ParseStatBoostNode, source AUGMENT). */
+    /** `<statBoost>` elements; the stat boost code parses them (ParseStatBoostNode, source AUGMENT). */
     @JvmField val statBoosts = ArrayList<Element>()
     @JvmField val roomStatBoosts = ArrayList<Element>()
     @JvmField var erosionChance = -1

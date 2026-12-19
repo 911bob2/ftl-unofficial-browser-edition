@@ -10,7 +10,7 @@ export function perf(name, value, lo = -Infinity, hi = Infinity, unit = '', {ope
 
 // gate(): the same row and condition as perf(), but a miss does not stop the script: it is kept, the script goes on to
 // measure its other gates, and gatesChecked() (called once at the end) fails with every miss at once. So one slow
-// measurement no longer hides the rest of a job's gates.
+// measurement does not hide the rest of a job's gates.
 const missed = [];
 export function gate(name, value, lo = -Infinity, hi = Infinity, unit = '', opts = {}, detail = '') {
   const ok = perf(name, value, lo, hi, unit, opts);

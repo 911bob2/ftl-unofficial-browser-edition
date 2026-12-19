@@ -1,9 +1,10 @@
 import {hangMs} from './lib/hang.mjs';
-// r27-powers oracle twin (BrowserR27PowersDiagnostics), derived from hs-statcrew.mjs. Hyperspace stat/crew check (statcrew workstream): boot the real launch path (Launch FTL -> main menu), then start a
-// run on each ship of HS_SHIPS and dump every starting crew member's HS stats (hsStatCrewProbe) to HS_OUT, in the
-// shape of the oracle's per-ship start dumps. Test-only; modded sessions come from the loader's preload as in
-// hs-core.mjs. Usage inside the app image:
-//   FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload> HS_SHIPS=A,B HS_OUT=/out/x.json node /app/tests/hs-statcrew.mjs
+// Crew powers against a recorded run of the original (BrowserR27PowersDiagnostics, BrowserEngine.r27PowersLua): boot the
+// real launch path (Launch FTL -> main menu), then run the Lua driver (R27_LUA) with its item lists (R27_LISTS)
+// and authored events/blueprints (R27_EVENTS, R27_BLUEPRINTS), the start chain's keys (R27_KEYS), a slice (R27_PRE),
+// the parts (R27_PARTS), a frame cap (R27_FRAMES) and save/load marks (R27_RELOAD); the driver's lines go to R27_OUT.
+// Test-only; the modded session comes from the loader's preload as in hs-core.mjs. Usage inside the app image:
+//   FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload> R27_LUA=<driver.lua> R27_OUT=/out/x.json node /app/tests/hs-r27powers.mjs
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
@@ -36,8 +37,8 @@ try{
  await page.waitForFunction(()=>JSON.parse(window.ftlEngine.debugSnapshot()).state==='MainMenuState',{},{timeout:180000});
  console.log('PASS main menu after '+(Date.now()-t0)+' ms');
  await page.waitForTimeout(2000);
- // r27-powers driver (tools/hs-oracle/tracer/data/hs_oracle/r27-powers.lua, the oracle's) with its item lists (R27_LISTS,
- // generated outside Git) and the tracer's authored fight (R27_EVENTS, R27_BLUEPRINTS: events/blueprints .xml.append).
+ // the scenario's Lua, with its item lists (R27_LISTS)
+ // and its authored fight (R27_EVENTS, R27_BLUEPRINTS: events/blueprints .xml.append).
  const rd=f=>f?readFile(f,'utf8'):'';
  const lua=await rd(process.env.R27_LUA),lists=await rd(process.env.R27_LISTS),evx=await rd(process.env.R27_EVENTS),bpx=await rd(process.env.R27_BLUEPRINTS);
  const append='<probe><blueprints>'+bpx+'</blueprints><events>'+evx+'</events></probe>';

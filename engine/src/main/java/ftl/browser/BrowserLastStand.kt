@@ -4,9 +4,9 @@ import xyz.znix.xftl.game.*
 import xyz.znix.xftl.sector.Beacon
 import xyz.znix.xftl.sector.Sector
 
-/** Final-sector rules checked against the owner's FTL 1.6.14 StarMap functions. */
+/** Final-sector rules as FTL 1.6.14's StarMap functions have them. */
 object BrowserLastStand {
-    /** StarMap::OvertakeLocation (0x5f4ca0) on a non-base beacon: a fleet event is created now. */
+    /** The fleet takeover (StarMap 0x5f4ca0) on a non-base beacon: a fleet event is created now. */
     @JvmStatic fun capture(game: InGameState, beacon: Beacon) {
         if (beacon.isBase) return
         beacon.ship = null

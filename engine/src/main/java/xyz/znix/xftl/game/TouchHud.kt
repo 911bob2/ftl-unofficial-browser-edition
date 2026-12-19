@@ -627,8 +627,8 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
     // The desktop drags a box with the right button (CustomCommandGui.cpp: CrewControl::RButton picks the crew member up,
     // MouseMove moves it to the box under the mouse with CrewMemberFactory::MoveCrewMemberToSpot, the button's release
     // drops it). Touch has no right button: a finger held still on a box for REORDER_HOLD picks it up; then the same
-    // move runs for the box under the finger. Until the finger moves the crew member to another box, the touch does what
-    // it always did (lifted, the box is selected; its tooltip shows while held), so a long press to read a box still works.
+    // move runs for the box under the finger. Until the finger moves the crew member to another box, the touch acts as
+    // usual (lifted, the box is selected; its tooltip shows while held), so a long press to read a box still works.
 
     /** The box a finger went down on, while it may still become a hold (-1: none). */
     private var reorderBox = -1
@@ -1225,8 +1225,10 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
         b.mouseDown(Input.MOUSE_LEFT_BUTTON, b.pos.x, b.pos.y)
     }
 
-    /** True while the system bar holds the finger. */
-    /** [systemTouch] in block coordinates: the open box's group, else the group of the box under the finger. */
+    /**
+     * True while the system bar holds the finger. The touch goes on to [systemTouchLocal] in block coordinates: the
+     * open box's group, else the group of the box under the finger.
+     */
     private fun systemTouch(action: Int, x: Int, y: Int, time: Long): Boolean {
         val open = selected
         if (open != null) return systemTouchLocal(action, x - sx(open.group), y - sy(open.group), time)
@@ -1901,7 +1903,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
      * The closed column shows each box's icon view, which draws the weapon box's charge frame at its small size: the full
      * bar is [Weapons.chargeBarHeight] out of 22 px, 2 px wide inside a 6 px frame of 1 px lines, its bottom 24 px down
      * the icon, so a quicker weapon's frame is shorter as in the open slot. The bar takes the box's status colour, or the
-     * aiming colours once the weapon has a target. It used to be a 24 px bar for every weapon.
+     * aiming colours once the weapon has a target.
      */
     internal fun chargeIcon(i: Int, weapon: AbstractWeaponInstance, slotColour: Colour): ChargeIcon {
         val weapons = ship.weapons!!
@@ -1921,8 +1923,7 @@ class TouchHud(private val ui: PlayerShipUI, private val game: InGameState) : To
      * The weapon box's charge frame at its large size, as the iPad's open slot draws it: the full bar is
      * [Weapons.chargeBarHeight] out of 33 px, so a quicker weapon's frame is shorter, and the frame holds that bar with
      * a pixel above it and below it, its bottom 36 px down the slot. The bar takes the box's status colour, or the aiming
-     * colours once the weapon has a target (WeaponBox::RenderBox). The frame used to be 33 px for every weapon, so a full
-     * Defense Laser on a ship with a slower weapon looked two thirds charged.
+     * colours once the weapon has a target (WeaponBox::RenderBox).
      */
     internal fun chargeColumn(i: Int, weapon: AbstractWeaponInstance, slotColour: Colour): ChargeColumn {
         val weapons = ship.weapons!!

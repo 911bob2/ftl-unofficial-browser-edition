@@ -91,7 +91,7 @@ class NativeSectorGenerator(
         while (true) {
             // Fill the 6x4 grid, regenerating until every beacon is connected.
             do {
-                // StarMap::ClearLocations and EventGenerator 0x5db020: the
+                // StarMap's location clear and EventGenerator 0x5db020: the
                 // unique events and the used texts are returned.
                 creator.clearEvents()
                 populateGrid()
@@ -303,7 +303,7 @@ class NativeSectorGenerator(
     }
 
     /**
-     * FUN_005f4ca0: the fleet takes a beacon over (the flagship's start
+     * 0x005f4ca0: the fleet takes a beacon over (the flagship's start
      * beacon in the last stand) and its event becomes a fleet encounter.
      */
     private fun fleetOvertake(loc: Location) {

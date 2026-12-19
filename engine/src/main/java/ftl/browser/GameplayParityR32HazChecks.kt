@@ -15,19 +15,18 @@ import xyz.znix.xftl.sys.GameContainer
 import kotlin.math.abs
 
 /**
- * Round 32 (environment hazards, the user's ion storm on an Android phone): SpaceStatus on the touch layout.
+ * Environment hazards: SpaceStatus on the touch layout.
  *
  * - The hazard icons and DANGER! stand in the middle of the touch spot (between the top row and the options button):
- *   a storm's nebula and storm icons 36 px either side of it, the text under their middle. The touch layout drew the
- *   desktop's row, whose first icon is on the spot, so the pair and the text stood 36 px right of it.
+ *   a storm's nebula and storm icons 36 px either side of it, the text under their middle.
  * - SOLAR FLARE / ION PULSE IMMINENT (the 5 s before a flare or pulse) is drawn on the touch layout too, centred at
  *   x 243 under the status bar with its top at y 124, and the flagship's POWER SURGE DETECTED with WARNING! at (255, 130).
- *   The touch layout drew neither; the desktop's stays at (825, 30) and (692, 84).
+ *   The desktop's stays at (825, 30) and (692, 84).
  * - A finger held on a hazard icon shows its tooltip, hanging still 80 px left of the icon's box middle as it stood
- *   before the row was centred, 20 px under the boxes (y 90).
+ *   on the desktop's row, 20 px under the boxes (y 90).
  */
 internal object GameplayParityR32HazChecks {
-    /** Touch canvases: a 4:3 tablet (the HUD block alone) and a 2000 x 900 phone (the user's). */
+    /** Touch canvases: a 4:3 tablet (the HUD block alone) and a 2000 x 900 phone. */
     private val canvases = listOf("4x3" to TouchMode.canvasWidthFor(2048, 1536), "2000x900" to TouchMode.canvasWidthFor(2000, 900))
 
     fun run(main: MainGame, container: GameContainer, graphics: Graphics): String {
@@ -58,7 +57,7 @@ internal object GameplayParityR32HazChecks {
             case("2000x900 surge") { touchSurge(main, container, graphics, canvases[1].second) }
             case("mouse flash") { flash(main, container, graphics, 0) }
             case("4x3 flash") { flash(main, container, graphics, canvases[0].second) }
-            // the same in Settings > Screen's Wide and Custom (the player's phone was in Wide)
+            // the same in Settings > Screen's Wide and Custom
             GameplayParityR32LayoutChecks.cases(main, container, graphics) { name, block -> case(name, block) }
         } finally {
             GameplayParityR32LayoutChecks.restore(main)
@@ -181,7 +180,7 @@ internal object GameplayParityR32HazChecks {
         return "$name tooltips: " + out.joinToString()
     }
 
-    /** Two renders with the hazard's flash [far] and 3 s away: what differs is the countdown message. */
+    /** Two renders with the hazard's flash 20 s and 3 s away: what differs is the countdown message. */
     private fun countdown(main: MainGame, container: GameContainer, graphics: Graphics, state: InGameState, type: Beacon.EnvironmentType,
                           x0: Int, y0: Int, w: Int, h: Int): IntArray? {
         environment(state, type)
@@ -282,7 +281,7 @@ internal object GameplayParityR32HazChecks {
         return "${if (w > 0) "touch $w" else "mouse"} flash middle ${middle.toInt()}"
     }
 
-    /** Frames of the cases above for the report (hsRuntimeProbe "r32-haz"): name and PNG per row. */
+    /** Frames of the cases above (hsRuntimeProbe "r32-haz"): name and PNG per row. */
     fun shots(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val rows = ArrayList<String>()
         val touch = TouchMode.enabled

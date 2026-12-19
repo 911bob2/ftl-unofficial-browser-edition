@@ -3,7 +3,7 @@
 //   archives: sha256 -> {sha256, name, size, title, version, hyperspace, file (Blob), addedUtc, verified, catalogue}   (shared by accounts)
 //   lists:    account -> [{sha256, enabled}] in load order
 //   merges:   cache key -> {key, created, text: [[name, bytes]], refs: [[name, archive, entry]], removed, warnings}
-//   saves, slots: the modded saves of the old save model, read once by web/old-saves.mjs (saves are now device saves)
+//   saves, slots: the modded saves of the old save model, read once by web/old-saves.mjs (saves are device saves)
 //   downloads: sha256 -> {sha256, id, size, done, parts, hash (resumable SHA-256 state), source, updatedUtc}
 //   parts:    sha256|index -> Blob of decrypted bytes [index * chunk, ...) of an unfinished download
 const DB = 'ftl-mods', STORES = ['archives', 'lists', 'merges', 'saves', 'slots', 'downloads', 'parts'];

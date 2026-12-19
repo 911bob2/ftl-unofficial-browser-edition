@@ -8,7 +8,7 @@ import xyz.znix.xftl.sector.Sector
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep W1 (sector map, travel, rebel fleet): the fleet's move on a jump and the map's warning marks.
+ * Sector map, travel and rebel fleet: the fleet's move on a jump and the map's warning marks.
  *
  * - A jump runs StarMap::UpdateDangerZone's direct branch from StarMap::GetNewLocation (1.6.14 0x5f5280 / 0x5f5680,
  *   1.6.9 0x5d0f30 / 0x5d1310): the centre moves by GetNextDangerMove while it is under 60 and is then held at 60,
@@ -17,7 +17,7 @@ import xyz.znix.xftl.sys.GameContainer
  * - StarMap::RenderLabels (1.6.9 0x5c9070) marks a beacon inside the next move's reach (Location::fleetChanging) and
  *   keeps the mark until the fleet takes it.
  * - StarMap::pursuitDelay (+0x498) belongs to the map: no sector change writes it (1.6.14 GenerateMap 0x5f8ca0,
- *   AdvanceWorldLevel 0x5edec0), so what the old sector left goes on in the next (oracle ps-w1-ops, secret warp).
+ *   AdvanceWorldLevel 0x5edec0), so what the old sector left goes on in the next (as in the original, also through a secret warp).
  */
 internal object GameplayParityPsW1Checks {
     fun run(main: MainGame, container: GameContainer): String {

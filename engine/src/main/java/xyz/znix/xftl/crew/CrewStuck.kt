@@ -51,8 +51,8 @@ object CrewStuck {
     private fun bringHome(enemy: Ship, player: Ship) {
         val pilotRoom = player.piloting?.room
         for (crew in enemy.crew.toList()) {
-            // The original takes crew that are not yet dead (bDead): one in its death hold comes home too and dies
-            // there (HS oracle ps-fu6-stuck: boarder B at health 0 is in the cockpit 0.25 s later, bDead 1.5 s after).
+            // The original takes crew that are not yet dead: one in its death hold comes home too and dies there
+            // (a boarder at health 0 reaches the cockpit 0.25 s later and is dead 1.5 s after).
             if (crew !is LivingCrew || crew is AbstractIndoorsDrone.Pawn || (crew.hsKilled && crew.health <= 0f)) continue
             if (crew.ownerShip !== player) continue
             crew.removeFromShip()

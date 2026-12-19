@@ -13,8 +13,8 @@ import xyz.znix.xftl.hs.ship.HsShips
  * Globals::GetNextSpaceId across the hangar. ShipBuilder::Open sets the counter to 100 and builds the shown ship as a
  * real ShipManager; every ship the hangar shows after that (cycling, a variant, hideFirstShipPage's switch to the first
  * custom ship) is another ShipManager whose crew draw ids, and the run keeps the last one, so its crew start where that
- * ship's build started (oracle sweep-world-ids, MV: Kestrel A's crew 101..103, then the first custom ship's 104..106,
- * which the run keeps). The engine's hangar shows blueprints only, so this replays the draws the builds make, and
+ * ship's build started (with hideFirstShipPage the first custom ship's crew take the ids after Kestrel A's crew,
+ * and the run keeps them). The engine's hangar shows blueprints only, so this replays the draws the builds make, and
  * [replay] builds the ShipManagers the hangar dropped once a run's game exists (their constructor events).
  */
 object HsHangarIds {
@@ -74,8 +74,8 @@ object HsHangarIds {
      * The hangar's dropped ShipManagers, built in the run's game before its player ship ([setPlayer] makes each the
      * player while it is built, as the hangar's ship is the player's): CONSTRUCT_SHIP_MANAGER, CONSTRUCT_ROOM,
      * CONSTRUCT_SHIP_SYSTEM (CreateSystems order), the weapons' factories and the blueprint crew's CONSTRUCT_CREWMEMBER
-     * with the ids their hangar build drew (oracle sweep-world-ids, MV hideFirstShipPage: Kestrel A's 8 systems and
-     * crew 101..103 before the first custom ship's). The builds draw nothing from the run's streams (the original's
+     * with the ids their hangar build drew (with hideFirstShipPage: Kestrel A's systems and
+     * crew before the first custom ship's). The builds draw nothing from the run's streams (the original's
      * run seeds its streams after the hangar) and the space id counter is left as the run had it.
      */
     @JvmStatic
@@ -108,7 +108,7 @@ object HsHangarIds {
 
     /**
      * The ids a ShipManager build of [bp] draws: one per crew member (the blueprint's crewCount and the HS definition's
-     * crew list), one per starting drone and the hacking system's two (oracle sweep-world-y1: AddSystem(hacking) drew 2).
+     * crew list), one per starting drone and the hacking system's two (as in the original).
      */
     private fun draws(bp: ShipBlueprint): Int {
         var n = bp.initialCrew.sumOf { it.amount } + HsShips.def(bp.name).crewList.size
@@ -121,7 +121,7 @@ object HsHangarIds {
 /**
  * StatBoostManager::CreateDummyCrew (StatBoost.cpp, the first MainMenu::Open of the process): a human CrewMember outside
  * every ship, for CalculateStatDummy. Its constructor runs CONSTRUCT_CREWMEMBER with the process's first space id, 101
- * (oracle sweep-world-y1 and -ys2: y-crewctor 101 before the first ship's systems). The engine's menu has no ship to
+ * (natively, before the first ship's systems take theirs). The engine's menu has no ship to
  * build a crew member in, so it is made in the first player ship a run builds (in no room's list) before that ship's
  * CONSTRUCT_SHIP_MANAGER (Ship's last initialiser), where the scripts see it in the same order.
  */
@@ -143,8 +143,8 @@ object HsDummyCrew {
 
     /**
      * A loaded run's player ship: ShipManager::OnInit makes the blueprint's crew (crewCount) before ImportShip replaces
-     * them with the saved ones, so each draws a space id and runs CONSTRUCT_CREWMEMBER (oracle sweep-world-ys2:
-     * crewctor 104..106, then the saved crew 107..109, which take their saved ids back). Made in no room's list.
+     * them with the saved ones, so each draws a space id and runs CONSTRUCT_CREWMEMBER (as in the original;
+     * the saved crew then draw ids too and take their saved ids back). Made in no room's list.
      */
     @JvmStatic
     fun loadPhantoms(ship: xyz.znix.xftl.Ship) {

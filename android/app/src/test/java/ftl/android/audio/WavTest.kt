@@ -5,8 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * The mixer's own reader for plain PCM WAV files (PcmDecoder.decodeWav; report 106: the platform's codec took about half
- * a second to set up for a button's click). On the emulator the debug console's `pcmcheck <path>.wav` compares it with the
+ * The mixer's own reader for plain PCM WAV files (PcmDecoder.decodeWav; the platform's codec is slow to set
+ * up for a short click). On the emulator the debug console's `pcmcheck <path>.wav` compares it with the
  * platform's decoder, sample for sample.
  */
 class WavTest {

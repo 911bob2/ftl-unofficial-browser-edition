@@ -178,7 +178,7 @@ object TouchPointers {
     }
 
     /**
-     * A rectangle outline ([x], [y], [w], [h], line [lw]) over an element: true when it was drawn around the element's
+     * A rectangle outline ([x], [y], [w], [h]) over an element: true when it was drawn around the element's
      * touch place by [draw] (given x, y, w, h in HUD block coordinates), false when the caller draws it as it is.
      */
     @JvmStatic

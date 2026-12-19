@@ -7,10 +7,10 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
 
 /**
- * Parity sweep U2 (menus, input, console): the original's hotkey list and defaults (Settings::ResetHotkeys 0x5a01b0),
+ * Menus, input and console: the original's hotkey list and defaults (Settings::ResetHotkeys 0x5a01b0),
  * the power_<n> / un_power_<n> keys (SystemControl::OnKeyDown 0x4c4ca0), no keys while the ship jumps
  * (CommandGui::KeyDown 0x534820, CommandGui::SpaceBar 0x52ce50), Space over the event box (SpaceBar's event_pause),
- * and the console's FUEL floor and LANG code (CommandGui::RunCommand 0x52f7b0). Native capture: ps-u2-keys.
+ * and the console's FUEL floor and LANG code (CommandGui::RunCommand 0x52f7b0).
  */
 internal object GameplayParityPsU2Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -67,7 +67,7 @@ internal object GameplayParityPsU2Checks {
             xyz.znix.xftl.hs.render.HsHotkeys.armamentBoxNumber(hs, w, d, weapon, i)
         val cases = listOf(
             name(false, 4, 3, true, 3) to "weapon4", name(false, 4, 3, false, 2) to "drone3",
-            name(true, 4, 5, false, 3) to "drone4", // oracle ps-u1-d5 d5-h3: the fourth drone box "Hotkey: 8"
+            name(true, 4, 5, false, 3) to "drone4", // as in the original: the fourth drone box "Hotkey: 8"
             name(true, 6, 2, true, 4) to "drone1", name(true, 6, 2, true, 5) to "drone2",
             name(true, 6, 2, false, 0) to "drone3", name(true, 5, 3, false, 2) to "drone4",
             name(true, 0, 5, false, 0) to "weapon1", name(true, 0, 5, false, 4) to "drone1",
@@ -192,7 +192,7 @@ internal object GameplayParityPsU2Checks {
         press(main, container, Input.KEY_U)
         check(!state.shipUI.isWindowOpen) { "U opened the ship window during the jump: ${state.shipUI.diagnosticWindow}" }
         // ShipManager::OnRender (1.6.14 0x4a3c00) clears bJumping only when the reversed jump animation ends: the arrival
-        // (fly-in) holds the keys as well (parity sweep FU4, O-U2-2).
+        // (fly-in) holds the keys as well.
         var frames = 0
         while (state.isPlayerJumpingOut && frames++ < 400) main.update(container, 0.05f)
         check(!state.isPlayerJumpingOut && state.isShipJumping) { "No fly-in after the jump-out" }

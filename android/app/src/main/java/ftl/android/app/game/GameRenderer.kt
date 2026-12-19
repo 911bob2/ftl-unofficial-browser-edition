@@ -25,7 +25,7 @@ class GameRenderer(
     /** Settings > Magnifier, or null when it is off (then nothing here looks at the fingers); [onMagnifier]: it came up. */
     val magnifier: Magnifier? = null,
     private val onMagnifier: () -> Unit = {},
-    /** Settings > Pinch to zoom, or null when it is off (then fingers and the picture go as they always did). */
+    /** Settings > Pinch to zoom, or null when it is off (then fingers and the picture go as without it). */
     val zoom: Zoom? = null,
 ) {
     private var lastDropped: List<String> = xyz.znix.xftl.savegame.MissingContent.dropped

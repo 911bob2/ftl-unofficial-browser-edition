@@ -12,7 +12,7 @@ import xyz.znix.xftl.sys.HostInput
 /**
  * One click, one screen (HostInput, the hosts' input on Android and the website): a press that replaces the screen
  * keeps its drags and its release with the screen that took it, so the next one never clicks what is under the pointer
- * (the title menu's options closed on Close, then the release clicked Tutorial under it). Through the touch router too,
+ * (e.g. the release after Close must not click Tutorial under the closed options). Through the touch router too,
  * as a finger reaches a screen without touch controls of its own. The website's check is tests/click-through.mjs.
  */
 class ClickThroughTest {

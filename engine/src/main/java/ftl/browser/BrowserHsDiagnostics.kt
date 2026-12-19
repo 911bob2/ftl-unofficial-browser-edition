@@ -10,7 +10,7 @@ import xyz.znix.xftl.hs.HS
 import xyz.znix.xftl.hs.save.HsSave
 
 /**
- * hscore checks (`BrowserEngine.hsCoreProbe`): the HS gate matches the page's mod session, and run/profile saves carry
+ * hscore checks (`BrowserEngine.hsCoreProbe`): the HS on/off switch matches the page's mod session, and run/profile saves carry
  * the `<hyperspace>` block exactly when modded, round-trip registered [HsSave] state and refuse other mod sets.
  * Runs in vanilla too (then: no block, a modded save is refused). Leaves the engine at the main menu.
  */
@@ -48,8 +48,8 @@ object BrowserHsDiagnostics {
             copy.restore(BrowserXml.parse(profileXml))
             check(profileRead == (if (HS.modded) "profile-7" else "unset")) { "profile state read back as $profileRead" }
             val resaved = BrowserXml.write(copy.snapshot())
-            // Everything outside <hyperspace> byte-identical; inside it, the same elements in any order (a workstream
-            // writing a HashMap may reorder them; reported as a note so its owner can make the order stable).
+            // Everything outside <hyperspace> byte-identical; inside it, the same elements in any order (a feature
+            // writing a HashMap may reorder them; reported as a note, so the order can be made stable).
             if (resaved != profileXml) {
                 val a = canonical(profileXml); val b = canonical(resaved)
                 check(a == b) { "profile does not re-save identically: ${firstDiff(a, b)}" }
@@ -79,8 +79,8 @@ object BrowserHsDiagnostics {
             check(runRead == (if (HS.modded) "run-42" else "unset")) { "run state read back as $runRead" }
             val again = BrowserXml.write((main.currentState as InGameState).saveGameState())
             if (block(again) != block(runXml)) {
-                // Per key: the probe's own key and the set of keys must survive; another workstream's key that
-                // changes is listed as a note for its owner.
+                // Per key: the probe's own key and the set of keys must survive; another feature's key that
+                // changes is listed as a note.
                 val a = keyed(runXml); val b = keyed(again)
                 check(a.keys == b.keys) { "run <hyperspace> keys changed across save/load: ${a.keys} -> ${b.keys}" }
                 check(a[KEY] == b[KEY]) { "run state of the probe key changed across save/load" }
@@ -108,7 +108,7 @@ object BrowserHsDiagnostics {
     }
 
     /**
-     * What the loaders accept (parity sweep M2), on names of our own appended to this session's content:
+     * What the loaders accept, on names of our own appended to this session's content:
      * - a blueprintList takes every child's value, whatever its name (1.6.14 0x607950, 1.6.9 0x5e3e20);
      * - `<item_modify>` reads every child's type and range, whatever its name (ProcessModifyItem 0x5e1ed0 / 0x5bd9c0);
      * - an eventList's entries are its `<event>` children only (ProcessEventList 0x5e7d10 / 0x5c3af0); modded, a list
@@ -166,14 +166,14 @@ object BrowserHsDiagnostics {
     }
 
     /**
-     * Parity sweep M2b: hyperspace.xml errors as Resources.cpp has them (checked against the original with the oracle's
-     * ps-m2b sessions): a bad number ends its pass with HS's box, later settings of that pass are lost; the version box.
+     * hyperspace.xml errors as Resources.cpp has them (as in the original): a bad number ends its pass
+     * with HS's box, later settings of that pass are lost; the version box.
      */
     private fun configErrorRules() {
         val parse = { body: String -> xyz.znix.xftl.hs.HsConfig.parse(BrowserXml.parse("<FTL>$body</FTL>").rootElement) }
         val cast = xyz.znix.xftl.hs.HsConfig.BAD_CAST
         val wrong = xyz.znix.xftl.hs.HsConfig.WRONG_VERSION
-        // The ps-m2b-num fixture mod over HS's own settings: both passes stop, the second script never runs.
+        // A fixture mod with a bad number over HS's own settings: both passes stop, the second script never runs.
         val num = parse("<version>^1.23.2</version><scripts><script>a.lua</script></scripts><purchaseLimitNumber fontSize=\"0\" x=\"-16\" y=\"106\"/>" +
             "<events><eventFile>x</eventFile></events><defaults><checkCargo>true</checkCargo><erosion><speed>2</speed><growBreachMultiplier>x</growBreachMultiplier></erosion></defaults>" +
             "<defaults><choiceRequiresCrew>true</choiceRequiresCrew></defaults><version>^1.99.0</version>" +

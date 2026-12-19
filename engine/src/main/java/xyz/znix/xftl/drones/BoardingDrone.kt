@@ -271,7 +271,7 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
         val portrait = portraitSpec.spriteAt(game, 0)
 
         // The pod's lights: the same frame of the sheet's `_layer1` image in the owner's drone light colour, as the
-        // crew drone's (BoarderPodDrone's colorSheet; HS oracle ps-fu3-pod: the enemy's pod in flight has red lights).
+        // crew drone's (BoarderPodDrone's colorSheet; in Hyperspace the enemy's pod in flight has red lights).
         private val lights = portraitSpec.sheet.sheetPath.takeIf { it.endsWith("_base.png") }
             ?.let { game.getImgIfExists(it.removeSuffix("_base.png") + "_layer1.png") }
             ?.let { portraitSpec.sheet.getSprite(it, portraitSpec.x, portraitSpec.y) }
@@ -305,7 +305,7 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
         // it via static analysis, and it's not guaranteed to be correct
         // if I got some addresses swapped.
         // Note it has a 16x multiplier, to convert it from pixels per
-        // SpeedFactor to pixels per second. See doc/reveng-general.md.
+        // SpeedFactor to pixels per second. See upstream xftl's doc/reveng-general.md.
         override val speed: Int
             get() = when {
                 xyz.znix.xftl.hs.HS.active && (!hsPodDeployed || hsPodDelivered) -> 0
@@ -318,7 +318,7 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
                 // Pause when the target is cloaked
                 target.ship.isCloakActive -> 0
 
-                // The blueprint's <speed>, 16 px per second each, as every space drone (HS oracle r27u-pod: the pods
+                // The blueprint's <speed>, 16 px per second each, as every space drone (in Hyperspace the pods
                 // of BOARDER 18, A55_BOARDER 20 and GANA_BOARDER 50 fly 4.8, 5.3 and 13.3 px a 1/60 s frame,
                 // SPAWN_BOARDER 999 lands within 10 frames). Every vanilla pod has 18.
                 else -> (type.speed ?: VANILLA_POD_SPEED) * 16
@@ -385,8 +385,8 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
             // and once from being in the crew list.
             // Thus we have to remove ourselves immediately, from whichever list holds us: a pod that has not yet
             // crossed into the target's space is still in its owner's (a dead pod left there until its next update
-            // was saved as a drone with neither pod nor body, and its load launched a pod at no enemy). The original
-            // pod is a SpaceDrone of its owner's drone list, saved with it only while deployed
+            // would be saved as a drone with neither pod nor body, and its load would launch a pod at no enemy).
+            // The original pod is a SpaceDrone of its owner's drone list, saved with it only while deployed
             // (BoarderPodDrone::SaveState 1.6.14 0x420a70).
             target.ship.projectiles.remove(this)
             if (initialised) ownerShip.projectiles.remove(this)

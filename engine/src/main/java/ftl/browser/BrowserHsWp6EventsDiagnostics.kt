@@ -8,13 +8,14 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * WP6 events probe (`BrowserEngine.hsWp6EventsProbe`), Hyperspace sessions only, played through the real UI by
- * tests/hs-wp6events.mjs next to the oracle's `wp6-events.lua`. Commands `name:arg`; the ones not listed here go to
+ * Events probe (`BrowserEngine.hsWp6EventsProbe`), Hyperspace sessions only, played through the real UI by
+ * tests/hs-wp6events.mjs. Commands `name:arg`; the ones not listed here go to
  * [BrowserHsWp6MapDiagnostics] (driver, options, box, state, choices, pick, answer, savereload, load, ...).
- * - `append:<xml>`: the authored `<FTL>` events/blueprints document of the oracle's tracer data, loaded into the run.
+ * - `append:<xml>`: the authored `<FTL>` events/blueprints document, loaded into the run and compared with a recorded
+ *   run of the original.
  * - `lua:<code>`: run Lua; the result is the error or "PASS" and then the rows (`WP6A:` print lines) written since the
  *   last call, one per line.
- * - `shim`: the HS_ORACLE.emit stand-in that turns the driver's rows into `WP6A:` print lines.
+ * - `shim`: a stand-in `emit` that turns the driver's rows into `WP6A:` print lines.
  */
 object BrowserHsWp6EventsDiagnostics {
     private val rows = ArrayList<String>()

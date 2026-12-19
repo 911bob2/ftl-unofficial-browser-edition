@@ -36,7 +36,7 @@ object InfoStack {
      */
     const val FRAME_INNER = 10
 
-    /** For the checks: false lays every box out at its own height, as before the rule (the checks must then fail). */
+    /** For the checks: false lays every box out at its own height, as without the rule (the checks must then fail). */
     @JvmStatic
     var enabled = true
 

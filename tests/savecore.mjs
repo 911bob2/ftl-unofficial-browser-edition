@@ -1,5 +1,5 @@
 // savecore.js (the Kotlin save core built by TeaVM, docs/SAVES.md) against the vectors the Kotlin tests use.
-// Build it first: docker build --target savecore-js -o type=local,dest=.build/android/savecore-js .
+// Build it first: docker build --target savecore-js -o type=local,dest=<dir> .
 // SAVECORE_JS names another build of it.
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';

@@ -31,7 +31,7 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
     fun makeBomb(owner: Ship, target: Room, superShieldBypass: Boolean, fireLocation: xyz.znix.xftl.math.IPoint? = null): BombProjectile {
         val targetId = xyz.znix.xftl.hs.weapons.HsWeapons.shipId(target.ship)
         // A weapon's bomb is built at its fire location in the owner's space (BombProjectile(fireLocation,
-        // currentShipId, targetSpace, target); A's capture: (402, 97)); without one (a save), off-screen opposite.
+        // currentShipId, targetSpace, target)); without one (a save), off-screen opposite.
         val start = fireLocation?.let { ConstFPoint(it.x.toFloat(), it.y.toFloat()) } ?: BombProjectile.OFF_SCREEN
         val context = if (fireLocation != null) xyz.znix.xftl.hs.weapons.HsProjectileConstruction.Context(start,
             target.pixelCentre, owner, xyz.znix.xftl.hs.weapons.HsWeapons.shipId(owner),
@@ -204,7 +204,7 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             type.launchSounds?.get()?.play()
 
             // Firing from the weapons system drains our cloak, like any
-            // other weapon (GitHub issue #54). Drones' bombs don't - only
+            // other weapon. Drones' bombs don't - only
             // weapons actually sitting on our hardpoints do.
             damageCloak()
         }
@@ -259,7 +259,7 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
 
             // A bomb aimed at a ship that was destroyed or left, and (Hyperspace) the bomb queued through the fire
             // animation at such a ship: the save holds no such ship, so the weapon is saved as done firing, as
-            // AbstractProjectileWeaponInstance does. Release 2.2.3 threw on such a queued bomb ("Unregistered object").
+            // AbstractProjectileWeaponInstance does.
             if (target != null && !refs.isRegistered(target!!.ship) || hsQueue.any { !refs.isRegistered(it.targetShip) })
                 return
 

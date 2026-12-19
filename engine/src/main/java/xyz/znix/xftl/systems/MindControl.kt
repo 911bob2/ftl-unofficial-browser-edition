@@ -54,9 +54,9 @@ class MindControl(blueprint: SystemBlueprint) : MainSystem(blueprint) {
      * (0x4acefe): living, non-drone intruders aboard (ShipManager 0x49c180(true): crew whose current allegiance is
      * not this ship's), or a hostile target ship (ShipManager +0x488, Targetable::hostile +0x10) with living,
      * non-drone crew of its own aboard (0x49c180(false) on the target). Without it neither the player's button
-     * (native capture vn-lanb-run: grey with no ship at the beacon, white once a hostile pirate is there) nor the ship
+     * (native 1.6.14: grey with no ship at the beacon, white once a hostile pirate is there) nor the ship
      * AI (CombatAI::UpdateMindControl 0x62ad50) can start mind control. Hyperspace keeps its own button-only rule
-     * below (render round 3).
+     * below.
      */
     val canUse: Boolean
         get() {
@@ -165,13 +165,13 @@ class MindControl(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         timeRemaining = newTime
     }
 
+    /** Hyperspace RemoveSystem: MindSystem::ReleaseCrew. */
+    internal fun hsRelease() = if (xyz.znix.xftl.hs.HS.active) hsReleaseCrew() else releaseCrew()
+
     /**
      * MindSystem's release (0x62f740) without its lock: the controlled
      * crewmember goes back to their side with the end sound.
      */
-    /** Hyperspace RemoveSystem: MindSystem::ReleaseCrew. */
-    internal fun hsRelease() = if (xyz.znix.xftl.hs.HS.active) hsReleaseCrew() else releaseCrew()
-
     private fun releaseCrew(playSound: Boolean = true) {
         // Only play the ending sound if a crew was mind-controlled.
         // If we counter enemy mind control, this should only play
@@ -741,8 +741,8 @@ class MindControl(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     private inner class MindControlButton(powerPos: IPoint) : SystemPowerButton(ship.sys, 2, powerPos) {
         override val timeRemaining: Float? get() = this@MindControl.timeRemaining
         override val duration: Float get() = this@MindControl.duration
-        // ShipManager::OnLoop (0x4acf0e) also sets MindSystem's canUse: intruders aboard, or a target ship with crew.
-        // Without them the button stays off (oracle r2-ships: the Rhyme's mind button is grey at the start beacon).
+        // ShipManager::OnLoop (0x4abd40, at 0x4acf0e) also sets MindSystem's canUse: intruders aboard, or a target ship with crew.
+        // Without them the button stays off (in the original the Rhyme's mind button is grey at the start beacon).
         // Hyperspace keeps this rule; the vanilla rule is part of [ready] ([canUse]).
         override val isOff: Boolean get() = !ready || (xyz.znix.xftl.hs.HS.active && !hsCanUse())
 

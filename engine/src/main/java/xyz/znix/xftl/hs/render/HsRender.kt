@@ -2,7 +2,7 @@ package xyz.znix.xftl.hs.render
 
 import xyz.znix.xftl.hs.HsCapability
 
-/** The render workstream's Hyperspace features (taken off the capability report; docs/HS_RENDER.md). */
+/** The rendering Hyperspace features (taken off the capability report; docs/HS_RENDER.md). */
 object HsRender {
     @JvmStatic
     fun registerImplemented() {

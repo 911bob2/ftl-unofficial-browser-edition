@@ -74,8 +74,8 @@ dependencies {
     implementation("org.slf4j:slf4j-api:1.7.30")
     api(files("../../third_party/jorbis/jorbis-core.jar"))
     compileOnly("org.jetbrains:annotations:23.0.0")
-    // instrumented tests of the native runtime (HsLuaNativeTest); ext.junit pins the monitor/storage versions in the
-    // cache, the constraints lift the older transitive versions the offline cache does not hold
+    // instrumented tests of the native runtime (HsLuaNativeTest); ext.junit pins the monitor/storage versions; the
+    // constraints lift older transitive versions
     androidTestImplementation("androidx.test:runner:1.5.2")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     constraints {

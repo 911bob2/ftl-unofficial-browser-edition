@@ -28,7 +28,7 @@ import kotlin.random.Random
  * (`StoreComplete::OnInit`, drawing from [NativeRandom] in HS's order) and HS's replacement of the vanilla systems section
  * (`Store::CreateStoreBoxes(4)` hook), which applies to every store while Hyperspace is active.
  *
- * Which store an event opens is the event's `customStore`/`store` id (events workstream: [eventStoreId]); the console's
+ * Which store an event opens is the event's `customStore`/`store` id (event code: [eventStoreId]); the console's
  * FORCE_STORE sets [forceCustomStore]. The buy page is drawn by StoreWindow from [HsStoreState].
  */
 object HsStores {
@@ -81,10 +81,10 @@ object HsStores {
     /** The `customStore` id of an event (CustomEventsParser::GetCustomEvent(eventName)->customStore); set by hs.events. */
     @JvmField var eventStoreId: ((InGameState, xyz.znix.xftl.sector.CreatedEvent) -> String?)? = null
 
-    /** Diagnostics: called once before a beacon's custom store is generated (the events probe's `storescan`). */
+    /** Diagnostics: called once before a beacon's custom store is generated (`storescan`). */
     @JvmField var diagnosticScan: ((InGameState, StoreDefinition, Int) -> Unit)? = null
 
-    /** Whether the engine can sell an HS custom system (the systems workstream answers; HS's list has id 20, temporal). */
+    /** Whether the engine can sell an HS custom system (the system code answers; HS's list has id 20, temporal). */
     @JvmField var customSystemSupported: ((String) -> Boolean)? = null
 
     fun registerCapabilities() {
@@ -630,8 +630,8 @@ class HsStoreState(@JvmField val id: String) {
  * The iteration order of a libstdc++ `std::unordered_map<int, V>` (MinGW, 32-bit size_t): identity hash, prime bucket counts
  * from `_Prime_rehash_policy` (one bucket at first, then at least doubling: 2, 5, 11, ...), a new key going to the front of its
  * bucket and an empty bucket's key to the front of the list; rehashing re-inserts in list order.
- * HS 1.23.2's runtime has no "11 buckets on the first insert" rule: the original's stores show it (seeds 202/505
- * STORE_STANDARD put group 1 before group 0, seed 101 STORE_ENGI group 0 before group 3; .build/hs/oracle/ships-store-*).
+ * HS 1.23.2's runtime has no 11-bucket start on the first insert: so for some seeds STORE_STANDARD lists group 1
+ * before group 0, and STORE_ENGI lists group 0 before group 3.
  */
 class IntHashOrder<V> {
     private val keys = ArrayList<Int>()

@@ -16,13 +16,12 @@ import xyz.znix.xftl.shipgen.EnemyShipSpec
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Player report (release 2.2.3, Multiverse, the C.E.L. Cruiser A `PLAYER_SHIP_CEL`): the temporal manipulator showed
- * one button that did nothing, where Hyperspace has two. Hyperspace 1.23.2's TemporalBox (TemporalBoxVTable.cpp, the
+ * The temporal manipulator's box (Multiverse's C.E.L. Cruiser A `PLAYER_SHIP_CEL`) has two buttons:
+ * Hyperspace 1.23.2's TemporalBox (TemporalBoxVTable.cpp, the
  * constructor; TemporalSystem.cpp RenderBox, NewMouseMove, LeftMouseClick): a speed up button at (9, 9) and a slow down
  * button at (9, 35) of the box, both active while the system IsReady and shown only while it is off; a click arms the
  * system (SetArmed) unless it is locked, and CombatControl::SelectTarget queues the room a click picks next, which the
- * system's next loop starts (StartTimeDilation). The touch layout had put the box in its open system panel as a single
- * button pressed at no point of the box, so neither button was reached; it now has the two buttons.
+ * system's next loop starts (StartTimeDilation). The touch layout has the same two buttons.
  *
  * For every ship blueprint that lists the temporal system: each player ship (installed first where it starts without)
  * on the mouse and the touch layout, both buttons arm and start their dilation on a room, the buttons are off while it

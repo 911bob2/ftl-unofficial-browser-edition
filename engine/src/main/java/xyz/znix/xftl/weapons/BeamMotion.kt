@@ -1,5 +1,5 @@
 // Native 1.6.9 BeamWeapon constructor/OnUpdate/Dead 4357c0/435c90/434f60;
-// shared 1.6.14 rules checked at 4383b0/438880/437b10. HS GPL-3.0-or-later
+// the same rules in 1.6.14: 4383b0/438880/437b10. HS GPL-3.0-or-later
 // 1b05a07 CustomDamage.cpp wraps this virtual update with PROJECTILE_UPDATE_PRE/POST.
 package xyz.znix.xftl.weapons
 
@@ -39,7 +39,7 @@ class BeamMotion(val tip: MutFPoint, origin: FPoint, end: FPoint, initialLength:
         if (initialHeading == 0f) subEnd.set(origin.xf + 2000f, origin.yf) else subEnd.set(origin.xf, origin.yf - 2000f)
     }
 
-    /** HS SpaceManager::CreateBeam (CustomDamage.cpp1030): sub_end = position + 2000 along the given heading. */
+    /** HS SpaceManager::CreateBeam (CustomDamage.cpp:1030): sub_end = position + 2000 along the given heading. */
     fun aimSubEnd(origin: FPoint, heading: Float) {
         val radians = heading * .01745329f
         subEnd.set(origin.xf + 2000f * cos(radians), origin.yf + 2000f * sin(radians))
@@ -79,7 +79,7 @@ class BeamMotion(val tip: MutFPoint, origin: FPoint, end: FPoint, initialLength:
     }
 
     companion object {
-        /** Native 1.6.9 beam entry helper4541f0. The caller owns the cycling index and combat draw. */
+        /** Native 1.6.9 beam entry: the helper at 0x4541f0. The caller owns the cycling index and combat draw. */
         fun entryPoint(index: Int, draw: Int): MutFPoint = when (index) {
             0 -> MutFPoint(-400f, (draw % 800).toFloat())
             1 -> MutFPoint(800f, ((draw % 800) / 2).toFloat())

@@ -15,7 +15,7 @@ import xyz.znix.xftl.game.InGameState
  * - WorldManager::ClearLocation (1.6.14 0x614d00, 1.6.9 0x5ef130), when the player's ship leaves the beacon or the
  *   console's LOAD replaces the ship: the same flag, then KillEveryone(true). The enemy's own state was saved into its
  *   event before that (ShipManager::SaveToBlueprint skips intruders and drones), so the boarders are not part of it.
- * KillEveryone calls CrewMember::Kill (0x47ba00) on every crew member aboard: dead at once (bDead, slot emptied, no
+ * KillEveryone calls CrewMember::Kill (0x47ba00) on every crew member aboard: dead at once (slot emptied, no
  * dying animation); Kill(true) clears clone_ready (+0x53c), so only a destroyed ship's boarders reach the player's
  * clone bay. The enemy's own crew go with their ship, so only the player's crew are handled here.
  */
@@ -35,7 +35,7 @@ object BoardersLost {
             game.browserAchievements.record(ftl.browser.BrowserAchievementProgress.Action.LOST_CREW)
         for (crew in ship.crew.toList()) {
             if (crew !is LivingCrew || crew is AbstractIndoorsDrone.Pawn || crew.ownerShip !== player) continue
-            // A crew member already dead (bDead) is in the clone queue or gone; Kill on it changes nothing.
+            // A crew member already dead is in the clone queue or gone; Kill on it changes nothing.
             if (!ship.crew.contains(crew)) continue
             crew.health = 0f
             crew.mindControlledBy = null

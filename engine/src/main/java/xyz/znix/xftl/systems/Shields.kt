@@ -102,7 +102,7 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
         // Shields::OnLoop (1.6.14 0x6342b0, 1.6.9 0x60e310): with ENERGY_SHIELD, a ship whose super.second is 0 gets
         // super.first 5, and super.second is 5; so an augment gained anywhere (store, event, console, Lua) fills the
-        // shield once, and an emptied one stays empty until Shields::Jump. HS reads super.second before it.
+        // shield once, and an emptied one stays empty until Shields::Jump. Hyperspace's hook looks at super.second before it.
         // A save from before super.second was saved: an ENERGY_SHIELD ship had it.
         if (ship.hsSuperShieldSet < 0) ship.hsSuperShieldSet = if (ship.hasAugment(AugmentBlueprint.ENERGY_SHIELD_NAME)) 1 else 0
         val hsNoSuper = ship.hsSuperShieldSet == 0
@@ -167,7 +167,7 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             shieldsUpSound.play()
             upTracker.start()
         }
-        // A charged layer ends the hole (oracle hw-shw).
+        // A charged layer ends the hole (as in the original).
         downTracker.running = false
         hsOut()
 
@@ -270,7 +270,7 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         // A script's ShipSystem::IncreasePower(1) adds one bar per call (PowerManager::IncreasePower takes the amount
         // as it is; HS CustomShips.cpp powers enemy shields over 10 levels one bar a call), so its odd total stays.
         // An ion hit is not a cap: ShipSystem::IonDamage (0x63d830) takes its bars one at a time (ForceDecreasePower), so
-        // the odd bar it leaves stays powered until the lock ends and CheckForRepower1 climbs back (HS oracle ps-c1-pw2:
+        // the odd bar it leaves stays powered until the lock ends and CheckForRepower1 climbs back (in Hyperspace:
         // shields 8 hit by one ion run 7, by three run 5, and are back on 8 when the lock is over).
         // The Zoltan bars always count (GetEffectivePower 0x63b750 adds iBonusPower), so the rounding never goes below them.
         val ionOdd = ionPowerLimit != null && powerSelected == undamagedEnergy
@@ -304,9 +304,8 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     override fun dealDamage(damage: Int, ionDamage: Int) {
         super.dealDamage(damage, ionDamage)
 
-        // Native 1.6.9 and1.6.14 retain active layers after ion damage until Shields::OnLoop.
-        // The real-flight HS probe and native14 ShipManager ray-collision fixture observe this
-        // before the system loop. Keep the existing physical-bar-loss path separate.
+        // Native 1.6.9 and 1.6.14 keep the active layers after ion damage until Shields::OnLoop;
+        // only physical damage takes the excess layers off here.
         if (damage != 0 && activeShields > selectedShieldBars) {
             activeShields = selectedShieldBars
         }
@@ -346,7 +345,7 @@ private object ShieldsInfo : SystemInfo("shields") {
             3 -> translator["shields_1"]
             5 -> translator["shields_2"]
             7 -> translator["shields_3"]
-            else -> if (level > 7 && level % 2 == 1) translator["shields_${level / 2}"] else if (level > 7) "" else "INVALID LEVEL ${level + 1}" // HS over 8 levels (oracle sw2-switch s-h0: level 10 "Five Shield Barriers")
+            else -> if (level > 7 && level % 2 == 1) translator["shields_${level / 2}"] else if (level > 7) "" else "INVALID LEVEL ${level + 1}" // HS over 8 levels (in the original: level 10 "Five Shield Barriers")
         }
     }
 }

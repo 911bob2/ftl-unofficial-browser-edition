@@ -224,7 +224,7 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         // it from the bottom.
         browserBarDrawn = if (xyz.znix.xftl.hs.HS.active) {
             // Hyperspace ArtilleryBarFix (any power with a box image, purple while hacked). The bar box stays put with
-            // the targetable artillery's button (oracle systems-render: FED with and without ARTILLERY_ORDER).
+            // the targetable artillery's button (as in the original, with and without ARTILLERY_ORDER).
             HsArtillery.drawBar(game, g, powerSupplied, chargeProgress, isHackActive, boxX, boxY)
         } else {
             // ArtilleryBox::OnRender (1.6.14 0x4d9ec0): systemUI/button_artillery_<p>.png, p the effective power (1
@@ -320,7 +320,7 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
         val weaponElem = Element("weapon")
         weapon.saveToXML(weaponElem, refs)
-        // The weapon a list picked (absent for a named weapon, as before).
+        // The weapon a list picked (absent for a named weapon).
         if (weapon.type.name != configuration.spec.weapon) weaponElem.setAttribute("listPick", weapon.type.name)
         elem.addContent(weaponElem)
     }

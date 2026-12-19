@@ -15,7 +15,7 @@ import xyz.znix.xftl.sys.GameContainer
 import kotlin.math.abs
 
 /**
- * Round 7 crew fights (C2, "rockman was not throwing rocks"): every race's ranged attack is a CrewLaser projectile
+ * Crew fights: every race's ranged attack is a CrewLaser projectile
  * drawn from the race's own sheet (CrewAnimation::SetupStrips 0x480dc0, UpdateShooting 0x481de0). Rock, Crystal and
  * Mantis throw on frame 3 of their looping 1 s strip (FireShot 0x478870 / 0x478a00); the other races fire on a
  * 1.0-1.3 s timer (0x478b90) holding one aim frame (GetFiringFrame 0x477c30). Damage is rolled on arrival

@@ -70,7 +70,7 @@ object LuaShipGraphApi {
             val p = if (r == null) PointfValue(-1f, -1f) else PointfValue((r.offsetX + r.pixelWidth / 2).toFloat(), (r.offsetY + r.pixelHeight / 2).toFloat())
             ret.obj(p, A.T_Pointf)
         })
-        // ShipGraph::GetSelectedRoom (0x464ab0): the first room in vector order containing the point, else -1
+        // ShipGraph::GetSelectedRoom: the first room in vector order containing the point, else -1
         LuaReg.method(A.M_ShipGraph_GetSelectedRoom, LuaMethod {
             val g = arg.self<LuaShipGraph>(1); val x = arg.int(2); val y = arg.int(3); val walls = arg.bool(4)
             ret.num(g.rooms.firstOrNull { contains(it, x, y, walls) }?.id ?: -1)

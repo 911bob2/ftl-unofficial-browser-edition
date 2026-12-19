@@ -22,12 +22,12 @@ export async function warningUiChecks(page,{snapshot,state,windowIs,click,pass,n
   await back(page);await windowIs('PauseWindow');let rect=(await snapshot()).windowRect;
   await click(rect.x+50,rect.y+dy);await windowIs('ConfirmationWindow');
   assert.equal((await snapshot()).confirmation.message,'confirm_end_game');
-  // the key is handled (flush) before the look: a look right after the press sees the window from before it (reports/ps-pauses.md)
+  // the key is handled (flush) before the look: a look right after the press sees the window from before it
   await page.locator('#game').press('1');await flush(page);assert.equal((await snapshot()).window,'ConfirmationWindow');
   await page.screenshot({path:'.build/warning-'+label.toLowerCase()+'-'+name.toLowerCase()+'.png'});
   await answer(false);await windowIs('PauseWindow');assert.deepEqual(await progress(),original,label+' No mutated progress');await sameFullscreen();
   rect=(await snapshot()).windowRect;await click(rect.x+50,rect.y+dy);await windowIs('ConfirmationWindow');
-  // Escape/Back closes the whole pause menu, NO only the prompt (native 1.6.14 captures vz-hangar-esc, vx-restart-esc).
+  // Escape/Back closes the whole pause menu, NO only the prompt (as in native 1.6.14).
   await back(page);await windowIs('game');assert.deepEqual(await progress(),original,label+' Back mutated progress');await sameFullscreen();
  }
  pass('Restart/Hangar No returns to the menu, Back closes it; both retain exact run/profile/checkpoint, consume hotkeys and keep fullscreen');
@@ -40,8 +40,8 @@ export async function warningUiChecks(page,{snapshot,state,windowIs,click,pass,n
  }
  await click(560,44);await windowIs('ConfirmationWindow');await answer(true);await windowIs('JumpWindow');
  assert.equal((await snapshot()).fuel,originalState.fuel);await sameFullscreen();
- // The website's Back button used to blur the canvas, which saved the run while the map was open; save it here the
- // same way so the stored checkpoint is deterministic (the 30 s autosave would otherwise decide it).
+ // Save the run here while the map is open, so the stored checkpoint is deterministic (the 30 s autosave would
+ // otherwise decide it).
  await page.evaluate(()=>window.ftlEngine.save());
  await back(page);await windowIs('game');assert.deepEqual(await progress(),afterMapOpen(original));
  pass('Jump pointer/hotkey warnings preserve crew, fuel and saved state; Yes opens map and Back keeps fullscreen');

@@ -88,7 +88,7 @@ object HsAchievements {
     /** AchievementTracker::currentShip: the player's ship blueprint name, for ship achievements. */
     @JvmField var currentShip: () -> String = { "" }
 
-    /** `SeedInputBox::seedsAllowAchievements || !Global::IsSeededRun()` (seeds: hscore). */
+    /** `SeedInputBox::seedsAllowAchievements || !Global::IsSeededRun()`. */
     @JvmField var achievementsAllowed: () -> Boolean =
         { xyz.znix.xftl.hs.HS.cfg().seedsAllowAchievements || !xyz.znix.xftl.hs.sector.HsSeeds.isSeededRun }
 

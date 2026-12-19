@@ -13,24 +13,24 @@ import xyz.znix.xftl.sys.GameContainer
 import kotlin.math.roundToInt
 
 /**
- * Where the enemy ship sits in the target box (player report r31, Multiverse's "Flagship Construction" low in the touch
- * box and cut off at its bottom), in every mode, on the touch layout (a 2000 x 900 phone's canvas and the 4:3 tablet's)
+ * Where the enemy ship sits in the target box
+ * in every mode, on the touch layout (a 2000 x 900 phone's canvas and the 4:3 tablet's)
  * and the mouse layout (a 1280 x 720, a 2000 x 900 and a 1024 x 768 window), in Original, Wide and Custom:
  *
  * - the boss frame: CombatControl::AddEnemyShip (1.6.14 0x57ce70) uses it for a boss and for the blueprints named
  *   BOSS_SPECIAL (the Advanced Edition's "Flagship Construction") and BOSS_DEMO; Hyperspace adds its `<bossShip>` list
- *   (oracle r31s-f2 and r31s-f3: boss_visual true for both names). Before the fix both names had the normal box, where
- *   the layout's VERTICAL moves the ship (a big one pushed the ship down and out of the box).
+ *   (both names keep the boss frame under Hyperspace too); in the normal box the layout's VERTICAL would move the ship
+ *   (a big one would push the ship down and out of the box).
  * - the mouse layout: the ship at the combat origin (747, 0) plus (328 - shipBox.w / 2, VERTICAL + 130), in the boss
- *   frame (269 - w / 2, 127), a Hyperspace boss (266 - w / 2, 7 + yOffset) (the oracle's targetPosition for BOSS_SPECIAL:
- *   (164, 127) with the vanilla data, (112, 127) with Multiverse's); the player's ship at x 150 beside a boss frame, 200
+ *   frame (269 - w / 2, 127), a Hyperspace boss (266 - w / 2, 7 + yOffset) (BOSS_SPECIAL at (164, 127) with the
+ *   vanilla data, (112, 127) with Multiverse's); the player's ship at x 150 beside a boss frame, 200
  *   otherwise (CommandGui::AddEnemyShip 0x5326b0), plus its layout's HORIZONTAL;
  * - the touch layout at full size: from (491, 0), (295 - w / 2, VERTICAL + 157), in the boss frame (240 - w / 2, 167),
  *   a Hyperspace boss lower by its yOffset less 120 (as on the desktop); at either focus the rooms stay in
  *   the box;
  * - Wide and Custom move the ship with the box (the same place in the box as in Original).
  *
- * Evidence probe `hsRuntimeProbe("ship-box <blueprint,...> [nopng] [event=NAME]")`: the same cases as JSON lines with the
+ * Screenshot probe `hsRuntimeProbe("ship-box <blueprint,...> [nopng] [event=NAME]")`: the same cases as JSON lines with the
  * target box, the rooms, the hull image and the shield ellipse on the screen and the frame as a PNG data URL.
  */
 internal object GameplayParityTargetShipChecks {
@@ -47,7 +47,7 @@ internal object GameplayParityTargetShipChecks {
     /** The blueprints the original puts in the boss frame by name (CombatControl::AddEnemyShip). */
     private val bossNames = setOf("BOSS_SPECIAL", "BOSS_DEMO")
 
-    /** The oracle's targetPosition (from the combat origin) by blueprint and room graph width: r31s-f2 and r31s-f3. */
+    /** The original's targetPosition (from the combat origin) by blueprint and room graph width. */
     private val oracle = mapOf("BOSS_SPECIAL/210" to (164 to 127), "BOSS_SPECIAL/315" to (112 to 127),
         "BOSS_DEMO/210" to (164 to 127), "BOSS_DEMO/315" to (112 to 127), "FLAGSHIP_CONSTRUCTION/315" to (109 to 127))
 
@@ -212,7 +212,7 @@ internal object GameplayParityTargetShipChecks {
                     wantBoss -> intArrayOf(747 + 269 - w / 2, 127)
                     else -> intArrayOf(747 + 328 - w / 2, v + 130)
                 }
-                oracle["$ship/$w"]?.let { (x, y) -> if (want[0] != 747 + x || want[1] != y) fail("the rule gives ${want[0] - 747},${want[1]}, the oracle $x,$y") }
+                oracle["$ship/$w"]?.let { (x, y) -> if (want[0] != 747 + x || want[1] != y) fail("the rule gives ${want[0] - 747},${want[1]}, the original $x,$y") }
                 val got = intArrayOf(ui.shipPos.x - ox, ui.shipPos.y - oy)
                 at = "${got[0] - 747},${got[1]}"
                 if (!got.contentEquals(want)) fail("the ship at ${got[0] - 747},${got[1]} from the combat origin, not ${want[0] - 747},${want[1]}")
@@ -234,7 +234,7 @@ internal object GameplayParityTargetShipChecks {
         return "target ship ok: " + seen.entries.joinToString("; ") { "${it.key} ${it.value}" }
     }
 
-    /** The evidence probe: one JSON line per case (see the class comment). */
+    /** The screenshot probe: one JSON line per case (see the class comment). */
     fun shots(main: MainGame, container: GameContainer, graphics: Graphics, args: List<String>): String {
         val ships = args.firstOrNull()?.takeIf { !it.startsWith("event=") && it != "nopng" }?.split(',')?.filter { it.isNotEmpty() }
             ?: listOf("BOSS_SPECIAL", "MANTIS_FIGHTER")

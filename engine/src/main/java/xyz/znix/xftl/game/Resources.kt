@@ -23,9 +23,9 @@ enum class Resource {
     private val iconPath = "img/ui_icons/icon_${name.toLowerCase(Locale.UK)}.png"
 
     /**
-     * The reward icon, from the game's own image cache. It used to be kept in this enum, which outlives the game
-     * content: once the content was replaced (the tutorial, or a run in the other Advanced Edition mode) the kept
-     * image pointed at a deleted texture and reward lines drew garbage next to the right number.
+     * The reward icon, from the game's own image cache. It is not kept in this enum, which outlives the game
+     * content: once the content is replaced (the tutorial, or a run in the other Advanced Edition mode) a kept
+     * image would point at a deleted texture and reward lines would draw garbage next to the right number.
      */
     fun getIcon(game: InGameState): Image = game.getImg(iconPath)
 

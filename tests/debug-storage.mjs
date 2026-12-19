@@ -16,5 +16,5 @@ const send=(path,method,body,headers)=>fetch(origin+path,{method,headers:{Origin
 r=await send('/api/saves/'+saveId+'/lock','POST',{override:false});assert.equal(r.status,404,await r.text());
 r=await send('/api/saves/'+saveId,'PUT',{name:'Storage test',setup:{key:'vanilla',mods:[]},meta:{},run:'<xftlSaveGame/>'},{'If-Match':'"0"'});assert.equal(r.status,200,await r.text());
 r=await send('/api/saves/'+saveId+'/lock','POST',{override:false});assert.equal(r.status,200,await r.text());
-await writeFile('.build/debug-storage-results.json',JSON.stringify({at:new Date().toISOString(),checks:['Application starts when the diagnostic directory is unavailable','Logs reports unavailable storage','Authentication, private assets, save locks and gameplay saves remain functional']},null,2));
-console.log('PASS diagnostic storage failure leaves authentication, private assets, save locks and saves functional');
+await writeFile('.build/debug-storage-results.json',JSON.stringify({at:new Date().toISOString(),checks:['Application starts when the diagnostic directory is unavailable','Logs reports unavailable storage','Authentication, server game assets, save locks and gameplay saves remain functional']},null,2));
+console.log('PASS diagnostic storage failure leaves authentication, server game assets, save locks and saves functional');

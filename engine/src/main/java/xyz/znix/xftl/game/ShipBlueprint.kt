@@ -119,7 +119,6 @@ class ShipBlueprint @JvmOverloads constructor(
     var initialMissiles: Int
     var initialDroneParts: Int
 
-    /** `<droneList count>` (ShipBlueprint +0x724 in OnInit's drone loop); null when absent. */
     /** ShipBlueprint::originalCrewCount written by a script: the crew a ship built later starts with. */
     var hsCrewCount: Int? = null
     /** ShipBlueprint::maxCrew written by a script. */
@@ -128,6 +127,7 @@ class ShipBlueprint @JvmOverloads constructor(
     /** `<weaponList count>`: a script-written count; null keeps the list as the constructor took it. */
     var weaponListCount: Int? = null
 
+    /** `<droneList count>` (ShipBlueprint +0x724 in OnInit's drone loop); null when absent. */
     var droneListCount: Int? = elem.getChild("droneList")?.getAttributeValue("count")?.toIntOrNull()
 
     // Layout-related stuff
@@ -246,7 +246,7 @@ class ShipBlueprint @JvmOverloads constructor(
             val names = weaponsElem.children.map { it.getAttributeValue("name") }
             // A ship starts with the first `count` weapons, the player's and an enemy's alike: the Rock Type B
             // lists three but the original hangar and run give it two, and the original's MT_BOSS_TUCO_CHALLENGE
-            // (count 3, four listed) has three (r27-ships oracle probe).
+            // (count 3, four listed) has three (as the original's Multiverse ships show).
             val count = weaponsElem.getAttributeValue("count")?.toIntOrNull()
             initialWeapons = if (count != null) names.take(count) else names
         } else {

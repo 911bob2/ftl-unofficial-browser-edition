@@ -189,7 +189,7 @@ object HsSuperShield {
     /**
      * ShipManager::CreateSystems (CustomSystems.cpp): FTL builds the Shields object when the blueprint lists shields
      * (also unbought ones), HS also with shieldWithoutSystem; without an installed shield system its InstantCharge
-     * still fills an augment super shield (oracle systems-render: PLAYER_SHIP_CEL starts with its full bubble).
+     * still fills an augment super shield (in the original PLAYER_SHIP_CEL starts with its full bubble).
      */
     @JvmStatic
     fun detachedInstantCharge(ship: Ship) {

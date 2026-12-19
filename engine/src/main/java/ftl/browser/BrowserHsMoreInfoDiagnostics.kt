@@ -41,7 +41,7 @@ object BrowserHsMoreInfoDiagnostics {
 
         val crew = state.player.crew.filterIsInstance<LivingCrew>().firstOrNull { HsCrew.shipId(it) == 0 } ?: error("no crew")
         if (HS.luaActive) {
-            // A Mantis boarder in a room no crew member is in (as the oracle's info-button.lua).
+            // A Mantis boarder in a room no crew member is in.
             val error = xyz.znix.xftl.hs.lua.HsLua.runString("more-info", "local sm = Hyperspace.ships.player; local busy = {}; " +
                 "for i = 0, sm.vCrewList:size() - 1 do busy[sm.vCrewList[i].currentSlot.roomId] = true end; " +
                 "for r = sm.ship.vRoomList:size() - 1, 0, -1 do if not busy[r] then " +

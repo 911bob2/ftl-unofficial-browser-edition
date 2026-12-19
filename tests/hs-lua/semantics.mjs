@@ -76,8 +76,8 @@ script.on_game_event('gev', false, function() gev[#gev + 1] = 'a'
 script.on_game_event('gev', false, function() gev[#gev + 1] = 'b' end)`), null);
 rt.gameEvent('gev', false);
 assert.equal(rt.run('gev-check.lua', "if table.concat(gev, ',') ~= 'a,b,late' then error(table.concat(gev, ','), 0) end"), null, 'every callback of the event runs');
-// The libraries of HS 1.23.2's Lua (oracle ps-m1-ev lib rows): Lua 5.3 without LUA_COMPAT_5_2 (no bit32, no math.pow),
-// coroutine there; io, os, debug and package as HS 1.23.2 has them, on the private file system (sweep M1b; tests/hs-lua/libs.mjs).
+// The libraries of HS 1.23.2's Lua (as in the original): Lua 5.3 without LUA_COMPAT_5_2 (no bit32, no math.pow),
+// coroutine there; io, os, debug and package as HS 1.23.2 has them, on the private file system (tests/hs-lua/libs.mjs).
 assert.equal(rt.run('libs.lua', `local got = table.concat({type(bit32), type(math.pow), type(math.ldexp), type(math.cosh), type(math.log10),
   type(coroutine), type(coroutine.wrap), type(utf8), type(string.pack), type(table.unpack), type(unpack), type(load), type(collectgarbage),
   type(rawget), type(rawlen), type(io), type(debug), type(package), type(require), type(os.clock), type(os.time), type(os.date)}, ',')

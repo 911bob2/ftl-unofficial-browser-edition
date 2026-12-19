@@ -15,12 +15,11 @@ import xyz.znix.xftl.weapons.DroneBlueprint
  * first free cargo box, else to the over-capacity box. Equipment::AddDrone (0x53d500) is the same with HasSystem(4).
  * Every way the player gains one goes there: an event's reward (WorldManager 0x615930 -> AddWeapon(bp, 1, 0)), the store,
  * the console, Hyperspace's Lua Equipment:AddWeapon. Equipment::OnRender and Equipment::ValidBox (0x53a9f0, 0x53d790)
- * neither draw nor use the weapon boxes without the system. Oracle session r30nw-flag (Multiverse's PLAYER_SHIP_FLAGSHIP,
+ * neither draw nor use the weapon boxes without the system. In the original (Multiverse's PLAYER_SHIP_FLAGSHIP,
  * no weapon or drone system): console WEAPON / DRONE and an event's weapon land in the cargo, the full hold's next weapon
  * in the over-capacity box, the equipment screen shows "System not installed".
- * Ship.addBlueprint used to put the weapon on the first hardpoint whatever the systems.
  *
- * A save written before the fix may hold such a weapon on a hardpoint: loading moves it to the cargo.
+ * An older save may hold such a weapon on a hardpoint: loading moves it to the cargo.
  * A step of its own in BrowserGameplayParityDiagnostics, so it runs under a mod's data too.
  */
 internal object GameplayParityNoWeaponsChecks {
@@ -109,7 +108,7 @@ internal object GameplayParityNoWeaponsChecks {
         }
 
         // the systems installed later (ShipManager::AddSystem, as a store's system box): the hold stays as it is, the
-        // empty weapon boxes appear, the next weapon and drone take their own boxes (oracle r30nw-install-rhyme)
+        // empty weapon boxes appear, the next weapon and drone take their own boxes (as in the original)
         val hold = ship.allCargo().map { it.name }
         install(ship, "weapons")
         install(ship, "drones")

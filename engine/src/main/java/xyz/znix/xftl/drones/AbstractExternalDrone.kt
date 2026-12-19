@@ -134,8 +134,7 @@ abstract class AbstractExternalDrone(
     /**
      * SpaceDrone::deployedLastFrame / poweredLastFrame (+0x15d/+0x15c). Only DefenseDrone::OnLoop (0x428010, also
      * run by SuperShieldDrone's 0x428300) writes both, and BoarderPodDrone's loop (0x428bf0) the powered one; every
-     * other drone keeps the constructor's false (1.6.14: no other store to either byte; oracle wp4-drone-body
-     * temp-flown: a flying combat drone reads false/false).
+     * other drone keeps the constructor's false (a flying combat drone has neither).
      */
     var deployedLastFrame: Boolean = false
     var poweredLastFrame: Boolean = false
@@ -199,7 +198,7 @@ abstract class AbstractExternalDrone(
 
         ionStunTimer = max(0f, ionStunTimer - dt)
 
-        // SpaceDrone OnLoop (0x428010): while exploding the drone only advances
+        // DefenseDrone::OnLoop (0x428010): while exploding the drone only advances
         // its explosion animation, and is destroyed when that finishes.
         val explosion = explosion
         if (explosion != null) {
@@ -672,7 +671,7 @@ class OrbitFlightController(drone: AbstractExternalDrone) : DroneFlightControlle
     }
 
     private fun updateMovement(dt: Float) {
-        // FUN_00427fb0: reaching the destination picks the next one.
+        // 0x00427fb0: reaching the destination picks the next one.
         if (position.xf == destination.xf && position.yf == destination.yf)
             pickDestination()
 
@@ -686,7 +685,7 @@ class OrbitFlightController(drone: AbstractExternalDrone) : DroneFlightControlle
 
         // A zero step (a zero-length frame) on top of the destination must snap, not divide zero by zero.
         if (distSq <= step * step) {
-            // FUN_005ca360 returns the destination when it is within a step.
+            // 0x005ca360 returns the destination when it is within a step.
             position.xf = destination.xf
             position.yf = destination.yf
         } else {
@@ -799,7 +798,7 @@ class CombatFlightController(drone: AbstractExternalDrone) : DroneFlightControll
     override fun init() {
         shieldSize = ship.shieldHalfSize
 
-        // See doc/combat-drone for the speed information.
+        // See upstream xftl's doc/combat-drone for the speed information.
         val shieldSemiMajor = max(shieldSize.x, shieldSize.y)
         // (DRONE_SPEED only affects crew drones, see CrewMember::GetMoveSpeed 0x47b450.)
         typeSpeed = shieldSemiMajor * drone.type.speed!! / 21.875f
@@ -824,8 +823,8 @@ class CombatFlightController(drone: AbstractExternalDrone) : DroneFlightControll
         // SpaceDrone::UpdatePoweredDown (0x427be0; CombatDrone's loop 0x4285b0 when unpowered or dead): a drone
         // still stopping for its shot (pause > 0) stops where it is; otherwise it moves by its last motion, which then
         // loses 10% per 1/16 s, until slower than 16 px/s or more than 400 px from its target's shield centre.
-        // Measured (native 1.6.14 drone-order probe 2, the destroyed enemy's drone): full motion on the first unpowered
-        // loop, then x0.9733 per frame, still at 0.2739 px/frame, stopped at 0.2666.
+        // As in the original 1.6.14: full motion on the first unpowered loop, then that loss until it
+        // stops.
         if (!drone.isPowered) {
             updatePoweredDown(dt)
             return
@@ -937,7 +936,7 @@ class CombatFlightController(drone: AbstractExternalDrone) : DroneFlightControll
             // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 src/game/Gameplay/CustomDrones.cpp
             // (CombatDrone::PickDestination with combatDroneRapidFireFix): the new angle is
             // `random32() % 181 + 90` degrees on from the old one, wrapped into [0, 360), so it is always
-            // between 90 and 270 degrees away and the 0/360 seam no longer lets a short hop through.
+            // between 90 and 270 degrees away, so a hop across the 0/360 seam is never short.
             newDegrees = oldDegrees + xyz.znix.xftl.hs.weapons.HsWeapons.r32() % 181 + 90
             if (newDegrees >= 360) newDegrees -= 360
         } else {

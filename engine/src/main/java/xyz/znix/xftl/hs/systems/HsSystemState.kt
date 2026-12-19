@@ -78,7 +78,7 @@ class HsSystemState(@JvmField val system: AbstractSystem) {
 
     /**
      * ShipSystem::flashTracker: the 0.75 s looping AnimationTracker the native box flash runs on (current_time is not
-     * advanced: the engine draws no such flash).
+     * advanced: this Lua copy is separate from the engine's own tracker, AbstractSystem.roomIconBlink).
      */
     @JvmField val flashTracker: LuaStruct = LuaStructs.create(A.T_AnimationTracker).also {
         it.values[A.A_AnimationTracker_time] = 0.75
@@ -149,7 +149,7 @@ class HsSystemState(@JvmField val system: AbstractSystem) {
          * installs room by room: the native call makes the Shields object first (also for a blueprint whose shields are
          * not installed, and with `shieldWithoutSystem` for one without, in room -1), then AddSystem for each id of the
          * blueprint's system list. So vSystemList takes the systems in the list's order and CONSTRUCT_SHIP_SYSTEM fires
-         * for the shields first, then in that order (oracle sweep-world-y1 y-sysctor, player and generated enemy).
+         * for the shields first, then in that order (as in the original, player and generated enemy).
          */
         @JvmStatic
         fun <T> creating(ship: xyz.znix.xftl.Ship, block: () -> T): T {
@@ -174,7 +174,7 @@ class HsSystemState(@JvmField val system: AbstractSystem) {
 
         /**
          * Runs [block] (an install) with CONSTRUCT_SHIP_SYSTEM held back: the native ShipSystem constructor powers the new
-         * system before HS's hook fires the event (oracle sweep-world-ex1 ex-ctor: powerState 1/1), while the engine
+         * system before HS's hook fires the event (as in the original), while the engine
          * powers it after the install; [xyz.znix.xftl.Ship.browserPowerNewSystem] then calls [firePending].
          */
         @JvmStatic
@@ -199,7 +199,7 @@ class HsSystemState(@JvmField val system: AbstractSystem) {
             // HS's constructor hook blocks IncreasePower for a custom subsystem until after the event (power 0)
             if (customSub) st.ctorPower = 0
             if (creation) {
-                // the ShipSystem constructor's values (oracle sweep-world-y1 y-sysctor): ShipManager makes the shield system
+                // the ShipSystem constructor's values (as in the original): ShipManager makes the shield system
                 // at level 0; the others at the blueprint's power, at least one bar; a reactor system takes bars one at a
                 // time towards its target while the reactor has some left: the player's target is one bar, an AI ship's
                 // the level; weapons and drones none; a vanilla subsystem runs at its level

@@ -20,13 +20,12 @@ class SystemButtonTooltip(val game: InGameState, val system: AbstractSystem) : D
         }
 
         // 0x004df760: the level line is GetLevelDescription(GetEffectivePower() - 1), so a manned sensors or doors system
-        // reads one level up (native Auto-Cruiser, sensors of level 1: "Level 2: See enemy interior", oracle fix-201
-        // f201-auto-tip-sensors).
+        // reads one level up (Multiverse's Auto-Cruiser, sensors of level 1: "Level 2: See enemy interior").
         val levelPower = power + ((system as? SubSystem)?.manningLevelBonus ?: 0)
 
         val levelText: String = when {
             // SystemBox::GenerateTooltip (1.6.9 0x4d0710) asks GetLevelDescription(power - 1, tooltip) at power 0 too, so
-            // Hyperspace's GET_LEVEL_DESCRIPTION runs with level 0 and its text replaces the off line (oracle ps-m1-ev ev|ui)
+            // Hyperspace's GET_LEVEL_DESCRIPTION runs with level 0 and its text replaces the off line (as in the original)
             power <= 0 -> xyz.znix.xftl.hs.lua.LuaShipEvents.levelDescription(
                 xyz.znix.xftl.hs.systems.HsSystems.nameToId(system.blueprint.name), -1, true
             ) {
@@ -40,7 +39,7 @@ class SystemButtonTooltip(val game: InGameState, val system: AbstractSystem) : D
             }
             else -> {
                 // ShipSystem::GetLevelDescription (0x63fbf0) with the tooltip flag: the clone bay reads "clone" (the
-                // clone time only; capture wp5c-lanius "Level 1: 12 sec clone"), not the upgrade screen's clone_full.
+                // clone time only; native: "Level 1: 12 sec clone"), not the upgrade screen's clone_full.
                 val name = if (system is Clonebay) xyz.znix.xftl.hs.lua.LuaShipEvents.levelDescription(
                     xyz.znix.xftl.hs.systems.HsSystems.nameToId(system.blueprint.name), power - 1, true
                 ) {
@@ -110,8 +109,8 @@ class SystemButtonTooltip(val game: InGameState, val system: AbstractSystem) : D
         }
 
         // 0x004df760: "temp_disabled" while ShipSystem::GetPowerCap is below the level or GetPowerLoss is not 0 (an
-        // event's limit or loss, a nebula's cap of the sensors), after the manning line (native 1.6.14 capture
-        // ps-b1-van b1v-neb n-neb-h-sensors: "-Temporarily disabled by enemy or location").
+        // event's limit or loss, a nebula's cap of the sensors), after the manning line (native 1.6.14:
+        // "-Temporarily disabled by enemy or location").
         val limit = system.scriptedPowerLimit
         if ((limit != null && limit < system.energyLevels) || system.scriptedPowerLoss + (system.hsExt?.appliedLoss ?: 0) != 0) {
             lines += "-" + game.translator["temp_disabled"] + " "
@@ -133,7 +132,7 @@ class SystemButtonTooltip(val game: InGameState, val system: AbstractSystem) : D
 
         // The system tooltip (0x004df760) puts " \n\n" before each part after the description and ends each bullet
         // and power key line with " \n" ("Status:" with "\n" alone): the space widens a line's measure, so the box is
-        // as wide as the original's where such a line is the widest (frame pair u1v-a a-h-sub-doors: "opening/closing
+        // as wide as the original's where such a line is the widest ("opening/closing
         // of doors. " makes the doors box 6 px wider).
         for (i in 0 until lines.size - 1)
             if (lines[i + 1].isEmpty() && lines[i].isNotEmpty() && !lines[i].endsWith(" ")) lines[i] = lines[i] + " "
@@ -143,7 +142,7 @@ class SystemButtonTooltip(val game: InGameState, val system: AbstractSystem) : D
     /**
      * The system tooltip (0x004df760) for the clone bay: clonebay_health with CloneSystem::GetJumpHealth of the
      * system's undamaged level (0x0063c0c0), plus clonebay_damaged while some bars are broken (healthState first !=
-     * second). Native capture wp5c-lanius (Lanius A, level 1): "Heals all crew 8 hp every jump." between the
+     * second). Native (Lanius A, level 1): "Heals all crew 8 hp every jump." between the
      * description and the level line. Hyperspace: GetJumpHealth is the clone level's jumpHP, and TextLibrary::GetText
      * writes "\1 + P%" (or "P%") for the \1 of a level with jumpHPPercent.
      */

@@ -285,7 +285,7 @@ object Buttons {
         private val jumpFont = xyz.znix.xftl.rendering.NativeFonts.font(game::getFont, 62)
 
         /**
-         * FTLButton is a TextButton made with CommandGui ( -> OnInit), so TextButton::OnRender
+         * FTLButton is a TextButton that CommandGui::OnInit makes, so TextButton::OnRender
          * places JUMP by font 62's line height and offset in the language the game started in, centred
          * on (42, 20) from the button's spot.
          */
@@ -400,7 +400,7 @@ object Buttons {
             if (outOfFuel) {
                 // Out of fuel with a hostile ship, or under the tutorial's jump lock. The button is inactive, so
                 // Hyperspace's jumpNoFuel (an active colour) does not show: the fill stays the original's red and only
-                // the text takes jumpNoFuelText (oracle bt-mv-tutorial4, 01-start).
+                // the text takes jumpNoFuelText (as in the original).
                 g.colour = Constants.WARNING_COLOUR_RED
                 drawRounded(g, pos.x + 5, pos.y + 6, size.x, size.y, 3)
 

@@ -3,7 +3,7 @@
 // 1x1 storage without pixels (texSubImage2D does nothing). The engine still runs every update and render call with the
 // same state calls, shaders and buffers and keeps its own image sizes, so what it computes is the same; only no
 // pixels exist. That keeps image memory out of the software GL process (Chromium's SwiftShader holds every texture in
-// RAM: 0.8-1 GB of a Multiverse engine-mode job) and its rasterising CPU out of the job.
+// RAM) and its rasterising CPU out of the job.
 // A picture cannot be read then: readPixels and the game canvas's toDataURL / toBlob throw, so a check that reads
 // pixels fails loudly instead of comparing blanks.
 export const noPixelsScript = `(()=>{

@@ -1,9 +1,9 @@
 import {hangMs} from './lib/hang.mjs';
 import {flush,gameWait,steppedClock} from './lib/input.mjs';
-// Store with an over-capacity augment (Multiverse, reported on 2.0.1): three augments fill the slots, an event gives a
+// Store with an over-capacity augment (Multiverse): three augments fill the slots, an event gives a
 // fourth (Sylvan's SYLVAN_DESTRUCTION_2_SHIELD gives SYLVAN_SHIELD_REWARD), then the store opens and shows its sell tab.
 // The original keeps the fourth in the over-capacity augment box, on the equipment screen and on the store's sell tab
-// (oracle session bt-store-over in tools/hs-oracle/sessions/bugs-tests.json). Runs the real Play launch and the HS console;
+// (a recorded run of the original). Runs the real Play launch and the HS console;
 // vanilla's and the touch layout's over-capacity store are checked by the gameplay-parity mode (GameplayParityStoresChecks).
 //   FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload> [STORE_OUT=/out] node /app/tests/hs-store-overflow.mjs
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ while(!await fetch(origin+'/health/ready').then(r=>r.ok).catch(()=>false)){if(se
 const initial=new Map((await readFile(data+'/bootstrap-credentials.txt','utf8')).trim().split(/\r?\n/).map(l=>l.split('\t')));
 const session=JSON.parse(await readFile(process.env.FTL_HS_MOD_SESSION,'utf8'));
 const browser=withOnboarding(await chromium.launch({headless:true,args:['--disable-dev-shm-usage']}),origin),context=await browser.newContext({viewport:{width:1280,height:720}}),page=await context.newPage();
-// The session's pauses are game time (lib/input.mjs): the oracle waited N seconds of a full-speed game.
+// The session's pauses are game time (lib/input.mjs): a wait of N s is N seconds of a full-speed game, however slow the page.
 await steppedClock(context);
 const errors=[];page.setDefaultTimeout(120000);
 page.on('pageerror',e=>errors.push('PAGE '+e.message));page.on('crash',()=>errors.push('PAGE CRASHED'));
@@ -48,14 +48,14 @@ try{
  const answer=async(keys=[],limit=40)=>{for(let i=0;i<limit;i++){const s=await snap();if(!s.dialogue){await gameWait(page,0.5);if(!(await snap()).dialogue)return i;continue;}
   if(!s.dialogue.ready){await gameWait(page,0.15);continue;}await key(keys.shift()??'1');await gameWait(page,0.3);}throw Error('choice boxes did not end');};
  await page.evaluate(()=>window.newRun('PLAYER_SHIP_MVKESTREL',1));await page.waitForFunction(()=>JSON.parse(window.ftlEngine.debugSnapshot()).state==='InGameState');
- // Multiverse's start beacon: the oracle's picks (1 x7, then 2 at START_BEACON_EXPLAIN).
+ // Multiverse's start beacon: the script's picks (1 x7, then 2 at START_BEACON_EXPLAIN).
  console.log('start boxes answered: '+await answer(['1','1','1','1','1','1','1','2']));
  const run=()=>page.evaluate(()=>window.diagnosticRun());
- // The HS console the way the oracle's driver types it: backslash opens the box, Return runs the command. HS's box closes
+ // The HS console, typed into: backslash opens the box, Return runs the command. HS's box closes
  // on Return (InputBox, TEXT_CONFIRM); the port's console stays open to show its output (docs/CONSOLE.md), so it is closed
- // here before the next key goes to the game, as in the oracle session.
+ // here before the next key goes to the game.
  // The console key opens the console and, open, types its character (HS's InputBox). Each press is handled (key()
- // flushes) before the next look, so a press still queued in the page can no longer type a '\' in front of the command.
+ // flushes) before the next look, so a press still queued in the page cannot type a '\' in front of the command.
  const consoleLine=()=>page.evaluate(()=>window.hsWp7UiProbe('console').replace(/ paused=\w+$/,''));
  const consoleOpen=async()=>/^open=true/.test(await consoleLine());
  const command=async c=>{for(let i=0;!await consoleOpen();i++){assert.ok(i<40,'the console opens');await key('Backslash');await gameWait(page,0.25);}

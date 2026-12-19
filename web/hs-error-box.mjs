@@ -1,6 +1,6 @@
 // Hyperspace's start-up error box (docs/HYPERSPACE.md, "Errors"): HS's ErrorMessage is SDL_ShowSimpleMessageBox with the
 // title "Error" and one OK button. The original shows it before the main menu over a black window and waits: OK, Enter
-// or Escape closes it and the start goes on. Measured from the original (.build/hs/reports/ps-m2b): a 414 px wide light
+// or Escape closes it and the start goes on. As in the original: a 414 px wide light
 // box with the red error icon, the text and a full-width OK button; its height follows the text.
 import {el} from './dialogs.mjs';
 
@@ -12,7 +12,7 @@ const ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.
 /**
  * Shows one box centred on the page (the browser's screen): HS passes no parent window (Global.cpp ErrorMessage,
  * SDL_ShowSimpleMessageBox(..., NULL)), so the original's box sits in the middle of the screen, not of the game window
- * (capture: centre y 369 of 720). Resolves when it is dismissed. [canvas] is kept for the callers.
+ * (the original's box: centre y 369 of 720). Resolves when it is dismissed. [canvas] is kept for the callers.
  */
 export function showHsErrorBox(canvas, text) {
   return new Promise(resolve => {

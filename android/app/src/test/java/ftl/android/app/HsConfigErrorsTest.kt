@@ -8,8 +8,8 @@ import org.junit.Test
 import xyz.znix.xftl.hs.HsConfig
 
 /**
- * hyperspace.xml errors as Hyperspace's Resources.cpp has them (docs/HYPERSPACE.md, "Errors"; checked against the original
- * with the oracle's ps-m2b sessions): a number boost::lexical_cast cannot read ends its pass with HS's box and the rest of
+ * hyperspace.xml errors as Hyperspace's Resources.cpp has them (docs/HYPERSPACE.md, "Errors"; as in
+ * the original): a number boost::lexical_cast cannot read ends its pass with HS's box and the rest of
  * that pass is lost; a newer `<version>` is the warning box. The boxes on screen are HsErrorBox (tools/android-touch).
  */
 class HsConfigErrorsTest {

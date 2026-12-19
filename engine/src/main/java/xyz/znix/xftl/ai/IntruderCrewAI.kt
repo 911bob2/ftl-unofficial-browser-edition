@@ -113,8 +113,8 @@ class IntruderCrewAI(private val ship: Ship) {
 
     private fun roomPriority(crew: AbstractCrew, room: Room): Int {
         // CrewAI::PrioritizeIntruderRoom (0x626570): lower is more important.
-        // Its ion-intruder branch (crew flag +0x19c) and the mode that selects it (+0x198) have no writer anywhere
-        // in the executable (+0x198 is always 1 and +0x19c always 0), so only the normal branch is ever taken.
+        // Its ion-intruder branch (crew flag +0x19c, chosen by the mode at +0x198) never runs in the original, so only
+        // the normal branch is taken.
 
         val hasEnemies = room.crew.any { it.mode == AbstractCrew.SlotType.CREW }
         val numBoarders = room.crew.count { it.mode == AbstractCrew.SlotType.INTRUDER }

@@ -141,7 +141,7 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
      * StarMap::GetPotentialSectorChoiceName (1.6.14 0x5eee90): for a sector that is neither visited nor a neighbour of
      * the current sector (0x5ea530) its kind (`sector_civilian`, `sector_hostile`, `sector_nebula`, `sector_unknown`);
      * empty otherwise (the description's name it reads first is dropped: the next sectors have their name boxes).
-     * Native 1.6.14 capture (.build/wp5-ship/native/out/sector4): a far sector shows "Unidentified Nebula Sector",
+     * Native 1.6.14: a far sector shows "Unidentified Nebula Sector",
      * a neighbour, the current sector and a name box show no tooltip.
      * Hyperspace SECTOR_SCANNER (Augments.cpp): a sector more than one column ahead that lies within the augment's
      * value of jumps shows its description's name instead.
@@ -233,7 +233,7 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
         getSectorPos(info, pos)
 
         var colour = when {
-            // Hyperspace sector type 4 (a sector list other than CIVILIAN, HOSTILE or NEBULA): grey (oracle hg-scan)
+            // Hyperspace sector type 4 (a sector list other than CIVILIAN, HOSTILE or NEBULA): grey (as in Hyperspace)
             xyz.znix.xftl.hs.HS.active && info.hsType == xyz.znix.xftl.hs.sector.HsSectorMap.TYPE_UNKNOWN -> SECTOR_UNKNOWN
             else -> when (info.sectorClass) {
                 GameMap.SectorClass.CIVILIAN -> Constants.SECTOR_CIVILIAN
@@ -310,7 +310,7 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
             }
         }
         else if (potentialSector === info) {
-            // Any other sector the mouse is on (a far one, the current one) gets the hover box too (native capture)
+            // Any other sector the mouse is on (a far one, the current one) gets the hover box too (as in native 1.6.14)
             pos.x += SECTOR_RADIUS
             pos.y += SECTOR_RADIUS
             drawTargetBox(g, pos, true)
@@ -414,8 +414,8 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
         }
         for ((i, rect) in nextSectorNameBoxes.withIndex()) if (rect.contains(p.x.f, p.y.f)) best = nextSectors[i]
         potentialSector = best
-        // The hovered sector is StarMap::MouseMove's choice (above) when it is one that can be picked: the native
-        // capture (.build/wp5-ship/native/out/sector4) selects a next sector 9 px from its centre, not 10.
+        // The hovered sector is StarMap::MouseMove's choice (above) when it is one that can be picked: native
+        // 1.6.14 selects a next sector 9 px from its centre, not 10.
         hoveredSector = potentialSector?.takeIf { it in clickable }
 
         if (oldHovered != hoveredSector) {
@@ -561,8 +561,8 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
 
     /**
      * StarMap::KeyDown (1.6.14 0x5ea590, 1.6.9 0x5c6440): while the next sector is being chosen, 1 and 2 choose the current sector's first
-     * and second next sector, the ones labelled "1." and "2." (oracle ps-u5-mvt: 1 at the sector choice entered the
-     * sector labelled 1). Clicking stays as it was.
+     * and second next sector, the ones labelled "1." and "2." (in the original, 1 at the sector choice entered the
+     * sector labelled 1). Clicks choose as usual.
      */
     override fun onTextInput(key: Int, c: Char): Boolean {
         val index = when (key) { '1'.code -> 0; '2'.code -> 1; else -> return false }

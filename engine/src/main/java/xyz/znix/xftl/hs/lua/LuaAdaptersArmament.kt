@@ -23,24 +23,24 @@ import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
 /**
- * The Lua members of the weapon launcher family that the earlier adapters did not cover. Engine mapping:
+ * The Lua members of the weapon launcher family that the other adapters do not cover. Engine mapping:
  * - ProjectileFactory is the engine's weapon instance; WeaponAnimation is [HsWeaponsLua.WeaponVisual] (the same
  *   object as `weaponVisual`); WeaponMount is the hardpoint, with the native (layout image relative) position.
- * - Members the engine does not model (lastTargets, WeaponSystem shot_timer/shot_count/missile_start, localPosition)
+ * - Members the engine does not model (WeaponSystem shot_timer/shot_count/missile_start, localPosition)
  *   keep the value a script writes, starting from FTL's zero, and record an unsupported use: nothing reads them.
  * - Animation-typed members are snapshots (struct copies) of the engine state; writes to them change only the copy.
  */
 object LuaAdaptersArmament {
     /** WeaponBlueprint XML facts the engine blueprint does not keep (ProcessWeaponBlueprint fields). */
     class Facts(xml: Element) {
-        var weaponArt: String = xml.getChildTextTrim("weaponArt") ?: "default" // the constructor's value (HS oracle)
+        var weaponArt: String = xml.getChildTextTrim("weaponArt") ?: "default" // the constructor's value, as in Hyperspace
         var combatIcon: String = xml.getChildTextTrim("iconImage") ?: ""
         var explosion: String = xml.getChildTextTrim("explosion") ?: ""
         val image: String = xml.getChildTextTrim("image") ?: ""
         var spin: Double = xml.getChildTextTrim("spin")?.toDoubleOrNull() ?: 0.0
-        // Oracle wp4-armament: -1 unless the blueprint sets it.
+        // In the original: -1 unless the blueprint sets it.
         var droneTargetable: Double = xml.getChildTextTrim("drone_targetable")?.toDoubleOrNull() ?: -1.0
-        // The real (not fake) mini projectiles: 3 for MV's SHOTGUN_2 in the oracle, as FlakBlueprint.projectileCount.
+        // The real (not fake) mini projectiles, as FlakBlueprint.projectileCount (3 for MV's SHOTGUN_2).
         var miniCount: Int = xml.getChild("projectiles")?.getChildren("projectile")
             ?.filter { it.getAttributeValue("fake") != "true" }?.sumOf { it.getAttributeValue("count")?.toIntOrNull() ?: 1 } ?: 0
         val sounds: Map<String, List<String>> = listOf("launchSounds", "hitShipSounds", "hitShieldSounds", "missSounds")
@@ -73,7 +73,7 @@ object LuaAdaptersArmament {
         LuaViews.cached(ship, A.A_BeamWeapon_movingTarget) { LuaAdaptersBeam.TargetableMember(ship) }
 
     private fun slot(weapon: AbstractWeaponInstance) = weapon.ship.hardpoints.indexOfFirst { it.weapon === weapon }
-    // An artillery's projectileFactory has its own hardpoint after the weapon slots (oracle wp7r-arty: boss mount gib 4, x 163, y 6)
+    // An artillery's projectileFactory has its own hardpoint after the weapon slots (as in the original)
     private fun hardpoint(weapon: AbstractWeaponInstance) = weapon.ship.hardpoints.firstOrNull { it.weapon === weapon }?.spec
         ?: weapon.ship.artillery.firstOrNull { it.hsWeapon === weapon }?.hsHardpoint
 
@@ -87,7 +87,7 @@ object LuaAdaptersArmament {
     /**
      * WeaponMount::slide: the side an unpowered launcher sits at (GetSlide: 0 up, 1 left, 2 down, 3 right; 4 none,
      * WeaponAnimation::ComputeDirection's default), the opposite of the layout's `slide` direction the engine keeps
-     * (oracle wp4-armament: a slide="up" mount reads 2, slide="down" 0).
+     * (as in the original: slide="up" gives 2, slide="down" 0).
      */
     private fun nativeSlide(dir: Direction?): Int = when (dir) {
         Direction.DOWN -> 0; Direction.RIGHT -> 1; Direction.UP -> 2; Direction.LEFT -> 3; else -> 4
@@ -103,7 +103,7 @@ object LuaAdaptersArmament {
     }
 
     private fun mount(weapon: AbstractWeaponInstance, key: Int = A.A_ProjectileFactory_mount): LuaStruct {
-        // The original writes the mount again each frame (oracle hw-f-w): a script's write lasts until the frame ends.
+        // The original writes the mount again each frame: a script's write lasts until the frame ends.
         val s = LuaViews.cached(weapon, key) { LuaStructs.create(A.T_WeaponMount) }
         val filled = LuaViews.cached(weapon, -key) { intArrayOf(-1) }
         if (filled[0] == LuaStored.frameNumber) return s
@@ -222,11 +222,10 @@ object LuaAdaptersArmament {
         armamentBoxes()
     }
 
-    /** CommandGui::combatControl / CombatControl::weapControl: only the path to the weapon boxes (WP7 owns the rest). */
+    /** CommandGui::combatControl / CombatControl::weapControl: only the path to the weapon boxes (LuaAdaptersWP7Ui has the rest). */
     object CombatControlView : LuaTyped { override val luaType get() = A.T_CombatControl }
     object WeaponControlView : LuaTyped { override val luaType get() = A.T_WeaponControl }
 
-    /** The player's weapon box for slot [slot] (WeaponControl::boxes[slot]). */
     /** What scripts wrote to a weapon box: moves from the box's usual place, read when the box draws. */
     class BoxWrites {
         @JvmField var dx = 0
@@ -241,6 +240,10 @@ object LuaAdaptersArmament {
     @JvmStatic fun boxWrites(ship: Ship, slot: Int): BoxWrites? =
         if (boxWritten) (LuaViews.cached(ship, BOX_KEY + slot) { ArmamentBoxView(ship, slot) } as ArmamentBoxView).writes else null
 
+    /**
+     * The player's weapon box for slot [slot] (WeaponControl::boxes[slot]), or with [drone] the drone box for that slot
+     * (DroneControl::boxes[slot]).
+     */
     class ArmamentBoxView(@JvmField val ship: Ship, @JvmField val slot: Int, @JvmField val drone: Boolean = false) : LuaTyped {
         override val luaType get() = A.T_ArmamentBox
         @JvmField val writes = BoxWrites().also { if (drone) it.nameWidth = 10049 }
@@ -251,7 +254,7 @@ object LuaAdaptersArmament {
     }
 
     /**
-     * ArmamentBox members as the oracle reads them on the MV start ship (wp4-armament): location (16 + 97 * slot,
+     * ArmamentBox members as the original sets them up: location (16 + 97 * slot,
      * 16) from ArmamentBoxOrigin, xOffset 8, nameOffset (34, 3), nameWidth 55, hotKey slot + 1, white iconColor,
      * lastIconPos (INT_MAX, INT_MAX) until drawn; a filled slot shows systemUI/weapbox_icon_W_<iconImage>.png on
      * weapbox_inner_weaponbox.png with largeIconOffset (-5, 2), an empty one nothing on weapbox_inner_droneoff.png.
@@ -265,8 +268,7 @@ object LuaAdaptersArmament {
                 WeaponControlView -> ListView(A.T_vector_p_ArmamentBox, A.T_ArmamentBox) {
                     List(ship.weaponSlots ?: ship.hardpoints.size) { i -> LuaViews.cached(ship, BOX_KEY + i) { ArmamentBoxView(ship, i) } }
                 }
-                // DroneControl: a box per drone slot, also without a drone system (oracle ps-m1-ev box|start|d: 2 on
-                // the MV Kestrel; box|d5|d: 5 on PSU1_D5).
+                // DroneControl: a box per drone slot, also without a drone system (as in the original).
                 LuaAdaptersDrones.LuaDroneControl -> ListView(A.T_vector_p_ArmamentBox, A.T_ArmamentBox) {
                     List(ship.droneSlots ?: 0) { i -> LuaViews.cached(ship, DRONE_BOX_KEY + i) { ArmamentBoxView(ship, i, drone = true) } }
                 }
@@ -278,10 +280,10 @@ object LuaAdaptersArmament {
             val b = box(arg.obj(1))
             ret.bool(if (b.drone) b.droneInfo?.instance?.isPowered == true else b.weapon?.isPowered == true)
         })
-        // A drone box (DroneBox, droneVariation) as the oracle reads it (ps-m1-ev box|start|d, box|d5|d, box|god|d):
+        // A drone box (DroneBox, droneVariation) as the original has it:
         // icon systemUI/weapbox_icon_D_<iconImage>.png on weapbox_inner_dronebox.png, largeIconOffset (0, 2), iconColor
         // 150 and hotKey 5 + i with a drone; an empty one no icon on weapbox_inner_droneoff.png, (0, 0), 255, -1.
-        // xOffset 0, nameOffset (26, 3) and nameWidth 10049 (the same in every run: DroneBox leaves it) either way.
+        // xOffset 0, nameOffset (26, 3) and nameWidth 10049 either way (DroneBox does not set it).
         LuaReg.str(A.A_ArmamentBox_iconName, StrGet { o ->
             val b = box(o)
             if (b.drone) return@StrGet b.droneInfo?.let { "systemUI/weapbox_icon_D_" + (it.type.iconImage ?: "") + ".png" } ?: ""
@@ -331,7 +333,7 @@ object LuaAdaptersArmament {
         })
         LuaReg.bool(A.A_ArmamentBox_droneVariation, { box(it).drone })
         LuaReg.bool(A.A_ArmamentBox_bIoned, { val b = box(it); (if (b.drone) b.ship.drones?.isIonised else b.ship.weapons?.isIonised) == true })
-        // Hover and selection live in the engine's own weapon bar (PlayerShipUI), not exposed here.
+        // Hover and selection are read from the engine's own weapon bar (PlayerShipUI); writes are not supported.
         // mouseHover: the weapon box under the mouse (ArmamentBox::MouseMove sets it every move); selected: the box
         // whose weapon is being aimed (WeaponControl's targeting selection).
         LuaReg.bool(A.A_ArmamentBox_mouseHover, { o -> val b = box(o); !b.drone && b.ship.sys.shipUI.hsWeaponBoxHovered(b.slot) },
@@ -475,11 +477,11 @@ object LuaAdaptersArmament {
         // fDelayChargeTime (+0x250): read by SetChargedLevel 0x4608b0 for the launcher's charge frame.
         LuaReg.num(A.A_WeaponAnimation_fDelayChargeTime, NumGet { visual(it).hsDelayChargeTime.toDouble() },
             NumSet { o, v -> visual(o).hsDelayChargeTime = v.toFloat() })
-        // currentOffset (+0x334): written by WeaponAnimation::Update 0x4609e0, read by nothing (1.6.14 scan).
+        // currentOffset (+0x334): written by WeaponAnimation::Update 0x4609e0, read by no other 1.6.14 function.
         storedNum(A.A_WeaponAnimation_currentOffset, owner)
         LuaReg.obj(A.A_WeaponAnimation_fireLocation, ObjGet { o ->
             val weapon = visual(o)
-            // The shot starts from it (oracle hw-e-fl).
+            // The shot starts from it (as in the original).
             point(weapon, A.A_WeaponAnimation_fireLocation, weapon.animation.firePoint.x, weapon.animation.firePoint.y).also { p ->
                 p.onWrite = { weapon.hsFireShiftX = p.x - weapon.animation.firePoint.x; weapon.hsFireShiftY = p.y - weapon.animation.firePoint.y }
             }
@@ -563,7 +565,7 @@ object LuaAdaptersArmament {
         LuaReg.bool(A.A_ProjectileFactory_fireWhenReady, { o -> val weapon = w(o); weapon.ship.weapons?.selectedTargets?.getTarget(slot(weapon)) != null })
         LuaReg.obj(A.A_ProjectileFactory_targets, ObjGet { o -> ListView(A.T_vector_Pointf, A.T_Pointf, aimPoints(w(o)).toMutableList()) })
         // lastTargets: ProjectileFactory::Fire reverses the aim points and copies them into targets and lastTargets; both
-        // are empty again once the weapon is untargeted (its shot, ClearAiming, power loss: oracle hs-gaps aim rows).
+        // are empty again once the weapon is untargeted (its shot, ClearAiming, power loss, as in the original).
         LuaReg.obj(A.A_ProjectileFactory_lastTargets, ObjGet { o ->
             val points = when (val aim = w(o).hsLastAim) {
                 is SelectedTarget -> aimPoints(aim).asReversed()
@@ -596,8 +598,7 @@ object LuaAdaptersArmament {
                 storedSet(o!!, A.A_ProjectileFactory_goalChargeLevel, v, owner)
                 val weapon = w(o); chargeAI(weapon)?.setChargeGoal(weapon, v.toInt())
             })
-        // iAmmo: 3 on every launcher in the oracle (constructor value); nothing in the engine spends it.
-        // iAmmo: the ship's missile count (oracle wp4-queue: 13 with 13 missiles, 3 at the MV start beacon).
+        // iAmmo: the ship's missile count (as in the original).
         // A write holds until the next ship loop (the copy of the missile count is not otherwise modelled).
         LuaReg.num(A.A_ProjectileFactory_iAmmo, NumGet { o -> w(o).let { it.hsLuaAmmo ?: it.ship.missilesCount }.toDouble() },
             NumSet { o, v -> w(o).hsLuaAmmo = v.toInt() })
@@ -717,8 +718,8 @@ object LuaAdaptersArmament {
             val ship = arg.obj(1) as? Ship ?: throw LuaError("expected ShipManager")
             if (ship.weapons != null) ship.missilesCount = maxOf(0, ship.missilesCount + arg.int(2)); 0
         })
-        // shot_timer / shot_count / missile_start: only the constructor (0x635ca0) touches them natively (displacement
-        // scan of the 1.6.14 executable), so they keep a script's value.
+        // shot_timer / shot_count / missile_start: only the constructor (0x635ca0) sets them in the original, so they
+        // keep a script's value.
         for (a in intArrayOf(A.A_WeaponSystem_shot_timer, A.A_WeaponSystem_shot_count,
             A.A_WeaponSystem_missile_start)) storedNum(a, owner)
         // iStartingBatteryPower (+0x20c): the pool PowerWeapon (0x636230) spends before the reactor.
@@ -726,8 +727,8 @@ object LuaAdaptersArmament {
             NumSet { o, v -> sys(o).powerManager.hsBatteryPool = v.toInt() })
         LuaReg.method(A.M_WeaponSystem_AddDamage, LuaMethod { n -> (LuaReg.methods[A.M_ShipSystem_AddDamage] ?: throw LuaError("AddDamage")).call(n) })
         LuaReg.method(A.M_WeaponSystem_CheckMaxPower, LuaMethod { n -> (LuaReg.methods[A.M_ShipSystem_CheckMaxPower] ?: throw LuaError("CheckMaxPower")).call(n) })
-        // RemoveWeapon(slot): the weapon leaves its slot (unpowered) and is returned to the caller; the oracle shows
-        // weaponsTrashList unchanged (wp4-armament st-remove).
+        // RemoveWeapon(slot): the weapon leaves its slot (unpowered) and is returned to the caller; the original leaves
+        // weaponsTrashList unchanged.
         LuaReg.method(A.M_WeaponSystem_RemoveWeapon, LuaMethod {
             val s = sys(arg.obj(1)); val ship = shipOf(s) ?: return@LuaMethod ret.nil()
             // The slot indexes WeaponSystem::weapons (the filled hardpoints in order), not the hardpoint list.
@@ -769,9 +770,9 @@ object LuaAdaptersArmament {
         // permanentPower argument is not read: script bonus bars are never permanent here (MainSystem.hsLuaBonusPower).
         fun applyBonus(ship: xyz.znix.xftl.Ship, s: xyz.znix.xftl.systems.MainSystem, before: Int, lowered: Boolean) {
             ship.updateAvailablePower()
-            // A script lowering the bonus gives the reactor bars it displaced back (full shields, SetBonusPower 2 then 0
-            // in one call: still 2 reactor bars, weapons unchanged; oracle ps-m1-ev sys|rb). The bonus that the next
-            // ShipManager::OnLoop resets leaves them off (oracle wp4-power-calls bonus-later), as before.
+            // A script lowering the bonus gives the reactor bars it displaced back (with full shields, a bonus raised to 2
+            // and lowered to 0 in one call leaves 2 reactor bars and the weapons as they were, as in the original). The bonus that the next
+            // ShipManager::OnLoop resets leaves them off (as in the original).
             if (lowered) {
                 var guard = before + 2
                 while (s.powerSelected < before && guard-- > 0) {
@@ -830,15 +831,15 @@ object LuaAdaptersArmament {
         LuaReg.obj(A.A_WeaponBlueprint_flavorType, ObjGet { o ->
             val b = o as AbstractWeaponBlueprint
             LuaViews.cached(b, A.A_WeaponBlueprint_flavorType) {
-                // The oracle reads the translated text as a literal TextString ("" without a flavorType).
+                // In the original it is the translated text as a literal TextString ("" without a flavorType).
                 LuaTextRef({
                     val t = b.flavourType
                     xyz.znix.xftl.GameText.literal(if (t == null) "" else if (t.hsIsLiteral) t.hsData else LuaAdaptersMore.translate(t.hsData))
                 }, { g -> b.flavourType = g })
             }
         })
-        // BoostPower: type 0 none, 1 cooldown, 2 damage (HS CooldownNumbers.cpp boosts damage for 2; oracle: MV's
-        // cooldown-chaining LASER_CHAINGUN reads 1); amount; count.
+        // BoostPower: type 0 none, 1 cooldown, 2 damage (HS CooldownNumbers.cpp boosts damage for 2; MV's
+        // cooldown-chaining LASER_CHAINGUN has 1); amount; count.
         LuaReg.obj(A.A_WeaponBlueprint_boostPower, ObjGet { o ->
             val b = o as AbstractWeaponBlueprint
             LuaViews.cached(b, A.A_WeaponBlueprint_boostPower) {

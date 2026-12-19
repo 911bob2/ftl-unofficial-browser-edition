@@ -17,8 +17,8 @@ The game's graphics, sound and text come from the `ftl.dat` in your own installa
 Humble or the official site). On Windows and Linux it sits in the game's install folder; on macOS it is inside
 the app bundle under `Contents/Resources`.
 
-- **Android and guests or local-only players** choose their own `ftl.dat` once in the browser. It is cached on that device
-  and never uploaded.
+- **Guests, local-only players and External accounts** choose their own `ftl.dat` once: the website caches it on that
+  device, the Android app imports it through the system file picker (Storage Access Framework). It is never uploaded.
 - **The hosted instance** at ftl.911bob.dev is prepared from the operator's own legally obtained copy for
   personal use. Those server-side game assets are only served to accounts the operator creates; self-registered
   and local-only players always bring their own file.
@@ -26,8 +26,7 @@ the app bundle under `Contents/Resources`.
 ## Status
 
 Version 2.3.5. The goal is 1:1 behavior with desktop FTL 1.6.14 and, with mods, Hyperspace 1.23.2 and Multiverse 5.5.1 (gameplay,
-generation from seeds, menus, controls, visuals and sound). Most of it is playable end to end, but full parity is
-**not** established; see [feature status](docs/STATUS.md) and the [parity matrix](docs/parity/README.md). Original FTL
+generation from seeds, menus, controls, visuals and sound). Most of it is playable end to end; not every part matches. Original FTL
 saves are not interchangeable, and multiplayer is not supported.
 
 ## Mods
@@ -53,8 +52,8 @@ through WebGL2 and Web Audio. An ASP.NET Core server provides accounts, cloud sa
 the game assets prepared from the operator's `ftl.dat`. The website is Tailwind/daisyUI. Everything is packaged
 with Docker; no reverse proxy is bundled.
 
-Behavior is checked against the original game. Comments cite the functions in FTL 1.6.14 and Hyperspace that a rule
-was matched against.
+Behavior follows the original game. Comments cite the functions in FTL 1.6.14 and Hyperspace that a rule
+follows.
 
 ## Self-hosting
 
@@ -79,8 +78,9 @@ revisions of each save). Recreating the container keeps it; `docker compose down
 Copy `.env.example` to `.env`. `PUBLIC_ORIGIN` is the exact HTTPS origin without a trailing slash;
 `TRUSTED_PROXIES` is your proxy container's fixed IP and `NPM_NETWORK` its Docker network. Run
 `docker compose -f compose.yml -f compose.vps.yml up -d --build app`, point the proxy at `app:8080` over HTTP and
-terminate HTTPS there. Disable proxy caching of `/api/` and allow requests up to 20 MiB. Production requires an
-HTTPS origin and explicit proxy trust; cookies are `__Host-`, Secure, HttpOnly and SameSite=Strict.
+terminate HTTPS there. Disable proxy caching of `/api/` and allow requests up to 24 MiB. Production requires an
+HTTPS origin and explicit proxy trust; cookies are `__Host-`, Secure and HttpOnly; the sign-in and
+CSRF cookies are SameSite=Strict, the consent and mode cookies SameSite=Lax.
 
 If you run a modified version for other people, the AGPL requires you to offer them its source.
 
@@ -94,7 +94,7 @@ If you run a modified version for other people, the AGPL requires you to offer t
 ## Saves
 
 Every save the game writes goes to this browser first (IndexedDB) and syncs to your account in the background, so
-the network never pauses the game. An account holds up to 30 saves (256 MB with their snapshots), each with its last
+the network never pauses the game. An account holds up to 30 saves (256 MiB with their snapshots), each with its last
 ten versions as recovery snapshots, its ordered mod list and a summary (ship, sector, scrap, hull, play time). As in
 the original, a save holds its own unlocks, achievements, scores and statistics and one active run: a new save starts
 with only the default ships, and language, volumes and hotkeys stay with the device. One game plays a save at a time: another device or tab shows
@@ -106,8 +106,8 @@ page offers account deletion with a backup of every save. Details: [saves](docs/
 
 `gradle :engine:generateJavaScript` (JDK 17, Gradle 8.7) compiles the engine; `npm ci && npm run build:web`
 builds the stylesheet. The Dockerfile does both. The packaged test runner, its suites and the in-site **Tests**
-page are described in [testing](docs/TESTS.md). Point mutating tests only at disposable instances, never at a
-real account database.
+page are described in [testing](docs/TESTS.md). Mutating tests create and delete accounts and saves, so they
+run against disposable instances.
 
 ## Credits and licenses
 

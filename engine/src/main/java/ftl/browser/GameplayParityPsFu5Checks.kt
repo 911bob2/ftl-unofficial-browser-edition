@@ -11,7 +11,7 @@ import xyz.znix.xftl.sector.Beacon
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep follow-up FU5 (events, world and saves). Every mode (vanilla, F2, F3):
+ * Events, world and saves, in every mode:
  * - a location whose hostile ship was left behind: WorldManager::ClearLocation (1.6.14 0x614d00) saves the ship into the
  *   event's ShipEvent::actualBlueprint, and LocationEvent::ClearEvent (0x6119f0, 1.6.9 0x5ec800) branches on that name
  *   (+0x1d0, the length of actualBlueprint.blueprintName at +0x1cc; WorldManager::CreateShip 0x6149c0 reads the same
@@ -23,9 +23,9 @@ import xyz.znix.xftl.sys.GameContainer
  *   OnRenderAsteroids(3) before the player's ship and OnRenderAsteroids(1), the front layer, over it while the zoom is
  *   above zero, both at 1 - 0.3 zoom (exe data 0x87d5b4) about the hull centre.
  * - the enemy's boarding drone aboard the player's ship when the fight ends with the enemy still there: its crew drone
- *   dies with its explosion (HS oracle ps-fu5-edrone2), no longer taken away silently.
+ *   dies with its explosion, as in HS, instead of being taken away silently.
  * - Hyperspace's CreateLocation / UpdateLocation hooks (CustomEvents.cpp, priority 100): an event that takes crew while
- *   the player's ship holds none of its own crew takes none (stuff.crew 0, as Lua reads it; HS oracle ps-fu5-nocrew).
+ *   the player's ship holds none of its own crew takes none (stuff.crew 0).
  * - Hyperspace's ProjectileFactory constructor hook (CustomWeapons.cpp): a weapon built from a blueprint that does not
  *   exist is a Basic Laser (LASER_BURST_1); the original keeps the empty weapon (no vanilla data meets it).
  */

@@ -407,12 +407,10 @@ class FlagshipBoss private constructor(val sector: Sector, val game: InGameState
     /**
      * BossShip::GetEvent / GetSubEvent (1.6.14 0x407580 / 0x4066d0, 1.6.9 0x406ee0 / 0x406200) create the boss's
      * events with `GetBaseEvent(name, 0, false, -1)`: world level 0 on the global stream, so an autoReward
-     * (BOSS_ESCAPED's HIGH standard, vanilla and MV) rolls sector-1 amounts.
-     */
-    /**
-     * BossShip::GetEvent: the stage's BOSS_TEXT event at world level 0 with the ship present. The original adds a
-     * status to it, the player's sensors limited to 2, so level 3 sensors show no flagship power. Hyperspace's GetEvent
-     * hook (CustomBoss.cpp) then clears every status of the returned event, the XML's and that one included.
+     * (BOSS_ESCAPED's HIGH standard, vanilla and MV) rolls sector-1 amounts. GetEvent's is the stage's BOSS_TEXT event
+     * with the ship present; the original adds a status to it, the player's sensors limited to 2, so level 3 sensors
+     * show no flagship power, and Hyperspace's GetEvent hook (CustomBoss.cpp) then clears every status of the returned
+     * event, the XML's and that one included. Every event made here gets the same treatment.
      */
     private fun createBossEvent(name: String): xyz.znix.xftl.sector.CreatedEvent? {
         val created = game.eventCreator.createFrom(game.eventManager[name].resolve(), 0) ?: return null
@@ -440,7 +438,7 @@ class FlagshipBoss private constructor(val sector: Sector, val game: InGameState
 
     /**
      * The beacons the flagship has stood on: the stored route up to its current beacon. The one it started on is a
-     * danger zone for good (Hyperspace oracle, 303 sector 8) without ever being overtaken.
+     * danger zone for good (in Hyperspace, sector 8) without ever being overtaken.
      */
     fun browserStoodOn(): List<Beacon> {
         val route = path ?: return listOf(beacon)

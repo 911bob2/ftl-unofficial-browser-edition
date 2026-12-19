@@ -18,11 +18,11 @@ import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Player report 202 (Android, Multiverse): a drone's long description and its tip filled the right side of the store's
- * sell tab and the SELL box under them was off the screen. InfoStack is the one rule for such columns: the boxes of
+ * A drone's long description and its tip must not fill the right side of the store's
+ * sell tab and push the SELL box under them off the screen. InfoStack is the one rule for such columns: the boxes of
  * text share the screen above the control, and a box lower than its text scrolls.
  *
- * Every mode (vanilla, F2, F3), on a phone's touch canvas (1707 x 768), a tablet's (1024 x 768) and the desktop's
+ * Every mode, on a phone's touch canvas (1707 x 768), a tablet's (1024 x 768) and the desktop's
  * (1280 x 720, also what a phone held upright shows on the website): the store's buy tab lays out the info column of
  * every weapon, drone, augment, system and crew race of the loaded data and of a very long text; the sell tab and the
  * equipment screen (with and without the touch layout's over-capacity box) lay out the longest of them and the very
@@ -37,7 +37,7 @@ internal object GameplayParityInfoBoxChecks {
     private val sizes = listOf(Size("phone", true, 1707, 768), Size("tablet", true, 1024, 768), Size("desktop", false, 1280, 720))
     private val graphics: Graphics get() = BrowserEngine.diagnosticGraphics()
 
-    /** The rule's state while the sweep runs (the build without the rule, made for the negative run, has false here). */
+    /** The rule's state while the sweep runs; false lets the boxes keep their own heights. */
     private const val RULE_ON = true
 
     private val longText: String = (1..60).joinToString("\n") { "Line $it of a very long text a mod could give an item, long enough to pass the edge of any screen." }
@@ -114,7 +114,7 @@ internal object GameplayParityInfoBoxChecks {
         val results = ArrayList<String>()
         InfoStack.enabled = RULE_ON
         try {
-            // One game for the three sizes (a Multiverse game is some hundred megabytes; the windows and panels of a
+            // One game for the three sizes (a Multiverse game is large; the windows and panels of a
             // size are made for it and dropped after it; no list holds laid out boxes: each layout is judged from its
             // line of numbers and forgotten). The reward box's panel, which holds its game, is let go at the end.
             val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -169,7 +169,7 @@ internal object GameplayParityInfoBoxChecks {
                 if (b.content <= b.view || scroller.offset != b.content - b.view)
                     failures += "$what: the ${b.name}'s text (${b.content} in ${b.view}) stops at ${scroller.offset}"
                 scroller.scrollBy(-1_000_000)
-                // report 202b: the scrolled text disappears at the frame's inner edge, not over its border
+                // The scrolled text disappears at the frame's inner edge, not over its border
                 val c = scroller.clip
                 clipAgainstFrame(c[1], c[1] + c[3], b.y, b.y + b.h, windowInner ?: error("the frame is not measured"))
                     ?.let { failures += "$what: the ${b.name} box: $it" }
@@ -308,7 +308,7 @@ internal object GameplayParityInfoBoxChecks {
         }
         choiceBox()?.let { failures += "$tag welcome box with the long text: $it" }
 
-        // report 202b: scrolled text disappears at the frame's inner edge. The confirmation's frame is its own art
+        // Scrolled text disappears at the frame's inner edge. The confirmation's frame is its own art
         // (confirm_window.png), measured where the game draws it, in a column left of the text (a window of a 300 high
         // screen, so that it lies on the page's canvas); the welcome box has the info boxes' frame above its text and
         // its choice below it.
@@ -347,7 +347,8 @@ internal object GameplayParityInfoBoxChecks {
         choiceClip()?.let { failures += "$tag welcome box with the long text: $it" }
 
         // a tooltip taller than the screen: it scrolls, by the wheel on the desktop layout and by the holding finger's
-        // way on touch, to its end. Hyperspace's own weapon box tooltips of the loaded data are measured for the report.
+        // way on touch, to its end. Hyperspace's own weapon box tooltips of the loaded data are measured for the result
+        // line (the tallest, and how many are over 620).
         val tipFont = state.getFont("JustinFont11Bold")
         val scroll = xyz.znix.xftl.rendering.NativeTooltip.HsScroll
         fun tallTooltip(): String? {

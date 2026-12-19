@@ -132,8 +132,8 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
         fields.hitShieldSound = bp.hitShieldSounds?.randomName() ?: ""
         fields.missSound = bp.missSounds?.randomName() ?: ""
         if (bp.droneTargetable != -1) targetableType = if (bp.droneTargetable == 0) 4 else 2
-        // death_animation = GetAnimation(explosion): a fresh, finished tracker (the HS oracle reads done true on an
-        // initialised body that never died; the bare constructor's, as the 1.6.14 lifetime capture shows, is not).
+        // death_animation = GetAnimation(explosion): a fresh, finished tracker (done on an initialised body that never
+        // died; the bare constructor's is not).
         if (!deathAnimationRunning) deathAnimation.done = true
         nativeSetSpin(bp.spin.toFloat())
     }
@@ -439,7 +439,7 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
 
         // Check if we're out-of-bounds. If so, either switch to the target
         // ship (if we're a departing projectile), or destroy ourselves.
-        // See doc/projectiles
+        // See upstream xftl's doc/projectiles
         if (!xyz.znix.xftl.weapons.ProjectileRuntime.nativeMotion(this) && isOutOfBounds(currentSpace)) {
             currentSpace.projectiles.remove(this)
 
@@ -531,7 +531,7 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
     protected open val nativeSpeedPerSecond: Float
         get() = hsExt?.takeIf { it.initialized }?.speedMagnitude?.times(16f) ?: speed.toFloat()
 
-    /** Native OnUpdate's motion seam, also used by the 1.6.14 capture replay (no collision or world effects). */
+    /** Native OnUpdate's motion seam, also used by the 1.6.14 comparison diagnostics (no collision or world effects). */
     internal fun nativeMotionStep(dt: Float) { if (!deathAnimationRunning) updateMovement(dt) }
     internal var nativePassedTarget: Boolean
         get() = hasReachedTarget
@@ -561,15 +561,15 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
     protected open fun crossedShieldLine() {
     }
 
-    /**
-     * Called when this projectile exits the space of one ship
-     * and enters that of its target.
-     */
-    /** Whether the projectile has flown out of [currentSpace]'s area (see doc/projectiles). */
+    /** Whether the projectile has flown out of [currentSpace]'s area (see upstream xftl's doc/projectiles). */
     protected open fun isOutOfBounds(currentSpace: Ship): Boolean {
         return pos.xf < -800 || pos.xf > 800 || pos.yf < -800 || pos.yf > 800
     }
 
+    /**
+     * Called when this projectile exits the space of one ship
+     * and enters that of its target.
+     */
     protected open fun onSwitchedToTarget() {
     }
 
@@ -590,7 +590,7 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
         hasSwitched = true
 
         // Jump into the outside of the enemy ship space.
-        // See doc/projectiles for this logic.
+        // See upstream xftl's doc/projectiles for this logic.
 
         val radius = (800 * 0.75).toInt()
 
@@ -662,7 +662,7 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
         targetShip = ship
         if (ship === currentSpace) {
             hasSwitched = true
-            // Its own ship's shields are not crossed (assumed, not checked against FTL's shield collision).
+            // Its own ship's shields are not crossed.
             hasPassedShields = true
             targetPos = calculateTargetPosition()
             setRotationFromTarget()
@@ -718,7 +718,7 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
         }
         hsExt?.let {
             xyz.znix.xftl.hs.weapons.HsProjectileExt.save(it, elem)
-            // Projectile::ownerId, destinationSpace and targetId survive a save (oracle hs-gaps proj1 / proj2); the
+            // Projectile::ownerId, destinationSpace and targetId survive a save (as in the original); the
             // current space is the ship whose list the projectile is loaded into
             elem.getChild("hsExt")?.let { n ->
                 n.setAttribute("owner", hsOwnerId.toString()); n.setAttribute("dest", hsDestinationSpaceId.toString())
@@ -792,7 +792,7 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
      *
      * Note this speed is given in pixels-per-second, divided by 16.
      * We have to multiply it by 16, since it's based on the SpeedFactor thing.
-     * See doc/reveng-general.md for notes on this.
+     * See upstream xftl's doc/reveng-general.md for notes on this.
      */
     abstract val defaultSpeed: Int
 
@@ -834,7 +834,7 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
     protected open val hsInitializesInConstructor: Boolean get() = true
 
     private var missed: Boolean? = null
-    /** Diagnostics (native 1.6.14 replay): a forced hit (DamageArea forceHit), and whether the shot missed. */
+    /** Diagnostics: a hit with DamageArea's forceHit, and whether the shot missed. */
     internal fun diagnosticForceHit() { missed = false }
     internal fun diagnosticMissed(): Boolean = missed == true
 
@@ -1002,7 +1002,7 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
     /**
      * HS Projectile::CollisionCheck at the target (1.6.14 0x459550): DamageArea(target, damage, forceHit = hitTarget).
      * A hit plays hitSolidSound and starts the death; otherwise ValidTargetLocation, which ShipManager inherits from
-     * Collideable (always true; the HS oracle's shot at a point outside every room misses), so the shot plays
+     * Collideable (always true; in the original a shot at a point outside every room misses), so the shot plays
      * missSound and flies on, marked missed.
      */
     private fun hsReachTarget(space: Ship, room: Room?) {

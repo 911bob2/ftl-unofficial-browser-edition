@@ -40,7 +40,7 @@ export function createAudio(manifest,fetchAsset,audioContext,now=()=>performance
   function trim(keep){while(held>limit){let oldest=null;for(const b of buffers.values()){if(!b.bytes||b===keep||inUse(b))continue;if(!oldest||(b.music!==oldest.music?b.music:b.used<oldest.used))oldest=b;}if(!oldest)return;drop(oldest);}}
   function stored(state,decoded,rate){
     // V8 learns of the samples only once script has asked for them: without this a dropped track waits for a garbage
-    // collection nothing else asks for (Chromium: twelve decodes of a 6-minute track kept 1.6 GB, none of it freed).
+    // collection nothing else asks for (Chromium otherwise keeps every dropped track's samples).
     for(let c=0;c<(decoded?.numberOfChannels||0);c++)decoded.getChannelData?.(c);
     state.pending=false;state.decoded=decoded;if(buffers.get(state.id)!==state)return decoded;
     state.bytes=count(decoded,rate);held+=state.bytes;state.used=now();stats.decodes++;if(state.dropped)stats.again++;trim(state);return decoded;}

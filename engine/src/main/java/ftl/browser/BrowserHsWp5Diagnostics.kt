@@ -7,9 +7,9 @@ import xyz.znix.xftl.hs.HS
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * WP5 core-systems probe (`hsRuntimeProbe("wp5-sys <lua>")`): the oracle's authored probe script run against the MV
- * Kestrel's start state, paused. Rows are the script's `WP5_SYS:` print; Lua errors are returned as `ERR|...` rows.
- * Diagnostics only; the random streams are restored afterwards.
+ * Core-systems probe (`hsRuntimeProbe("wp5-sys <lua>")`): an authored Lua script, compared with a recorded run of the
+ * original, run against the MV Kestrel's start state, paused. Rows are the script's `WP5_SYS:` print; Lua errors are
+ * returned as `ERR|...` rows. Diagnostics only; the random streams are restored afterwards.
  */
 object BrowserHsWp5Diagnostics {
     fun systems(main: MainGame, container: GameContainer, script: String, entry: String): String {

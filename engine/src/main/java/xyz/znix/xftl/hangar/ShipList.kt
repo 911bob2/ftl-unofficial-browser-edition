@@ -184,7 +184,7 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
         val hovered=if(tutorial!=null) null else cellAt(state.mousePos.x,state.mousePos.y)
         // On touch the hangar's ship stays highlighted, and its text or the tapped card's shows without a finger down.
         val shown=if(touch && tutorial==null) cells().firstOrNull { ship(it)?.name==state.selectedShipId } else null
-        // Hyperspace draws the ship cards and the filter box after the original list, over its tutorial box (oracle ph-w1).
+        // Hyperspace draws the ship cards and the filter box after the original list, over its tutorial box (as in the original).
         val tutorialUnder=hs && !touch
         if (tutorialUnder) tutorial?.draw(g)
         cells().forEach { cell ->
@@ -293,8 +293,8 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
     }
 
     private fun drawTabFrame() {
-        // Native00529940 stretches the shared frame's one-pixel strips, retaining
-        // its12px caps and24px dividers. The button fills sit3px inside it.
+        // Native 0x00529940 stretches the shared frame's one-pixel strips, retaining
+        // its 12px caps and 24px dividers. The button fills sit 3px inside it.
         val img=state.getImg("img/customizeUI/type_button_frame.png")
         var x=682f
         fun segment(width: Int, left: Int, right: Int) {

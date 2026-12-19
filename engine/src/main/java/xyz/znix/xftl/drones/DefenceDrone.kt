@@ -170,7 +170,7 @@ class DefenceDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false) {
         }
 
         // Defense Scrambler (DEFENSE_SCRAMBLER): when the ship we're
-        // defending against has it, ShipManager::SetTargetShip (0x4a2b30)
+        // defending against has it, ShipManager::SetTarget (0x4a2b30)
         // flags our drones and DefenseDrone's aiming (0x4277b0) just keeps
         // turning to random angles without targeting anything.
         if (ownerShip.sys.getEnemyOf(ownerShip)?.hasAugment(AugmentBlueprint.DEFENSE_SCRAMBLER) == true) {
@@ -187,7 +187,7 @@ class DefenceDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false) {
             aim(dt)
 
         // The shot itself comes from GetNextProjectile (0x429ee0), which SpaceManager runs for every drone after the
-        // projectile loop ([nativeNextProjectile]; native 1.6.14 drone-order probe 3: defence lasers are made there).
+        // projectile loop ([nativeNextProjectile]; in native 1.6.14 defence lasers are made there).
         if (fireReady && aimPoint != null) {
             val b = body
             if (b != null && DroneRuntime.loopsInSpace(b)) firePending = true else fire()
@@ -330,7 +330,7 @@ class DefenceDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false) {
     /**
      * The aiming part of DefenseDrone's loop (0x4277b0).
      *
-     * The target is led (intercept time from FUN_005ca6f0) and the point is
+     * The target is led (intercept time from 0x005ca6f0) and the point is
      * stored back, so a target that is not refreshed keeps being extrapolated.
      * If the lead point leaves the -150..450 box on either axis, or the gun
      * has not finished turning to it, the aim point is dropped; otherwise the
@@ -347,7 +347,7 @@ class DefenceDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false) {
         val vy = aimVelocity.yf
         val shotSpeed = weaponSpeed.f
 
-        // FUN_005ca6f0: solves |p + v*t| = s*t, returning the earlier root,
+        // 0x005ca6f0: solves |p + v*t| = s*t, returning the earlier root,
         // or a negative time with no solution.
         val c = dx * dx + dy * dy
         val b = 2 * (dx * vx + dy * vy)
@@ -387,7 +387,7 @@ class DefenceDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false) {
     }
 
     /**
-     * FUN_00427460: turn the gun towards the goal at 30 degrees per speed
+     * 0x00427460: turn the gun towards the goal at 30 degrees per speed
      * factor unit (so 480 degrees per second), the short way round, and snap
      * onto it when within a step. Returns true when the gun is on the goal.
      */
@@ -535,7 +535,7 @@ class DefenceDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false) {
         override val collisionsEnabled: Boolean get() = !fake
 
         // A LaserBlast: SpaceManager's projectile loop moves it, so the laser GetNextProjectile hands over after that
-        // loop first moves in the next frame's loop (native 1.6.14 drone-order probe 5), not in this frame's ship update.
+        // loop first moves in the next frame's loop (as in native 1.6.14), not in this frame's ship update.
         override val updatesInProjectileLoop: Boolean get() = true
 
         init {

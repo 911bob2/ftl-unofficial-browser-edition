@@ -10,8 +10,8 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Player report 201 (release 2.2.x): a ship without a starting crew ended its run at once with "Your crew is dead".
- * The original's rule, each part against the decompilation:
+ * A ship without a starting crew must not end its run at once with "Your crew is dead".
+ * The original's rule:
  * - ShipManager::AddInitialCrew (1.6.14 0x4ae2f0, 1.6.9 0x4a3610) sets bAutomated (ShipManager +0x4d9) when the
  *   blueprint gave it no crew, for the player's ship as for any; nothing but Hyperspace's crew list and its
  *   `autoShipForce` changes the flag afterwards.
@@ -19,11 +19,11 @@ import xyz.znix.xftl.sys.GameContainer
  *   dead crew, and a crewed ship still loses when its last crew member is dead and no clone bay can bring one back.
  * - ShipManager's crew loop (0x4aa670) starts every system as manned on an automated ship (bManned, +0x45): it has
  *   a pilot (full dodge, the FTL drive charges), its systems take the manning boost and repair themselves.
- * Two neighbours (201b): the crew screen's Dismiss needs more than one crew member ([dismissNeedsTwoCrew]), and
+ * Two related rules: the crew screen's Dismiss needs more than one crew member ([dismissNeedsTwoCrew]), and
  * Hyperspace gives an automated ship without crew a crew member when a random one is asked for ([autoShipRandomCrew]).
  */
 internal object GameplayParityCrewlessChecks {
-    /** Above this many player ships [everyPlayerShipStarts] leaves the full list to the ships job. */
+    /** Above this many player ships [everyPlayerShipStarts] leaves the full list to tests/hs-ships.mjs. */
     private const val ALL_SHIPS_LIMIT = 60
 
     private const val DT = 0.05f
@@ -77,8 +77,8 @@ internal object GameplayParityCrewlessChecks {
     internal class AfterStart(@JvmField val over: String?, @JvmField val ownCrewAlive: Int, @JvmField val automated: Boolean)
 
     /**
-     * The run that was just started, two seconds after its start boxes are answered. The ships job asks this for every
-     * ship it starts (BrowserHsShipsDiagnostics.start), this job for the ships below.
+     * The run that was just started, two seconds after its start boxes are answered. tests/hs-ships.mjs asks this for
+     * every ship it starts (BrowserHsShipsDiagnostics.start), this check for the ships below.
      */
     internal fun afterStart(main: MainGame, container: GameContainer): AfterStart {
         BrowserDiagnostics.closeBoxes(main, container)
@@ -99,9 +99,9 @@ internal object GameplayParityCrewlessChecks {
      * Player ships (each `PLAYER_SHIP_*` blueprint and every hangar layout) start a run that is not over two seconds
      * after its start boxes are answered; one that starts with no living crew of its own is automated, and the ships
      * the data gives no crew are exactly those. With few ships (vanilla, plain Hyperspace: 30) every one is started
-     * here. With many (Multiverse: 342) this job starts the ships the data gives no crew or an `autoShipForce`, and the
-     * ships job (tests/hs-ships.mjs, hs-ships-F3) asks the same of every ship it starts: 342 more runs in this page
-     * took the job's memory from 4.7 GB to 6.3 GB, its cap (report 201).
+     * here. With many (Multiverse: 342) this check starts the ships the data gives no crew or an `autoShipForce`, and
+     * tests/hs-ships.mjs asks the same of every ship it starts: 342 more runs in this page would
+     * run the page out of memory.
      */
     private fun everyPlayerShipStarts(main: MainGame, container: GameContainer): String {
         val all = BrowserHsShipsDiagnostics.playerShips(main).split('\n').filter { it.isNotEmpty() }
@@ -193,7 +193,7 @@ internal object GameplayParityCrewlessChecks {
         return "an automated ship has no dead crew"
     }
 
-    /** A crewed ship whose crew all die still loses, as before. */
+    /** A crewed ship whose crew all die loses. */
     private fun deadCrewEndsTheRun(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
         check(!state.player.isAutomated && state.player.clonebay == null) { "Set-up: the default ship is automated or has a clone bay" }
@@ -325,12 +325,12 @@ internal object GameplayParityCrewlessChecks {
     }
 
     /**
-     * What the player sees and a script reads of an automated ship's manning (native: Multiverse's Auto-Cruiser, oracle
-     * fix-201 f201-auto; the default ship with bAutomated set, f201-flag): the crew slot of sensors and doors lit
+     * What an automated ship shows of its manning, as in the original on Multiverse's Auto-Cruiser and on an
+     * automated default ship: the crew slot of sensors and doors lit
      * (ShipSystem::RenderPowerBoxes 0x63c310, an active-manning level of 1), no "unmanned" line in a system's tooltip
      * (0x4df760, IsMannedBoost not 0), the FTL button's pilot light on (FTLButton::OnRender 1.6.9 0x5428b0,
      * ShipSystem::Functioning of piloting is bManned and power), sensors and doors one level up with their manned line
-     * (0x4df760: GetEffectivePower, subsystem_manned), and ShipSystem.bManned true for a script. All of them
+     * (0x4df760: GetEffectivePower, subsystem_manned); a script here reads ShipSystem.bManned true. All of them
      * are asked, so one message names every part that is wrong.
      */
     private fun automatedShipShowsItsManning(main: MainGame, container: GameContainer): String {
@@ -463,7 +463,7 @@ internal object GameplayParityCrewlessChecks {
     }
 
     /**
-     * 201b, the crew screen's Dismiss (CrewEquipBox::OnRender 1.6.14 0x544b10 / 1.6.9 0x52f410: deleteButton.SetActive;
+     * The crew screen's Dismiss (CrewEquipBox::OnRender 1.6.14 0x544b10 / 1.6.9 0x52f410: deleteButton.SetActive;
      * MouseClick 0x542af0 / 0x52d440: the same test before bConfirmDelete): active only while
      * CrewMemberFactory::GetPlayerCrewCount is above 1, so the last crew member of a crewed ship cannot be dismissed.
      * Hyperspace's rewrites (CustomCrewManifest.cpp:817, :844) also allow it on an automated ship and for the crew member
@@ -517,7 +517,7 @@ internal object GameplayParityCrewlessChecks {
     }
 
     /**
-     * 201b, Hyperspace's ShipManager::SelectRandomCrew hook (CustomEvents.cpp:6776): a ship that is automated and holds
+     * Hyperspace's ShipManager::SelectRandomCrew hook (CustomEvents.cpp:6776): a ship that is automated and holds
      * none of its own crew first gets AddCrewMemberFromString(GetText("autoship_dismissed_crew_name"), "human", false, 0,
      * false, false), a woman in room 0 who stays. Asked by a script (ShipManager:SelectRandomCrew) and by an event's
      * transformRace (CustomEvents.cpp:3995, :5731, only with playerCrew above 0: crew aboard the enemy here). A crew

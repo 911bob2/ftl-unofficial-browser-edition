@@ -14,9 +14,9 @@ import java.lang.ref.WeakReference
 import java.util.IdentityHashMap
 
 /**
- * A replaced run is not kept alive (O-INFRA-6): DroneRuntime's static per-ship maps held the ships of every run a new
- * game or a loaded save replaced, each with its whole InGameState (map, events, ships), until the new run's first
- * unpaused frame. MainGame.setCurrentState now calls DroneRuntime.runInstalled. The same shared code runs on Android
+ * A replaced run is not kept alive: MainGame.setCurrentState calls DroneRuntime.runInstalled, so DroneRuntime's
+ * per-ship maps drop the ships of a run that a new game or a loaded save replaced (each with its whole InGameState)
+ * before the new run's first unpaused frame. The same shared code runs on Android
  * and in the browser; the browser's check is the vanilla / ae engine modes (BrowserDiagnostics.probe).
  */
 class ReplacedRunsTest {
@@ -85,7 +85,7 @@ class ReplacedRunsTest {
 
     @Test
     fun withoutTheInstallTheMapsKeepEveryRun() {
-        // How the leak looked on the JVM too: the maps alone keep a run reachable when nothing installs the next one.
+        // The control case: with nothing installing the next run, the maps alone keep every joined run reachable.
         DroneRuntime.reset()
         try {
             var first: InGameState? = blank(InGameState::class.java)

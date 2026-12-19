@@ -26,7 +26,7 @@ import kotlin.math.min
 /**
  * Enemy ship generation, a port of ShipGenerator::CreateShip (FTLGame.exe 1.6.14, 0x620fd0) and the parts of
  * WorldManager::CreateShip (0x6149c0) around it. Every random draw comes from [NativeRandom], in the native order,
- * so the same ship-event seed gives the same ship. See docs/ENEMY_GENERATION.md.
+ * so the same ship-event seed gives the same ship.
  */
 class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
     /**
@@ -39,8 +39,8 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
         val rand = NativeRandom
         val easy = difficulty == Difficulty.EASY
 
-        // CreateShip: the level is the argument minus one on easy (uVar9, -1 in easy's first sector); most budgets
-        // use it clamped at zero (uVar13).
+        // CreateShip: the level is the argument minus one on easy (-1 in easy's first sector); most budgets
+        // use it clamped at zero.
         var level = sector + difficulty.sectorOffset
         var levelClamped = level.coerceAtLeast(0)
 
@@ -192,10 +192,9 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
         ship.surrenderHealth = if (spec.surrender != null) surrender else 0
 
         // WorldManager::AddShip (0x613d00; 1.6.9 0x5ee6b0, the same calls) ends WorldManager::CreateShip by aiming the
-        // new ship's space drones at the player and then the player's at the new ship; combat drones draw there (native
-        // traces: two hops per combat drone right after the escape and surrender rolls, the enemy's before the
-        // player's). Hyperspace hooks none of these calls; MV oracle vn-dord (a player COMBAT_1 against MU_AUTO_RIGGER
-        // and MU_GHOST_REBEL_RIGGER, reseeded at GENERATOR_CREATE_SHIP_POST) fits the enemy-first order only.
+        // new ship's space drones at the player and then the player's at the new ship; combat drones draw there: two
+        // hops per combat drone right after the escape and surrender rolls, the enemy's before the player's. Hyperspace
+        // hooks none of these calls.
         ShipConstructionDraws.targetShip(ship)
         (sys.player as Ship?)?.let { ShipConstructionDraws.targetShip(it) }
 
@@ -388,7 +387,7 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
             ship.browserPowerAtCreation(system)
             // Hyperspace's AddSystem hook, after the original made and powered it: up to getTrueSystemStartPower without
             // power or the reactor (the generator pays the level it reads afterwards, ShipGenerator::UpgradeSystem 1.6.9
-            // 0x5f92b0: piVar2[0x15]).
+            // 0x5f92b0).
             if (xyz.znix.xftl.hs.HS.active)
                 system.energyLevels = max(system.energyLevels, xyz.znix.xftl.hs.systems.HsSystemInstall.trueStartPower(slot))
             ShipConstructionDraws.addSystem(ship, slot)
@@ -784,7 +783,7 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
 
     private fun crewCandidatesFor(sys: InGameState, ship: Ship, race: String): List<CrewPick> {
         // Hyperspace's IsCrewFull hook (CustomShips.cpp) answers false for the enemy ship (iShipId 1), so the
-        // generator's members come on top of a long <crew> list: MV oracle MU_MORPH_CRUISER has 14 + 1.
+        // generator's members come on top of a long <crew> list: in Multiverse MU_MORPH_CRUISER has 14 + 1.
         if (!xyz.znix.xftl.hs.HS.active && (ship.crew.size >= MAX_ENEMY_CREW || ship.isAutomated))
             return emptyList()
         if (race == "random")
@@ -834,7 +833,7 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
         for ((i, pick) in picked.withIndex()) {
             diagnosticMark?.invoke("crew")
             // 0x4ae2f0 chooses the room first: a member beyond the priority list draws `random32() % room count`
-            // before 0x4a24a0 draws the name, the timer and the colours (native traces, 14 of 14 members).
+            // before 0x4a24a0 draws the name, the timer and the colours.
             val room: Room? = if (i < present.size) {
                 val id = present[i]
                 if (id == ARTILLERY) {
@@ -918,14 +917,14 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
     }
 
     companion object {
-        /** The last generation step reached (enemies probe: where a build failed); [diagnosticMark] sees each step too. */
+        /** The last generation step reached (diagnostics: where a build failed); [diagnosticMark] sees each step too. */
         @JvmStatic var diagnosticStep = ""
             set(value) { field = value; diagnosticMark?.invoke(value) }
 
-        /** Diagnostics: called at the end of ShipGenerator::CreateShip's part (the events probe's storescan). */
+        /** Diagnostics: called at the end of ShipGenerator::CreateShip's part (`storescan`). */
         @JvmField var diagnosticCreated: ((String) -> Unit)? = null
 
-        /** Diagnostics: named points of a ship's creation (the events probe's storescan). */
+        /** Diagnostics: named points of a ship's creation (`storescan`). */
         @JvmField var diagnosticMark: ((String) -> Unit)? = null
         private const val SYSTEM_COUNT = 16
         private const val DEFAULT_SLOTS = 4

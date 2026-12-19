@@ -10,9 +10,9 @@ import xyz.znix.xftl.shipgen.EnemyShipSpec
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * fix-runtime checks over every enemy ship blueprint (`hsRuntimeProbe("ships [from] [count]")`): each one spawned as
- * the enemy, then its evasion read and a dodge roll made (fullrun D2: no piloting or engines), a path computed to
- * every room of its layout (D3: doors with the same room on both sides) and a few frames updated so its crew AI
+ * Runtime checks over every enemy ship blueprint (`hsRuntimeProbe("ships [from] [count]")`): each one spawned as
+ * the enemy, then its evasion read and a dodge roll made (also ships with no piloting or engines), a path computed to
+ * every room of its layout (also doors with the same room on both sides) and a few frames updated so its crew AI
  * paths. JSON: counts, the layouts with such doors, the ships without piloting or engines and every failure.
  * Diagnostics only; BrowserRandom and NativeRandom are restored afterwards.
  */
@@ -114,7 +114,7 @@ object BrowserHsRuntimeDiagnostics {
 
     private const val RELOAD_HANDLES_SLACK = 64
 
-    /** Replay SpaceManager::SetSun from the stream state captured immediately before its timer draw. */
+    /** Runs SpaceManager::SetSun from a given stream state just before its timer draw. */
     private fun sunTimer(main: MainGame, container: GameContainer, state: String): String {
         val rng = BrowserRandom.snapshot(); val native = NativeRandom.snapshot(); val oldTrace = NativeRandom.trace
         try {
@@ -132,7 +132,7 @@ object BrowserHsRuntimeDiagnostics {
         }
     }
 
-    /** Replay a paused +1 fuel/-3 scrap purchase from a captured native stream state. */
+    /** A paused +1 fuel/-3 scrap purchase from a given stream state, compared with a recorded run of the original. */
     private fun resourceMessages(main: MainGame, container: GameContainer, state: String): String {
         val rng = BrowserRandom.snapshot(); val native = NativeRandom.snapshot(); val oldTrace = NativeRandom.trace
         try {

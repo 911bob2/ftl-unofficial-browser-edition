@@ -1,6 +1,6 @@
 package xyz.znix.xftl.game
 
-/** Official ship/layout rules, verified against the pinned desktop executable. */
+/** Official ship/layout rules, as in desktop FTL 1.6.14. */
 object ShipProgression {
     const val KESTREL = "PLAYER_SHIP_HARD"
     const val ENGI = "PLAYER_SHIP_CIRCLE"

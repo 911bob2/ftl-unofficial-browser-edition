@@ -86,7 +86,7 @@ class Temporal(blueprint: SystemBlueprint) : MainSystem(blueprint) {
      */
     val isLocked: Boolean get() = isIonised || hasPermanentLock || isHackActive
 
-    /** ShipSystem::Functioning for a non-manned system: Powered(), GetEffectivePower() > 0 (FUN_0063a960). */
+    /** ShipSystem::Functioning for a non-manned system: Powered(), GetEffectivePower() > 0 (0x0063a960). */
     val functioning: Boolean get() = powerSupplied > 0
 
     /** IsReady */
@@ -228,8 +228,8 @@ class Temporal(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
     /**
      * Global::GetShipManager(currentShipId) != null: the player's ship, or the enemy WorldManager keeps as
-     * playerShip->enemyShip until the next location, destroyed or not (InGameState.getBrowserRetainedEnemy; HS oracle
-     * wp4-drone-fight: `Hyperspace.ships.enemy` stays set after the kill). So a dilation on a destroyed ship's room runs
+     * playerShip->enemyShip until the next location, destroyed or not (InGameState.getBrowserRetainedEnemy; as in the
+     * original, it stays set after the kill). So a dilation on a destroyed ship's room runs
      * on to its timer's end or the player's jump, as in Hyperspace, after the engine has dropped the ship from play.
      */
     private fun shipManagerPresent(target: Ship): Boolean = target === ship.sys.player || target === ship.sys.browserRetainedEnemy
@@ -324,7 +324,7 @@ class Temporal(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         // ship id and room id, and ImportBattleState puts the room back only on its own ship or current_target, which a
         // load without that ship lacks: the system loads on with no room and its first OnLoop stops it with the
         // cooldown lock (G_->GetShipManager(1) null; StopTimeDilation, AddLock). loadSystem leaves currentRoom null and
-        // update() does the same. Release 2.2.5 threw here ("Unregistered object", the game stopped).
+        // update() does the same.
         currentRoom?.takeIf { refs.isRegistered(it.ship) }?.let { SaveUtil.addRoomRef(elem, "target", refs, it) }
     }
 

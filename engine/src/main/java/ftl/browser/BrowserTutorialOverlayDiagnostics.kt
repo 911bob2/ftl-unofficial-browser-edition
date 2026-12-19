@@ -7,7 +7,7 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
 
 /** UI coverage with explicit controller observations. Native transition setup
- * and a complete playable tutorial are separate acceptance requirements. */
+ * and a complete playable tutorial are checked elsewhere. */
 object BrowserTutorialOverlayDiagnostics {
     fun run(main: MainGame, container: GameContainer, graphics: Graphics) {
         val profile = main.profile
@@ -102,8 +102,8 @@ object BrowserTutorialOverlayDiagnostics {
                 check(pulse.arrowAlpha == 1f) { "BrowserTutorialOverlayDiagnostics.kt:100" }
                 pulse.update(.375f)
                 check(pulse.arrowAlpha == 0f) { "BrowserTutorialOverlayDiagnostics.kt:102" }
-                // These samples are derived from native GetAlphaLevel, not a
-                // screenshot guess. Wrong weapon slots must never receive it.
+                // These samples follow native GetAlphaLevel.
+                // Wrong weapon slots must never receive it.
                 pulse.updateWeapon(.375f)
                 for (slot in 0..3)
                     check(pulse.weaponAlpha(slot) == if (slot == expectedFlash) 1f else 0f) { "BrowserTutorialOverlayDiagnostics.kt:107" }
@@ -147,7 +147,7 @@ object BrowserTutorialOverlayDiagnostics {
                         "Continue texture glow became a clickable button at ${step.id}"
                     }
                 }
-                // Check actual private instruction text at the native font metrics.
+                // The real instruction text from the game data, at the native font metrics.
                 check(BrowserTutorialOverlay.INSTRUCTION_FONT_NAME == "JustinFont11Bold") { "BrowserTutorialOverlayDiagnostics.kt:149" }
                 check(BrowserTutorialOverlay.TEXT_BASELINE_OFFSET == 12 && BrowserTutorialOverlay.TEXT_LINE_SPACING == 20) { "BrowserTutorialOverlayDiagnostics.kt:150" }
                 val instructionFont = state.content.getFont("JustinFont11Bold")

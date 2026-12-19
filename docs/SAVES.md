@@ -1,7 +1,7 @@
 # Saves: offline-first model, sync and locks (save model 3)
 
-Status: design 2026-10-29; the website client is implemented (2026-10-30, "Browser client" below); since 2026-10-30 a save holds its profile (save model 3). Replaces the single cloud save with slots, the browser-only modded saves and the
-pause-on-disconnect behaviour described in [MODS.md](MODS.md) ("Saves") and [WEBSITE.md](WEBSITE.md). The same rules
+A save holds its profile (save model 3); the website client is described in "Browser client" below. See also
+[MODS.md](MODS.md) ("Saves") and [WEBSITE.md](WEBSITE.md). The same rules
 hold in the browser and in the Android app ([ANDROID.md](ANDROID.md)); they are written once in Kotlin
 (`savecore/`, compiled into the app and by TeaVM into `savecore.js` for the website) and tested against shared JSON
 vectors (`savecore/vectors/`).
@@ -33,11 +33,11 @@ vectors (`savecore/vectors/`).
 | `revision` | cloud revision (server counter, `If-Match`); 0 before the first upload |
 | `sync` | device only: `base` (cloud revision this copy derives from), `dirty`, `status` (below) |
 
-The **mod-set hash** stays sha256 of `{"loader":1,"mods":[archive sha256 in order]}` (unchanged, so existing modded
-saves keep their setup). `vanilla` saves have an empty mod list.
+The **mod-set hash** is sha256 of `{"loader":1,"mods":[archive sha256 in order]}`, the same as for modded saves
+from before save model 3, so they keep their setup. `vanilla` saves have an empty mod list.
 
-**A new save** starts like a fresh install: only the default unlocks (the Hyperspace "Transfer vanilla progress?" question
-is gone with the shared profile). When a run ends, the next run starts in the same save and keeps its unlocks. Starting a
+**A new save** starts like a fresh install: only the default unlocks (a save has no shared profile, so there is no Hyperspace "Transfer vanilla progress?"
+question). When a run ends, the next run starts in the same save and keeps its unlocks. Starting a
 new run while one is active replaces it, after the original's warning.
 
 **Settings are not part of a save**: language, volumes, hotkeys and options belong to the device (the original's
@@ -57,7 +57,7 @@ device. Browser: localStorage `ftl-settings`; Android: `settings.xml`. The engin
 | clean, base < cloud revision | newer | `behind` | fetch the cloud copy (nothing to lose) |
 | dirty, base < cloud revision | newer | `conflict` | **ask**: "Use the cloud copy" (this device's unsynced progress is discarded) or "Keep this device's copy" (overwrites the cloud; needs the lock) |
 | any | deleted on another device | `deleted` | clean: remove here; dirty: ask "Upload again" or "Delete here too" |
-| none | exists | `cloud` | listed; the run downloads when the save is played or "Keep on this device" is on |
+| none | exists | `cloud` | listed; the run downloads when the save is played |
 
 The run and the profile are one unit under one revision and one lock: either one changing makes the save dirty, and a
 conflict or Override lock keeps **one whole copy**, so the discarded device also loses the unlocks it earned since its last
@@ -70,8 +70,8 @@ or app still unanswered, or the device copy when nothing was written since), the
 written here since uploads (savecore `Sync.ownWrite`, `web/sync.mjs`, `SyncEngine.kt`). A copy another device wrote
 still asks. The account's copy is fetched once per revision for this check.
 
-A signed-out or local-only player has only `local` saves. **Enable cloud saves** uploads all of them (the migration
-path for today's local-only saves).
+A signed-out or local-only player has only `local` saves. **Enable cloud saves** uploads all of them (the way local-only saves
+move into an account).
 
 ## Locks
 
@@ -81,11 +81,11 @@ A lock names its **holder instance**: one per running game (a browser tab keeps 
 
 - **Play** takes the lock (`POST /api/saves/{id}/lock`). Free, or already held by this instance: granted.
 - Held elsewhere: the save shows **"In use on Pixel 8 · last seen 14:05"** with **Override lock**. The dialog warns:
-  "Pixel 8 may have progress and unlocks that have not synced yet. Overriding discards them; nothing is kept." Overriding transfers
+  "Overriding discards any progress and unlocks on Pixel 8 that have not synced." Overriding transfers
   the lock at once (the server records who overrode whom and when).
 - **Save and close** uploads the last save and releases the lock. Closing a tab or the app without it keeps the lock.
 - An **overridden instance** learns on its next contact (upload, heartbeat or lock refresh: `409 lock_overridden`).
-  It stops the game, discards its unsynced progress (no copy is kept, by decision) and says
+  It stops the game, discards its unsynced progress (no copy is kept) and says
   "This save was taken over on Pixel 8 at 14:05. Progress and unlocks since your last sync were discarded."
 - Offline play needs no lock. On reconnect the device takes the lock if it is free; if another instance holds it, the
   player sees the lock with Override, or chooses "Use the cloud copy".
@@ -107,7 +107,7 @@ is relaxed. Requests carry `X-FTL-Instance` (instance id) and `X-FTL-Device` (`p
 | `POST /api/saves/{id}/unlock` | release (holder only) |
 | `GET /api/saves/{id}/snapshots`, `GET …/snapshots/{rev}`, `POST …/snapshots/{rev}/restore` | recovery snapshots of every save, the last 10 each; restore needs the lock |
 
-Limits: 30 saves, 10 snapshots per save, 16 MiB per run, 4 MiB per profile, **256 MiB per account** in total (runs,
+Limits: 30 saves, 10 snapshots per save, 16 Mi characters per run, 4 Mi characters per profile, **256 MiB per account** in total (runs,
 profiles, metadata and snapshots, which hold both), 300 save writes a minute per account (`429`), the newest 500 tombstones
 per account and 20 unanswered overrides per save. Checks stay structural (`SaveValidation`: root element, size, depth, no
 DTD; a profile also has at most 100 000 elements and 256 attributes per element). Custom mod archives never reach the
@@ -148,7 +148,7 @@ Wire details (server: `server/CloudSaves.cs`, `server/SavesMigration.cs`; tests:
 - **Server**, once at startup: a SQLite backup to `/data/backups/pre-saves2-<UTC>` first, then per account the
   active slot (`PlayerSave`) and every parked slot (`SaveSlots`) become saves (setup `vanilla`, names kept), the shared
   profile becomes the `vanilla` profile, and existing snapshots stay with the save that was active. The old tables are
-  kept read-only until a later release; `/api/saves/current` and `/api/saves/slots*` answer `410 saves_v2` ("Reload
+  kept read-only; `/api/saves/current` and `/api/saves/slots*` answer `410 saves_v2` ("Reload
   the page").
 - **Server, profile into the saves**, once at startup after that (flag `saves-profiles-merged`; backup
   `/data/backups/pre-saves3-<UTC>`): each save gets a copy of its setup's old profile and one new revision, so a device
@@ -170,7 +170,7 @@ Wire details (server: `server/CloudSaves.cs`, `server/SavesMigration.cs`; tests:
   (or "Recovered progress"). A copy
   of the old data is stored first; the old stores are left untouched and the Saves page offers "Download the old
   saves" and "Remove the old saves".
-- The play lease endpoints (`/api/play-lease/*`) go away with the per-account lease.
+- The play lease endpoints (`/api/play-lease/*`) answer `410 saves_v2`.
 
 ## Browser client
 
@@ -184,7 +184,7 @@ Modules (all rules come from `savecore.js`, served at `/savecore/savecore.js` an
 | `web/game-session.mjs` | One running game: every engine save goes to the device store in order; saves that arrive while a write waits join it (the newest run and the newest profile, in one store update), so a burst of saves holds one copy of each; a failed write keeps the game running and is retried by the next save; a tab closed with a write still queued keeps it in localStorage `ftl-save-flush` for the next start. |
 | `web/save-service.mjs`, `web/saves-ui.mjs`, `web/dialogs.mjs` | The list rows, New save, backups (`{schema: 3, kind: "ftl-save"}` with run and profile; schema 2 imports without a profile, old schema 1 backups as a save without mods; a recovery snapshot's Download is the same schema 3 file with the snapshot's profile), the questions in the page's own dialogs (no `prompt`/`confirm`/`alert`). |
 | `web/save-words.mjs` | The words of the save questions and notes (lock, override, changed in two places, taken over, deleted elsewhere, delete, restore, not synced, the limit), the Android launcher's too (`SaveWords.kt`; `SaveWordsTest` keeps them equal). They say "this device" on both. |
-| `web/old-saves.mjs` | The migration below; a copy of all old data is stored first (`state` `old-saves-backup`). |
+| `web/old-saves.mjs` | The migration above; a copy of all old data is stored first (`state` `old-saves-backup`). |
 
 - **Tabs.** A running game holds the Web Lock `ftl-play:<account>:<id>`. Play in another tab sees it ("In use on
   another tab of this browser", also for a game that started offline) and Override steals it: the first tab stops at
@@ -250,12 +250,13 @@ the prefix); Steam Cloud keeps the same files there.
   WorldManager::SaveGame) is read to its end, and each weapon of both ships keeps its charge (ProjectileFactory
   cooldown) and the player's weapons stay armed as saved. When shots or an asteroid field are in flight, the tail is
   found as the one place from which the battle states, the ships' ints and BossShip's list end the file exactly; a
-  tail that does not read (a volley queued, an unknown drone) starts the fight uncharged as before.
+  tail that does not read (a volley queued, an unknown drone) starts the fight uncharged.
 - **What does not carry over.** Dead crew waiting in the clonebay; the state of a Hyperspace run's ship in mid-fight;
-  of the fight in progress (any run's tail holds them): shots and asteroids in flight, the enemy AI's timers, drones in
-  flight, hacking and mind control timers, the weapons' charge in a Hyperspace run (its tail is not read); Hyperspace custom stores (the beacon keeps a store), background objects, temporal
+  from the fight in progress, although every run's tail holds them: shots and asteroids in flight, the enemy AI's
+  timers, drones in flight, hacking and mind control timers, and in a Hyperspace run (whose tail is not read) the
+  weapons' charge; Hyperspace custom stores (the beacon keeps a store), background objects, temporal
   and custom system state, crew power cooldowns; crystal lockdown shards (the run is refused). Scores keep the player's score
-  as the scrap that gives it. FTL Profile Editor (Vhati, GPL-2.0) was read for the format; no code from it is used.
+  as the scrap that gives it. The format follows FTL Profile Editor's description (Vhati, GPL-2.0); no code from it is used.
 
 ## Save revision and migrations
 
@@ -273,20 +274,17 @@ A run imported from the original game is not migrated: it is the original file i
 never sees; the run the engine writes after the conversion is of the current revision. The profile has no revision; no
 migration needs one.
 
-To add a migration: one function in `SaveMigrations` that repairs one named defect of a named release, changes nothing
-else, may run twice, and returns the line for the debug log; add it to `ALL` with the next number and raise `CURRENT`
-to it. Give it a check in `GameplayParitySaveMigrationChecks` that loads a run written without the newer revision.
+Each migration is one function in `SaveMigrations` that repairs one named defect of a named release, changes nothing
+else, may run twice, and returns the line for the debug log; `ALL` lists them by number and `CURRENT` is the last.
+Each has a check in `GameplayParitySaveMigrationChecks` that loads a run written without the newer revision.
 
 | Revision | Migration | Repairs |
 | --- | --- | --- |
-| 1 | `freeUnheldMindControl` | Release 2.1.1, report HS105: under Hyperspace a crew member that died mind controlled came back from the clone bay still marked, on the enemy's side for good. A crew member marked as mind controlled while no mind control system of the player's ship or the ship at the beacon holds it (lists it, with its control period running) is released as a system releases it; a body waiting in a clone bay loses the mark. One that a system holds stays with the system. |
+| 1 | `freeUnheldMindControl` | Release 2.1.1: under Hyperspace a crew member that died mind controlled came back from the clone bay still marked, on the enemy's side for good. A crew member marked as mind controlled while no mind control system of the player's ship or the ship at the beacon holds it (lists it, with its control period running) is released as a system releases it; a body waiting in a clone bay loses the mark. One that a system holds stays with the system. |
 | 2 | `freeMindControlOfShipsGone` | Release 2.2.3: under Hyperspace a crew member of the player's that the enemy's mind control system held kept the mark when that ship was destroyed or the player's ship jumped away from it (the original releases it in MindSystem::ShipDestroyed, 1.6.14 0x62f860, from ShipManager::OnLoop and WorldManager::ClearLocation). The same repair as revision 1, on runs of revision 1. |
 | 3 | `dropFightTargetsNotSaved` | Release 2.2.4 and earlier: a boarding drone's body aboard the player's ship stayed in its crew list after its own ship was destroyed or jumped away, until its next update; the event box's autosave came first and gave the body an ID without writing it, and a crew member fighting it named it as its target, so the run stopped loading ("Missing object for ID: 'drone_battle2:7'", Multiverse). Such a fight target is read as none while the run is read (`RefLoader.asyncResolveIfSaved`, in a run of any revision; the reference cannot wait for a migration); this step lists what was dropped. The crew member picks a target in its next combat update, and the body is not in the run, as in the original (a crew drone's body is written only with its pod, in a ship that is saved; no fight target is saved). New saves write neither (`Ship.saveToXML`, `AbstractCrew.saveToXML`). |
 
-Not every save fault needs a migration. Release 2.2.5 stopped the game when an enemy was destroyed while the player's
-temporal system dilated one of its rooms: the autosave named that room, and the destroyed ship is not in the save
-("Unregistered object"). That save threw before anything was written (`MainGame.writeRunSave`), so no run holds such a
-reference and the save revision stays 3. Every writer of a ship or room reference checks that the save
+A save never names a destroyed ship, or a room of one, so no migration is needed for it. Every writer of a ship or room reference checks that the save
 holds that ship (`ObjectRefs.isRegistered`): the player, the beacons' ships, the flagship and a crew-killed enemy
 that is not destroyed. A destroyed enemy (also one crew-killed first, while it explodes) and one that escaped are not
 held, and what aimed at them is not written: the temporal target (the system loads on and stops in its first loop
@@ -301,7 +299,7 @@ a reload of a run saved meanwhile (the departure is saved towards its own room).
 
 - A save that names content the loaded game files lack (an item, crew race, augment or ship of a missing mod) loads
   with that item dropped and a notice listing what was dropped; it never crashes.
-- Saves stay backward compatible: an older build loads a newer run (it ignores what it does not know, the save
+- Saves are compatible both ways: an older build loads a newer run (it ignores what it does not know, the save
   revision above included), and a newer build repairs an older run through its migrations. Metadata lives beside the
   run, not inside it.
 - The ship at the beacon is saved whenever there is one and it is not destroyed, hostile or not, with crew or none, as
@@ -319,8 +317,7 @@ a reload of a run saved meanwhile (the departure is saved towards its own room).
   goes on leaving), the flagship's surge timer and goal (BossShip::LoadBoss draws a goal and then sets the saved one
   back, TimerHelper::SetMaxTime). Windows (store, map, ship) come back closed; an open event box comes back open.
 - The original deletes `continue.sav` as Continue reads it (FileHelper::deleteFile in WorldManager::LoadGame) and has no
-  run until its next save; the engine keeps the save, so a crash right after Continue loses nothing (choice S2-C1 in
-  `.build/hs/reports/DECISIONS.md`).
+  run until its next save; the engine keeps the save, so a crash right after Continue loses nothing.
 - The random streams are saved with the run and restored after the load, so a reloaded run goes on as it would have
   without the reload. The original does not save its stream; its generators (sector, beacon events, ships, stores)
   reseed from saved seeds, so what they make is the same either way, and only live draws (combat, crew AI) differ.

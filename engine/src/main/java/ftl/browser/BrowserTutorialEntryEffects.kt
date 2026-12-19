@@ -6,7 +6,7 @@ import xyz.znix.xftl.crew.LivingCrewInfo
 import xyz.znix.xftl.game.InGameState
 import xyz.znix.xftl.weapons.Damage
 
-/** Confirmed non-event effects on entering a lesson (native AdvanceState
+/** Non-event effects on entering a lesson (native AdvanceState
  * 0x00415720). Session-owned history survives replacement combat states. */
 class BrowserTutorialEntryEffects(private val adapter: BrowserTutorialAdapter) {
     private val appliedSteps = mutableSetOf<String>()

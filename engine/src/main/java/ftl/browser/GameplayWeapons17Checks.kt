@@ -12,7 +12,7 @@ import xyz.znix.xftl.weapons.AbstractWeaponInstance
 import xyz.znix.xftl.weapons.Damage
 
 /**
- * Round 17 (Android weapon reports): weapons that would not take power, a queued shot that did not fire, the ship
+ * Weapons that must take power, a queued shot that must fire, the ship
  * unlock popup with no image, and the neutral ship after a reload. Every case runs on its own; the failures are listed
  * together.
  */
@@ -94,7 +94,7 @@ internal object GameplayWeapons17Checks {
     /**
      * WeaponControl::OnLoop (1.6.14 0x56c1a0) disarms the armed weapon once its box is not powered; SelectArmament
      * (0x569290) on an unpowered box disarms and powers it. A touch tap on a weapon that lost its power while armed
-     * used to reach the armed weapon's autofire / disarm steps (touchSlotClick) and never power it.
+     * powers it instead of stopping at the armed weapon's autofire / disarm steps (touchSlotClick).
      */
     private fun armedDepowered(main: MainGame, container: GameContainer): String {
         val state = fixture(main, container)
@@ -299,8 +299,8 @@ internal object GameplayWeapons17Checks {
 
     /**
      * Events whose ship comes neutral (`<ship load hostile="false">`): the ship is there and still neutral after a
-     * save and load, with the box open and after it (the original's save keeps the ship's hostile flag: native-capture
-     * st-van-c1, a neutral Pirate Interceptor).
+     * save and load, with the box open and after it (the original's save keeps the ship's hostile flag:
+     * a neutral Pirate Interceptor).
      */
     private fun neutralShips(main: MainGame, container: GameContainer): String {
         val probe = BrowserGameplayParityDiagnostics.fresh(main, container)

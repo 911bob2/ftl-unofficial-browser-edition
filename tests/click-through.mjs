@@ -4,7 +4,7 @@ import {hangMs} from './lib/hang.mjs';
 // FTL_HS_MOD_SESSION, as for console.mjs). Each case closes or replaces a window or screen with a press over something
 // that acts on a click and checks that thing did not act:
 // - the title menu's options: Close, clicked where a menu button lies under it, then Close held, dragged onto each menu
-//   button and let go there (the release used to reach the menu, which acted on the release);
+//   button and let go there;
 // - the title menus act on the press, as the original's (MainMenu::MouseClick; MainMenu::MouseUp only lets go of the
 //   options' sliders): a menu button, the statistics' Back and the hangar's List each pressed and let go elsewhere;
 // - Game Over: Main Menu and Hangar held and let go on the next screen's buttons (the main menu's, the hangar's ship
@@ -73,7 +73,7 @@ try{
  const menu=(await snapshot()).buttons;console.log('menu buttons '+JSON.stringify(menu));
  const openOptions=async()=>{await click(...centre(menu.options));await state('SettingsMenuState');const s=await snapshot();assert.equal(s.window,'OptionsWindow');return s.close;};
  let close=await openOptions();console.log('Close '+JSON.stringify(close));
- // Close where a menu button is under it, if one is (the user's case: Tutorial under Close).
+ // Close where a menu button is under it, if one is (Tutorial under Close, for one).
  let point=centre(close),hit=null;
  for(let y=close.y+2;y<close.y+close.height-2&&!hit;y+=2)for(let x=close.x+2;x<close.x+close.width-2;x+=2){const b=under(menu,x,y);if(b&&b!=='quit'){point=[x,y];hit=b;break;}}
  console.log('Close at '+point+' over '+(hit??'no menu button'));

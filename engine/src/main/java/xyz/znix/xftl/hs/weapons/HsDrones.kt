@@ -40,7 +40,7 @@ object HsDrones {
         val dodge = drone.collisionDodge * 10 - (HsDamage.current?.droneAccuracyMod ?: 0)
         val roll = HsWeapons.r32() % 100
         // random32 is unsigned: C++ promotes a negative signed threshold to a large unsigned value.
-        // Thus accuracy above dodge causes a guaranteed miss, not a clamp to zero (oracle pod probe).
+        // Thus accuracy above dodge causes a guaranteed miss, not a clamp to zero (as in the original).
         if (dodge < 0 || roll < dodge) {
             val owner = drone.collisionOwner
             val space = if (HsWeapons.shipId(owner) == drone.collisionSpaceId) owner else owner.sys.getEnemyOf(owner)
@@ -116,7 +116,7 @@ object HsDrones {
      * A `<drones><drone>` definition. [hasAbility]/[abilityAi] are `<ability ai="systems|systems_power|heal|enemies">`
      * (DroneAbilityDefinition): HS 1.23.2 only builds an AbilityDrone from it in CreateBoarderDrone, a stub whose
      * ability timer never runs, whose BlockRoom room is never set and whose OnLoop writes an animation status through
-     * the wrong pointer, so the engine reads the fields and gives them no behaviour (parity sweep C4, O-M2-3).
+     * the wrong pointer, so the engine reads the fields and gives them no behaviour.
      */
     class CustomDrone(val name: String, val crewBlueprint: String, val tooltipName: String,
                       val hasAbility: Boolean = false, val abilityAi: String? = null)

@@ -37,8 +37,8 @@ import kotlin.random.Random
 
 class DebugCommands(console: DebugConsole) : ConsoleCommandProvider(console) {
     // Explicit calls retain command methods in TeaVM and avoid JVM reflection.
-    // The commands that shared a name with a Hyperspace or original one are renamed (ConsoleRegistry.RENAMED); scrap,
-    // fuel, missiles, drones and crew did what those do and went (ConsoleRegistry.FOLDED).
+    // Our commands whose name is a Hyperspace or original one's answer to other names (ConsoleRegistry.RENAMED); scrap,
+    // fuel, missiles, drones and crew run those commands (ConsoleRegistry.FOLDED).
     @Suppress("UNCHECKED_CAST")
     override val commands: List<DebugConsole.Cmd> = listOf(
         DebugConsole.Cmd("dev-rich", listOf(), false, { cmdRich() }, "Set scrap to 5000 and fuel, drone parts and missiles to 99", group = ConsoleRegistry.Groups.RESOURCES),
@@ -54,13 +54,13 @@ class DebugCommands(console: DebugConsole) : ConsoleCommandProvider(console) {
         DebugConsole.Cmd("boarder", listOf(DebugConsole.CmdParameter(BlueprintTypeProcessor(CrewBlueprint::class.java), "race")), false, { a -> cmdBoarder(a[0] as CrewBlueprint) }, "Spawn a hostile intruder on the player ship, same args as 'CREW'", group = ConsoleRegistry.Groups.ENEMY, examples = listOf("boarder mantis")),
         DebugConsole.Cmd("skills", listOf(), false, { cmdSkills() }, "Edit the crew's skills", group = ConsoleRegistry.Groups.GEAR),
         DebugConsole.Cmd("dev-kill", listOf(), false, { cmdKill() }, "Destroy the enemy ship (100 hull damage, then 0 hull)", group = ConsoleRegistry.Groups.ENEMY),
-        DebugConsole.Cmd("killcrew", listOf(), false, { cmdKillCrew() }, "Kill one all of your crewmembers", group = ConsoleRegistry.Groups.GEAR),
+        DebugConsole.Cmd("killcrew", listOf(), false, { cmdKillCrew() }, "Kill one or all of your crew members", group = ConsoleRegistry.Groups.GEAR),
         DebugConsole.Cmd("sectors", listOf(), false, { cmdSectors() }, "Open the sector map, regardless of the current beacon", group = ConsoleRegistry.Groups.WORLD),
         DebugConsole.Cmd("boss", listOf(), false, { cmdBoss() }, "Spawn the sector boss (flagship) at the current beacon", group = ConsoleRegistry.Groups.ENEMY),
         DebugConsole.Cmd("kill-ecrew", listOf(), false, { cmdKillEnemyCrew() }, "Kill all crew aboard the enemy ship (including any boarding you)", group = ConsoleRegistry.Groups.ENEMY),
         DebugConsole.Cmd("system", listOf(DebugConsole.CmdParameter(SystemArgCompleter, "name")), false, { a -> cmdSystem(a[0] as String) }, "Unlock a system on the current ship, or 'list' or 'all'", group = ConsoleRegistry.Groups.SHIP, examples = listOf("system list", "system all", "system cloaking")),
         DebugConsole.Cmd("spawn-ship", listOf(DebugConsole.CmdParameter(EnemyShipSpecProcessor, "spec"), DebugConsole.CmdParameter(StringTypeProcessor, "difficulty/seed")), false, { a -> cmdSpawnShip(a[0] as EnemyShipSpec, a[1] as String) }, "Spawn an enemy ship directly from a seed", group = ConsoleRegistry.Groups.ENEMY, examples = listOf("spawn-ship PIRATE_INTERCEPTOR 3.normal")),
-        DebugConsole.Cmd("enemy-weapon", listOf(), true, { a -> cmdEnemyWeapon(a[0] as List<String>) }, "Add or remove (the the remove argument) an enemy weapon", group = ConsoleRegistry.Groups.ENEMY, examples = listOf("enemy-weapon add", "enemy-weapon clear")),
+        DebugConsole.Cmd("enemy-weapon", listOf(), true, { a -> cmdEnemyWeapon(a[0] as List<String>) }, "Add or remove (with the remove argument) an enemy weapon", group = ConsoleRegistry.Groups.ENEMY, examples = listOf("enemy-weapon add", "enemy-weapon clear")),
         DebugConsole.Cmd("upall", listOf(), false, { cmdUpgradeAll() }, "UPgrade ALL systems on the player ship to the maximum level", group = ConsoleRegistry.Groups.SHIP),
         DebugConsole.Cmd("downall", listOf(), false, { cmdDowngradeAll() }, "Downgrade all systems on the player ship to their starting level", group = ConsoleRegistry.Groups.SHIP),
         DebugConsole.Cmd("set", listOf(DebugConsole.CmdParameter(DebugFlagProcessor, "flag")), false, { a -> cmdSet(a[0] as String) }, "Turn on or off debug flags", group = ConsoleRegistry.Groups.DEV, examples = listOf("set help", "set vis")),
@@ -83,7 +83,7 @@ class DebugCommands(console: DebugConsole) : ConsoleCommandProvider(console) {
         DebugConsole.Cmd("import", listOf(), false, { cmdImport() }, "Choose and import a browser XML checkpoint", group = ConsoleRegistry.Groups.DEV),
         DebugConsole.Cmd("inspect", listOf(), false, { cmdInspect() }, "Inspect current input, UI, weapons, RNG and recording state", group = ConsoleRegistry.Groups.DEV),
         DebugConsole.Cmd("mark", listOf(), false, { cmdMark() }, "Mark an issue in the active diagnostic recording", group = ConsoleRegistry.Groups.DEV),
-        DebugConsole.Cmd("gameover", listOf(DebugConsole.CmdParameter(EnumTypeProcessor(GameOverWindow.Outcome::class.java), "outcome")), false, { a -> cmdGameOver(a[0] as GameOverWindow.Outcome) }, "End the game with the win/loose screen.", group = ConsoleRegistry.Groups.WORLD, examples = listOf("gameover WIN")),
+        DebugConsole.Cmd("gameover", listOf(DebugConsole.CmdParameter(EnumTypeProcessor(GameOverWindow.Outcome::class.java), "outcome")), false, { a -> cmdGameOver(a[0] as GameOverWindow.Outcome) }, "End the game with the win/lose screen.", group = ConsoleRegistry.Groups.WORLD, examples = listOf("gameover WIN")),
         DebugConsole.Cmd("ach-set", listOf(DebugConsole.CmdParameter(AchievementProcessor, "achievement"), DebugConsole.CmdParameter(EnumTypeProcessor(Difficulty::class.java), "difficulty")), false, { a -> cmdAchSet(a[0] as Achievement, a[1] as Difficulty) }, "Set the difficulty an achievement was achieved with", group = ConsoleRegistry.Groups.PROFILE, examples = listOf("ach-set ACH_FULL_ARSENAL HARD")),
         DebugConsole.Cmd("ach-del", listOf(DebugConsole.CmdParameter(AchievementProcessor, "achievement")), false, { a -> cmdAchSet(a[0] as Achievement) }, "Remove an achievement", group = ConsoleRegistry.Groups.PROFILE),
         DebugConsole.Cmd("ship-unlock", listOf(DebugConsole.CmdParameter(ShipFamilyProcessor, "ship"), DebugConsole.CmdParameter(EnumTypeProcessor(Difficulty::class.java), "difficulty")), false, { a -> cmdUnlockShip(a[0] as ShipFamily, a[1] as Difficulty) }, "Set the difficulty a ship family's unlock quest was completed with", group = ConsoleRegistry.Groups.PROFILE, examples = listOf("ship-unlock PLAYER_SHIP_CIRCLE NORMAL")),
@@ -403,7 +403,7 @@ class DebugCommands(console: DebugConsole) : ConsoleCommandProvider(console) {
     }
 
     @ConsoleCommand(name = "killcrew")
-    @CmdHelp("Kill one all of your crewmembers")
+    @CmdHelp("Kill one or all of your crew members")
     private fun cmdKillCrew() {
         val options = ArrayList<Pair<String, () -> Unit>>()
 
@@ -634,7 +634,7 @@ class DebugCommands(console: DebugConsole) : ConsoleCommandProvider(console) {
     }
 
     @ConsoleCommand(name = "enemy-weapon")
-    @CmdHelp("Add or remove (the the remove argument) an enemy weapon")
+    @CmdHelp("Add or remove (with the remove argument) an enemy weapon")
     private fun cmdEnemyWeapon(@CmdVarArg args: List<String>) {
         if (args.size > 1) {
             addLine("Too many arguments - see the 'help' subcommand.")
@@ -1141,7 +1141,7 @@ class DebugCommands(console: DebugConsole) : ConsoleCommandProvider(console) {
     private fun cmdMark() { ftl.browser.BrowserDebug.mark() }
 
     @ConsoleCommand(name = "gameover")
-    @CmdHelp("End the game with the win/loose screen.")
+    @CmdHelp("End the game with the win/lose screen.")
     private fun cmdGameOver(@ParName("outcome") outcome: GameOverWindow.Outcome) {
         game.shipUI.showGameOverScreen(outcome)
     }

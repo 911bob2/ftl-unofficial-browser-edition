@@ -388,7 +388,7 @@ class HsCrewMember(blueprint: CrewBlueprint, animations: Animations, room: Room,
         val e = ex
         val d = def
         e.calculateMaxHealth(d)
-        // fMedbay for this frame: the medbay/nano rate while hurt, 0 at full health (oracle statcrew-powers medbay:10)
+        // fMedbay for this frame: the medbay/nano rate while hurt, 0 at full health
         e.medbayRate = if (health < hsHealthMax) HsCrew.medbayBase(this) else 0f
         if (!hsAnimTeleport) updateHealHs(dt) // OnLoop: no UpdateHealth in the teleport animation state
 

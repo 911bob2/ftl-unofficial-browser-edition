@@ -27,7 +27,7 @@ class WarningFlasher(
     val centred: Boolean = true,
     /**
      * WarningMessage::SetSound (0x005d7a10): played by Start (0x005d7a50) only when the message wasn't running
-     * already. U28's hook - see [startSound].
+     * already. The hook for it - see [startSound].
      */
     val sound: String? = null
 ) {

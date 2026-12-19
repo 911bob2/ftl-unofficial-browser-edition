@@ -61,7 +61,7 @@ class AntiPersonnelDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
     override fun makePawn(room: Room): Pawn = BattlePawn(room)
 
     private inner class BattlePawn(room: Room) : Pawn(room) {
-        // Verified BattleDrone virtuals in the unmodified 1.6.14 executable.
+        // BattleDrone's values in 1.6.14.
         override val vanillaMaxHealth get() = 150f
         override val attackDamageMult get() = hsStat(xyz.znix.xftl.hs.stat.CrewStat.DAMAGE_MULTIPLIER) ?: 1.2f
         override val canFight get() = hsFlag(xyz.znix.xftl.hs.stat.CrewStat.CAN_FIGHT) ?: true

@@ -1,4 +1,4 @@
-// Mod session (PLAN I1): identity of an ordered mod set and the `window.ftlModSession` object the engine reads.
+// Mod session: identity of an ordered mod set and the `window.ftlModSession` object the engine reads.
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8');
 
 export async function sha256Hex(bytes) {

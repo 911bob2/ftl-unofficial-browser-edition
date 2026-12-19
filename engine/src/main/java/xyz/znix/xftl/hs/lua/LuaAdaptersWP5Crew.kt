@@ -17,9 +17,9 @@ import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
 /**
- * WP5 crew systems: every TeleportSystem, MindSystem, CloneSystem and HackingSystem member and method of
+ * Crew systems: every TeleportSystem, MindSystem, CloneSystem and HackingSystem member and method of
  * hyperspace.i, readable and writable as SWIG makes them, plus CrewMember::SetMindControl. Installed after the
- * earlier packages, so the CloneSystem/MindSystem/HackingSystem members registered there are replaced by these.
+ * other adapters, so the CloneSystem/MindSystem/HackingSystem members registered there are replaced by these.
  */
 object LuaAdaptersWP5Crew {
     private fun tp(o: Any?) = o as Teleporter
@@ -139,7 +139,7 @@ object LuaAdaptersWP5Crew {
      * HackingSystem's flags as the native sets them (1.6.14): bBlocked (+0x7a8) the target's super shield, or for the
      * enemy its own jump (ShipManager::OnLoop); bArmed (+0x7a9) the player picking a target (SetArmed); bCanHack (+0x7b8)
      * a hostile target; queuedSystem (+0x7bc) the system picked (StartHacking). The drone, bHacking, currentSystem, effectTimer and
-     * spendDrone stay as WP4 registered them.
+     * spendDrone stay as the drone adapters register them.
      */
     private fun hacking() {
         // bHacking (+0x1c0): the drone is out (set at the launch by HackingSystem::OnLoop 0x62dc80, cleared by StopHacking

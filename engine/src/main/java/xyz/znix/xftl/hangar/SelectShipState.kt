@@ -36,11 +36,11 @@ class SelectShipState(
     previous: SelectShipState? = null
 ) : MainGame.GameState(), xyz.znix.xftl.game.TouchRouter.LiftTargets {
     companion object {
-        // ShipBuilder's family order table (0x0087b660: ids 0,3,4,7,2,5,6,1,9,8),
-        // which the arrows cycle through and the ship list lays out.
         /** The pointer's place when no finger is down: over nothing. */
         private const val LIFTED = -10000
 
+        // ShipBuilder's family order table (0x0087b660: ids 0,3,4,7,2,5,6,1,9,8),
+        // which the arrows cycle through and the ship list lays out.
         val NATIVE_ORDER = listOf("PLAYER_SHIP_HARD", "PLAYER_SHIP_CIRCLE", "PLAYER_SHIP_FED",
             "PLAYER_SHIP_ENERGY", "PLAYER_SHIP_MANTIS", "PLAYER_SHIP_JELLY", "PLAYER_SHIP_ROCK",
             "PLAYER_SHIP_STEALTH", "PLAYER_SHIP_ANAEROBIC", "PLAYER_SHIP_CRYSTAL")
@@ -426,8 +426,8 @@ class SelectShipState(
         val sensors = systems.any { it.type == "sensors" && it.startingPower > 0 }
         if (sensors) return current.rooms.toSet()
         val seen = presentation.crewRooms().toHashSet()
-        // A Slug shows the rooms that share a wall with its own, door or not: native 1.6.14 Stealth C hangar
-        // (ps-s1-starts.json) lights the drone room under the Slug's weapons room, which no door joins.
+        // A Slug shows the rooms that share a wall with its own, door or not: the native 1.6.14 Stealth C hangar
+        // lights the drone room under the Slug's weapons room, which no door joins.
         for (slugRoom in presentation.slugRooms()) {
             for (room in current.rooms) {
                 val sideBySide = (room.x + room.w == slugRoom.x || slugRoom.x + slugRoom.w == room.x) &&
@@ -605,7 +605,7 @@ class SelectShipState(
             val button = shipSelector.byId[id] as UIKitButton
 
             // A family may only list variants that exist as blueprints - e.g.
-            // there's no Crystal or Lanius type C (GitHub issue #108).
+            // there's no Crystal or Lanius type C.
             val variantExists = family?.ships?.getOrNull(idx)?.let { shipId ->
                 ships.any { it.name == shipId } &&
                     // Hyperspace SwitchShip: a custom variant needs its a/b/c flag and must be unlocked.

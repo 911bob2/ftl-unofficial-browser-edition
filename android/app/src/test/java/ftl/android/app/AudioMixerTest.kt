@@ -18,7 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Report 106, "single sounds go silent until the app is restarted": no state of the Android mixer may leave a sound
+ * Single sounds must not go silent until the app is restarted: no state of the Android mixer may leave a sound
  * unplayable for the rest of the game (MixerCore; AudioMixer adds the decoder, the threads and the AudioTrack). The
  * engine asks for a sound's id once and keeps it (RealSoundManager.loadRawSound), which every test here does too.
  */
@@ -112,8 +112,8 @@ class AudioMixerTest {
     @Test
     fun aSoundFreedForMemoryKeepsItsIdAndPlaysAgain() {
         // Room for one track and two effects: as on a phone whose cache is about the size of the music that is playing
-        // (a vanilla track decodes to 24 to 54 MB, an explore and battle pair to as much as 88; a 512 MB heap's cache
-        // is 128 MB).
+        // (decoded music sizes: docs/ANDROID.md#memory; a 512 MB heap's cache is a
+        // quarter of it, 128 MB).
         val m = mixer(cacheBytes = musicBytes + 2 * effectBytes)
         val effects = m.source()
         val music = m.source()

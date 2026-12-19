@@ -97,8 +97,8 @@ class CrewBlueprint(elem: Element) : Blueprint(elem) {
         // CustomCrew.cpp:6454-6463) looks up every crew member's definition with CustomCrewManager::GetDefinition, which
         // inserts a default definition for a race hyperspace.xml leaves out (`&blueprintNames[name]`). So only the first
         // crew member of such a race (Multiverse: energy, anaerobic, ghost) is the vanilla class; every later one is a
-        // plain CrewMember with that default definition: 100 health, no power (HS oracle ps-b3-zw/zx: ZOLTAN_BOMBER's
-        // first Zoltan EnergyAlien, 70 health, ProvidesPower; the other two and every later Zoltan 100 health, none).
+        // plain CrewMember with that default definition: 100 health, no power (ZOLTAN_BOMBER's first Zoltan has 70
+        // health and provides power; its other two and every later Zoltan have 100 health and none).
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.crew.CustomCrewManager.definition(crew.hsSpecies)
         return crew
     }

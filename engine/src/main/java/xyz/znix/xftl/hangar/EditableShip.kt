@@ -129,7 +129,7 @@ class EditableShip(
         val x = room.pixelX
         val y = room.pixelY
 
-        // Hyperspace oracle (HS 1.23.2 + MV 5.5.1 hangar): the room of a system that does not start installed is drawn as a
+        // Hyperspace (HS 1.23.2 + MV 5.5.1 hangar): the room of a system that does not start installed is drawn as a
         // flat gray floor with a red inner border and the system's icon (the ship preview only, not the editor).
         val sys0 = uninstalled[room]
         if (visible && drawSystems && sys0 != null && room.system == null && xyz.znix.xftl.hs.HS.active) {
@@ -172,7 +172,7 @@ class EditableShip(
                 }
             }
             // The systems' own floor drawings, as their drawRoomFloor in game: the clone bay's tub on its slot and the
-            // teleporter's pads, lit when it has power (native Mantis C hangar frame).
+            // teleporter's pads, lit when it has power (as in the original's Mantis C hangar).
             // Without a blueprint slot the tub stands on slot 1 (slot 0 in a one-tile room), AbstractSystem's default.
             val tub = system.computerPoint ?: (if (room.w * room.h > 1) 1 else 0).let { ConstPoint(it % room.w, it / room.w) }
             if (drawSystems && system.type == "clonebay") tub.let { p ->

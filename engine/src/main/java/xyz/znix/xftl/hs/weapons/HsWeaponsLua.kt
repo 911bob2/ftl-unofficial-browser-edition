@@ -225,8 +225,8 @@ object HsWeaponsLua {
         LuaReg.num(A.A_ProjectileFactory_shotsFiredAtTarget, NumGet { w(it).hsShotsFired.toDouble() }, NumSet { o, v -> w(o).hsShotsFired = v.toInt() })
         LuaReg.num(A.A_ProjectileFactory_requiredPower, NumGet { w(it).type.power.toDouble() })
         // autoFiring: the engine's autofire state until a script writes the field; a written value stays readable and
-        // changes nothing else (ProjectileFactory::Fire leaves it alone, and a shot still untargets the weapon: oracle
-        // hs-gaps aim4 / aim5)
+        // changes nothing else (ProjectileFactory::Fire leaves it alone, and a shot still untargets the weapon, as in
+        // the original)
         LuaReg.bool(A.A_ProjectileFactory_autoFiring, { val wi = w(it); wi.hsAutoFiringWritten ?: wi.autofireOverride ?: (wi.ship.weapons?.autofire == true) },
             { o, v -> w(o).hsAutoFiringWritten = v })
         // ProjectileFactory::queuedProjectiles / GetProjectile: the launcher's constructed volley (weapons/HsProjectileQueue).

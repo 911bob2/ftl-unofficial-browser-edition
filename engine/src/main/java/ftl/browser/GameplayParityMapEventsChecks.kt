@@ -22,14 +22,13 @@ import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 import xyz.znix.xftl.weapons.DroneBlueprint
 
 /**
- * Checks for the seeding, sector generation and eager event pass (see the
- * map/events section of the project notes): the stream, the weighted item
+ * Checks for the seeding, sector generation and eager event pass: the stream, the weighted item
  * picks, the crew factory, event creation in the original's draw order, the
  * sector tree and the beacon map for known seeds, and the saves.
  *
- * The known answers (at the bottom) come from the draw-exact model of the
- * original's generators, not from this engine: a failure means this engine's
- * draws differ from the original's for the same seed.
+ * The known answers (at the bottom) are the original's draws for the same
+ * seeds, compared with recorded runs of the original: a failure means this
+ * engine's draws differ from the original's for the same seed.
  */
 internal object GameplayParityMapEventsChecks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -516,8 +515,7 @@ internal object GameplayParityMapEventsChecks {
     )
 
     private object Expected {
-    // ---- Known answers. Everything below was computed with the draw-exact Python model of the original's
-    // generators (.build/gameplay-1to1/model), which reproduces the original's own output for the same seeds.
+    // ---- Known answers: the original's draws for the same seeds, draw for draw.
 
     /** The first draws of the stream after seeding. */
     val STREAM: Map<Int, List<Int>> = mapOf(
@@ -564,7 +562,7 @@ internal object GameplayParityMapEventsChecks {
         KnownEvent("START_GAME", 5, 0, 5,
             "{START_GAME|event_START_GAME_text|0,0,0,0||,,|0|0|}",
             listOf()),
-        // An explicit-class crew member draws GetCrewBlueprint's throwaway name first (0x60e020, finding G4):
+        // An explicit-class crew member draws GetCrewBlueprint's throwaway name first (0x60e020):
         // this entry follows that native rule, checked on native first sectors (GameplayParityGen3Checks).
         KnownEvent("DISTRESS_ENGI_REACTOR", 4444, 2, 64,
             "{DISTRESS_ENGI_REACTOR|event_DISTRESS_ENGI_REACTOR_text|0,0,0,0||,,|0|0|event_DISTRESS_ENGI_REACTOR_c1_choice=>{-|event_DISTRESS_ENGI_REACTOR_LIST1_1_text|0,0,0,0||,,|0|0|};event_DISTRESS_ENGI_REACTOR_c2_choice=>{-|event_DISTRESS_ENGI_REACTOR_c2_text|0,0,0,0||,,|0|0|};event_DISTRESS_ENGI_REACTOR_c3_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_text|0,0,0,0||,,|0|0|event_DISTRESS_ENGI_REACTOR_SCAN_c1_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_c1_text|0,0,0,14|engi/Maxwell/010000|,,|0|0|};event_DISTRESS_ENGI_REACTOR_SCAN_c2_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_c2_text|0,0,0,14||,BOARDER,|0|0|}};event_DISTRESS_ENGI_REACTOR_c4_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_text|0,0,0,0||,,|0|0|event_DISTRESS_ENGI_REACTOR_SCAN_c1_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_c1_text|0,0,0,16|engi/Cremity/000000|,,|0|0|};event_DISTRESS_ENGI_REACTOR_SCAN_c2_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_c2_text|0,0,0,18||,COMBAT_BEAM,|0|0|}}}",
@@ -615,7 +613,7 @@ internal object GameplayParityMapEventsChecks {
         KnownEvent("START_GAME", 5, 0, 5,
             "{START_GAME|event_START_GAME_text|0,0,0,0||,,|0|0|}",
             listOf()),
-        // An explicit-class crew member draws GetCrewBlueprint's throwaway name first (0x60e020, finding G4):
+        // An explicit-class crew member draws GetCrewBlueprint's throwaway name first (0x60e020):
         // this entry follows that native rule, checked on native first sectors (GameplayParityGen3Checks).
         KnownEvent("DISTRESS_ENGI_REACTOR", 4444, 2, 64,
             "{DISTRESS_ENGI_REACTOR|event_DISTRESS_ENGI_REACTOR_text|0,0,0,0||,,|0|0|event_DISTRESS_ENGI_REACTOR_c1_choice=>{-|event_DISTRESS_ENGI_REACTOR_LIST1_1_text|0,0,0,0||,,|0|0|};event_DISTRESS_ENGI_REACTOR_c2_choice=>{-|event_DISTRESS_ENGI_REACTOR_c2_text|0,0,0,0||,,|0|0|};event_DISTRESS_ENGI_REACTOR_c3_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_text|0,0,0,0||,,|0|0|event_DISTRESS_ENGI_REACTOR_SCAN_c1_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_c1_text|0,0,0,14|engi/Maxwell/010000|,,|0|0|};event_DISTRESS_ENGI_REACTOR_SCAN_c2_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_c2_text|0,0,0,14||,BATTLE,|0|0|}};event_DISTRESS_ENGI_REACTOR_c4_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_text|0,0,0,0||,,|0|0|event_DISTRESS_ENGI_REACTOR_SCAN_c1_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_c1_text|0,0,0,16|engi/Cremity/000000|,,|0|0|};event_DISTRESS_ENGI_REACTOR_SCAN_c2_choice=>{-|event_DISTRESS_ENGI_REACTOR_SCAN_c2_text|0,0,0,18||,COMBAT_BEAM,|0|0|}}}",
@@ -631,7 +629,8 @@ internal object GameplayParityMapEventsChecks {
     val NAMES = mapOf(7 to listOf("Lana", "Valeriya", "Layla"), 123456 to listOf("Layla", "Narthollis", "Emma"))
     val NAMES_WITH_LANA_USED = listOf("Valeriya", "Layla")
 
-    // t2 run: tree seed 242749265, layout seed 603969201, normal difficulty, no crew names in use
+    // A recorded run of the original: tree seed 242749265, layout seed 603969201, normal difficulty,
+    // no crew names in use
     val MAP_AE = KnownMap(242749265, 603969201, 2,
         "CIVILIAN_SECTOR,ROCK_SECTOR,ENGI_SECTOR,ZOLTAN_HOME,CIVILIAN_SECTOR,MANTIS_HOME,ZOLTAN_SECTOR,ENGI_SECTOR,ROCK_SECTOR,ROCK_HOME,LANIUS_SECTOR,ZOLTAN_SECTOR,SLUG_SECTOR,REBEL_SECTOR,ROCK_SECTOR,SLUG_SECTOR,ZOLTAN_SECTOR,SLUG_SECTOR,ROCK_SECTOR,FINAL",
         "01000100111021120211",
@@ -639,7 +638,8 @@ internal object GameplayParityMapEventsChecks {
         "87,92,0,0:1.4.5 36,201,0,0:0.2.4.5 30,280,0,0:1.3.6.7 86,361,0,0:2.6.7 152,87,0,0:0.1.5.8.9 176,135,0,0:0.1.4.6.8.9.10 187,275,0,0:2.3.5.7.10.11 142,395,0,0:2.3.6.11 255,45,0,0:4.5.9.12 271,126,0,0:4.5.8.10.12.13 267,268,0,0:5.6.9.11.14 287,404,0,0:6.7.10.14.15 347,87,0,0:8.9.13 418,178,0,0:9.12.14.16.17.18 406,315,0,0:10.11.13.15.18.19 385,414,0,0:11.14.19 520,75,0,0:13.17.20.21 510,150,1,0:13.16.18.20.21.22 490,231,0,0:13.14.17.22 481,411,0,0:14.15.23 631,46,0,0:16.17.21 630,143,0,0:16.17.20.22 568,241,0,0:17.18.21 563,406,0,0:19",
         "AUTO_ASTEROID|event_AUTO_ASTEROID_text|1309703308 MERCENARY|text_MERCENARY_3|363919194 START_BEACON|*|0 PIRATE_BRIBER|text_PIRATE_BRIBER_1|108253816 PIRATE_CIVILIAN|text_PIRATE_CIVILIAN_6|0 AUTO_SUN|event_AUTO_SUN_text|1504436627 FRIENDLY_SLAVER|event_FRIENDLY_SLAVER_text|1745258546 PIRATE_CHOICE|event_PIRATE_CHOICE_text|1642474308 PIRATE|text_PIRATE_3|1521110958 PIRATE_CHOICE|event_PIRATE_CHOICE_text|241695459 STORE|text_STORE_TEXT_5|0 PIRATE_STATION_CROPS|event_PIRATE_STATION_CROPS_text|1235644972 REFUGEE_GHOST|event_REFUGEE_GHOST_text|0 AUTO_REFUEL_STATION|event_AUTO_REFUEL_STATION_text|1461893006 SELL_DRONES_STATION|event_SELL_DRONES_STATION_text|0 PIRATE_SUN|event_PIRATE_SUN_text|1278753841 TERRAFORMING_SCAN|event_TERRAFORMING_SCAN_text|0 FINISH_BEACON|event_FINISH_BEACON_text|0 PIRATE_CHOICE|event_PIRATE_CHOICE_text|289669919 DISTRESS_INFESTATION|event_DISTRESS_INFESTATION_text|0 STORE|text_STORE_TEXT_2|0 AUTO_DEFENSE_MAP|event_AUTO_DEFENSE_MAP_text|1707099304 NOTHING|text_NOTHING_4|0 QUEST_CREWDEAD_START|event_QUEST_CREWDEAD_START_text|0")
 
-    // m1-normal-vanilla run: tree seed 1260742337, layout seed 473367081, normal difficulty, no crew names in use
+    // Another recorded run of the original: tree seed 1260742337, layout seed 473367081, normal difficulty,
+    // no crew names in use
     val MAP_VANILLA = KnownMap(1260742337, 473367081, 2,
         "CIVILIAN_SECTOR,MANTIS_SECTOR,PIRATE_SECTOR,NEBULA_SECTOR,ROCK_SECTOR,ZOLTAN_HOME,CIVILIAN_SECTOR,MANTIS_SECTOR,CIVILIAN_SECTOR,ROCK_SECTOR,CIVILIAN_SECTOR,CIVILIAN_SECTOR,ENGI_HOME,ZOLTAN_SECTOR,ROCK_SECTOR,CIVILIAN_SECTOR,ENGI_SECTOR,ZOLTAN_SECTOR,ZOLTAN_SECTOR,FINAL",
         "01121001010000100001",

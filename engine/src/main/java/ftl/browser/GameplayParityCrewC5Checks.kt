@@ -8,8 +8,8 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep C5 (crew simulation and crew AI): rule checks for what the sweep fixed.
- * - CREW_STUCK (WorldManager::OnLoop 1.6.14 0x61bd78): boarders left on a ship that is no longer hostile come home
+ * Crew simulation and crew AI rule checks.
+ * - CREW_STUCK (WorldManager::OnLoop 1.6.14 0x61b930, its check at 0x61bd78): boarders left on a ship that is no longer hostile come home
  *   to the piloting room with the CREW_STUCK box when the player's ship holds none of its own crew and the player's
  *   teleporter is installed with no health; not while the enemy is hostile, not while the teleporter has a bar.
  */

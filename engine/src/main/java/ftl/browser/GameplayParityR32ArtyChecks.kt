@@ -13,17 +13,15 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.systems.Artillery
 
 /**
- * A player's report on 2.3.3 (Android, touch layout, Hyperspace): "The artillery cool down bar gets bigger with power
- * levels instead of starting big and getting smaller". The artillery charges in (1.5 - 0.25 power) times its weapon's
+ * The artillery's cooldown bar: the artillery charges in (1.5 - 0.25 power) times its weapon's
  * cooldown, so its bar is tallest at one bar of power and shortest at four, and fills from the bottom as it charges.
- * Every mode (vanilla, F2, F3), the Federation cruisers and (Multiverse) a ship with two artillery systems, each
+ * Every mode, the Federation cruisers and (Multiverse) a ship with two artillery systems, each
  * artillery at power 0..4 and charge 0, 1/4, 1/2, 3/4 and full, plus a hacking pulse:
  * - mouse layout: ArtilleryBox::OnRender (1.6.14 0x4d9ec0) draws systemUI/button_artillery_<p>.png (p the power, 1
  *   unpowered) and a bar (int)(charge * (1.5 - 0.25 p) * 40) px high for the 40 s weapons (Hyperspace ArtilleryBarFix:
- *   floor(charge * 10 * (6 - p))), white, (207, 70, 253) while hacked; vanilla drew it white while hacked.
+ *   floor(charge * 10 * (6 - p))), white, (207, 70, 253) while hacked; vanilla draws it white while hacked.
  * - touch layout: the box's cooldown bar is bar_<5 - p> (kept within 1..4; unpowered the tall one while charge drains,
- *   then none) with whole segments of the charge from the bottom, white, the hack colour while hacked. It was bar_<p>
- *   in the system's icon colour: it grew with power.
+ *   then none) with whole segments of the charge from the bottom, white, the hack colour while hacked.
  * - hover text: the artillery box describes its weapon (ArtillerySystem::GetOverrideTooltip 0x634c50: the weapon's
  *   <tooltip>, so the flak artillery's own words), and Hyperspace's aim button shows that tooltip with its hotkey line.
  */
@@ -120,7 +118,7 @@ internal object GameplayParityR32ArtyChecks {
     }
 
     /**
-     * The evidence probe (`arty-shots [ships]`): per ship, the touch phone canvas (2000 x 900) and the 1280 x 720 mouse
+     * The screenshot probe (`arty-shots [ships]`): per ship, the touch phone canvas (2000 x 900) and the 1280 x 720 mouse
      * frame, each artillery set to the case's power and charge (cases `p<power>-f<percent>`, `-hack` with a hacking
      * pulse), paused; one JSON line per frame with the PNG.
      */

@@ -6,7 +6,7 @@ public static class AccountAdmin {
     public static void Map(RouteGroupBuilder api) {
         api.MapGet("/users/{id}/data", async (string id, GameDatabase db, DebugLogs logs) => {
             if (!await db.Users.AnyAsync(p => p.Id == id)) return Results.NotFound();
-            // currentSave and saveSlots keep the save model 1 shape for pages that still read it.
+            // currentSave and saveSlots keep the save model 1 shape, which the admin users page (web/users.mjs) reads.
             var saves = await db.CloudSaves.CountAsync(s => s.UserId == id);
             return Results.Ok(new { saves, snapshots = await db.CloudSnapshots.CountAsync(s => s.UserId == id), currentSave = saves > 0, saveSlots = Math.Max(0, saves - 1), diagnostics = await logs.AccountData(id) });
         });

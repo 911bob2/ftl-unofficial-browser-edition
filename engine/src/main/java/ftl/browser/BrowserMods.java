@@ -1,7 +1,7 @@
 package ftl.browser;
 import org.teavm.jso.JSBody;
 /**
- * The mod session the page prepared before {@code start} (see .build/hs/PLAN.md I1): {@code window.ftlModSession},
+ * The mod session the page prepared before {@code start}: {@code window.ftlModSession},
  * or nothing for vanilla play. Read once per engine start; vanilla never reaches any mod code.
  */
 public final class BrowserMods {

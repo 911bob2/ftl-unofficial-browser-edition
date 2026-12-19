@@ -60,7 +60,7 @@ object HsEventsLua {
 
     private fun name(e: CreatedEvent?): String = e?.template?.hsName ?: ""
 
-    /** Diagnostics (full-run harness): runs after the PRE_CREATE_CHOICEBOX callbacks, where an oracle probe callback runs. */
+    /** Diagnostics (full runs): runs after the PRE_CREATE_CHOICEBOX callbacks. */
     @JvmField var diagnosticPreBox: ((CreatedEvent) -> Unit)? = null
 
     /** The event whose choice box is being made or open (ChoiceBox.rewards). */
@@ -189,7 +189,7 @@ object HsEventsLua {
         LuaReg.obj(A.A_WorldManager_starMap, ObjGet { StarMapRef })
 
         // StarMap
-        // the jump's target from the click on (oracle hg-nav: currentLoc changes with the fuel, before the jump-out ends)
+        // the jump's target from the click on (in the original, currentLoc changes with the fuel, before the jump-out ends)
         LuaReg.obj(A.A_StarMap_currentLoc, ObjGet { game()?.let { g -> g.jumpOutTarget?.takeIf { it.sector === g.currentBeacon.sector } ?: g.currentBeacon } })
         LuaReg.obj(A.A_StarMap_locations, ObjGet {
             LuaViews.cached(StarMapRef, A.A_StarMap_locations) { _ ->

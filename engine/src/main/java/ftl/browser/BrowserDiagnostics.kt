@@ -813,7 +813,7 @@ object BrowserDiagnostics {
     }
     internal fun freshState(main: MainGame, container: GameContainer, ship: String, difficulty: Difficulty): InGameState = fresh(main, container, ship, difficulty)
 
-    /** `hsRuntimeProbe("arty <ship> [seconds]")`: what a spawned ship's artillery does, line by line, for tools/hs-oracle's arty session. */
+    /** `hsRuntimeProbe("arty <ship> [seconds]")`: what a spawned ship's artillery does, line by line, for comparison with the original. */
     fun artilleryTrace(main: MainGame, container: GameContainer, name: String, seconds: Int, stay: Boolean = false): String {
         val state = fresh(main, container, "PLAYER_SHIP_HARD")
         state.debugSpawnShip(state.eventManager.getShip(name), Difficulty.NORMAL, 0, 537)
@@ -1115,7 +1115,7 @@ object BrowserDiagnostics {
         var lastKill = ""
         for (phase in 1..3) {
             // Fuel keeps the fight out of a stalemate (WorldManager::OnLoop: the player cannot jump): a flagship killed
-            // while its stalemate escape runs gives BOSS_STALEMATE and keeps its stage (BossShip::GetSubEvent, native vbs).
+            // while its stalemate escape runs gives BOSS_STALEMATE and keeps its stage (BossShip::GetSubEvent, as in a recorded 1.6.14 run).
             if (state.player.fuelCount < 3) state.player.fuelCount = 3
             state.debugFlags.noDmg.set = true
             state.debugFlags.noCrewDamage.set = true
@@ -1320,9 +1320,9 @@ object BrowserDiagnostics {
         if (state.isPaused && !state.shipUI.isWindowOpen) state.toggleQuickPause()
     }
     /**
-     * The flagship beaten at the base, with or without a save and load right after: the oracle's flagship-retreat
-     * sessions see it at the base, one step back after the player's next jump, still there after the second and at
-     * the base again after the third, either way.
+     * The flagship beaten at the base, with or without a save and load right after: it is at the base, one step back
+     * after the player's next jump, still there after the second and at the base again after the third, either way
+     * (compared with recorded runs of the original).
      */
     private fun flagshipRetreat(main: MainGame, container: GameContainer, reload: Boolean): List<String> {
         var state = fresh(main, container)
@@ -1387,8 +1387,8 @@ object BrowserDiagnostics {
             main.loadSavedGame(BrowserXml.parse(stunnedXml))
             check((main.currentState as InGameState).player.crew.first().stunTime == 2f) { "Stun state was not restored" }
         }
-        // The runs this probe replaced (the new game, the first load) are let go: the static drone maps kept each one
-        // alive with its map and events until a frame ran, and a page that never runs one grew by a run per probe.
+        // The runs this probe replaces (the new game, the first load) are let go: the static drone maps would keep each one
+        // alive with its map and events until a frame ran, so a page that never runs one would grow by a run per probe.
         val current = main.currentState as InGameState
         val kept = xyz.znix.xftl.drones.DroneRuntime.otherRunEntries(current)
         check(kept == 0) { "The drone runtime still holds $kept ships of replaced runs" }

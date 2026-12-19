@@ -1,7 +1,7 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 src/game/UserInterface/CommandConsole.cpp (CommandConsole::RunCommand,
 // the CommandGui::RunCommand and MouseControl::OnRender hooks; the input box is the port's DebugConsole, PrintHelper stays
-// in HsLua.kt) and the original 1.6.14 CommandGui::RunCommand (command words read from the executable, behaviour fixed by
-// oracle sessions wp7-ui-console / wp7-ui-misc); the browser engine is AGPL-3.0, see docs/HYPERSPACE.md.
+// in HsLua.kt) and the original 1.6.14 CommandGui::RunCommand (its command words and
+// behaviour); the browser engine is AGPL-3.0, see docs/HYPERSPACE.md.
 package xyz.znix.xftl.hs.render
 
 import xyz.znix.xftl.Ship
@@ -28,7 +28,7 @@ import xyz.znix.xftl.weapons.DroneBlueprint
 /**
  * Hyperspace's command console commands (CommandConsole::RunCommand) and the original's (CommandGui::RunCommand), as the
  * one debug console runs them ([xyz.znix.xftl.devutil.ConsoleRegistry], docs/CONSOLE.md). The console itself is the
- * port's DebugConsole: HS's InputBox (the 530x260 "Command Prompt:" box) is not drawn any more. Without Hyperspace the
+ * port's DebugConsole: HS's InputBox (the 530x260 "Command Prompt:" box) is not drawn. Without Hyperspace the
  * commands that make sense in vanilla run on vanilla's own data (the original's EVENT, SYS, ACH; LOADEVENT through the
  * base event), and the ones that need HS answer so before they get here.
  */
@@ -262,13 +262,13 @@ object HsConsole {
     // ------------------------------------------------------------------------------------- the original's commands
 
     /**
-     * INDEX n: RunCommand writes atoi(n) to a global (1.6.14 0x919b50, 1.6.9 0x8cba90) that nothing in either
-     * executable reads (Ghidra: the RunCommand write is its only reference), so it changes nothing; kept for the probes.
+     * INDEX n: RunCommand writes atoi(n) to a global (1.6.14 0x919b50, 1.6.9 0x8cba90) that no code in either
+     * version reads, so it changes nothing; kept for diagnostics.
      */
     @JvmStatic var index = 0
         private set
 
-    /** LOADTEXT runs so far (the probes): ResourceControl::LoadText reads the text files again. */
+    /** LOADTEXT runs so far (diagnostics): ResourceControl::LoadText reads the text files again. */
     @JvmStatic var textReloads = 0
         private set
 
@@ -316,7 +316,7 @@ object HsConsole {
         game.beginJumpOut(sector.startBeacon)
     }
 
-    /** CommandGui::RunCommand of 1.6.14 (the words read from the executable's string table). */
+    /** CommandGui::RunCommand of 1.6.14 (the original's command words). */
     private fun runVanilla(game: InGameState, command: String) {
         if (runPrefixed(game, command)) return
         val ship = game.player ?: return
@@ -331,7 +331,7 @@ object HsConsole {
             "FUEL" -> if (n != null) ship.fuelCount = maxOf(0, ship.fuelCount + n)
             "MISSILES" -> if (n != null && ship.weapons != null) ship.missilesCount = maxOf(0, ship.missilesCount + n)
             "DRONES" -> if (n != null) ship.dronesCount = maxOf(0, ship.dronesCount + n)
-            // HULL n heals n (the oracle: 18/30 then HULL 4 gives 22/30, HULL 30 then 30/30); capped at the maximum
+            // HULL n heals n (as in the original); capped at the maximum
             "HULL" -> if (n != null) ship.health = (ship.health + n).coerceIn(0, ship.maxHealth)
             "WEAPON" -> (game.blueprintManager.getOrNull(rest) as? AbstractWeaponBlueprint)?.let { ship.addBlueprint(it, true, false) }
             "DRONE" -> (game.blueprintManager.getOrNull(rest) as? DroneBlueprint)?.let { ship.addBlueprint(it, true, false) }
@@ -354,8 +354,8 @@ object HsConsole {
             "GOD" -> {
                 for (system in ship.systems) system.energyLevels = system.maxLevel
                 ship.purchasedReactorPower = ship.maxReactorPower
-                // The reactor bars read the ship's power at once (native frame pair u1v-b b-god: paused, the new bars
-                // show free straight away); ours are what updateAvailablePower last worked out.
+                // The reactor bars read the ship's power at once (as in the original, where the new
+                // bars show free at once, also while paused); ours are what updateAvailablePower last worked out.
                 ship.updateAvailablePower()
             }
             "DELETE" -> game.enemy?.let { enemy ->
@@ -367,7 +367,7 @@ object HsConsole {
             "LOAD" -> load(game, command.trimStart())
             "SHIP" -> if (rest.uppercase() == "ALL") unlockAllShips(game) else unlockShip(game, command.trim().drop(5))
             // LANG xx: the line in lower case, the letter after a '-' in upper case (zh-hans is zh-Hans), then
-            // TextLibrary::SetLanguage (texts, fonts, language images; native capture u2-keys2), not Settings::language,
+            // TextLibrary::SetLanguage (texts, fonts, language images, as in native 1.6.14), not Settings::language,
             // so the next start is in the chosen language again; any code is taken (one without texts is English)
             "LANG" -> if (parts.size > 1) game.mainGame?.let { xyz.znix.xftl.game.LanguageSwitch.apply(it, langCode(command), persist = false) }
             "ACH" -> achievement(game, rest)
@@ -428,8 +428,8 @@ object HsConsole {
      * EVENT name: CommandGui::RunCommand only stores it (CommandGui::loadEvent, seed -1); WorldManager::CheckLoadEvent
      * then takes GetBaseEvent(name, level, ignoreUnique) and, when there is one, runs ClearLocation,
      * puts the event on the current location and runs CreateLocation: HS's ClearLocation hooks (event
-     * buttons, background objects), a new scene for the location, and the event shown as an arrival (the oracle
-     * sw2-ebtn: the start beacon's station is gone after EVENT WP7R_BTN).
+     * buttons, background objects), a new scene for the location, and the event shown as an arrival (in the
+     * original, the start beacon's station is gone after an EVENT command).
      */
     private fun consoleEvent(game: InGameState, name: String) {
         val created = (if (game.eventManager.hs != null) HsFlow.getEvent(game, name, true, -1) else baseEvent(game, name)) ?: return

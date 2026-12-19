@@ -15,7 +15,7 @@ import xyz.znix.xftl.systems.MainSystem
 import xyz.znix.xftl.weapons.Damage
 
 /**
- * Round-2 combat residues: the locked-down door that nothing breaks (Door::ApplyDamage 0x46e0f0 has no lockdown input),
+ * Combat rules: the locked-down door that nothing breaks (Door::ApplyDamage 0x46e0f0 has no lockdown input),
  * the crew weapon owner gate (ShipManager::DamageCrew 0x49cf80), the skill experience grid (CrewMember::IncreaseSkill
  * 0x479b90) and the ion hit that ends a permanent lock (ShipSystem::IonDamage 0x63d830 / AddLock 0x63bd80).
  * Algorithmic known answers on controlled fixtures.
@@ -338,7 +338,7 @@ internal object GameplayParityCombat2Checks {
         shields.powerLimitChanged()
         check(shields.powerSelected == 6) { "Shields on ${shields.powerSelected}" }
         // The step that does not fit under the cap ends the climb without touching the player's power (CheckForRepower1
-        // returns before it writes lastUserPower; HS oracle ps-c1-pw2), so the repair brings the last layer back.
+        // returns before it writes lastUserPower), so the repair brings the last layer back.
         check(shields.targetPower == 8) { "Shields took an idle bar or forgot the player's power: power ${shields.powerSelected} target ${shields.targetPower}" }
         shields.repair(1f)
         check(shields.powerSelected == 8 && shields.targetPower == 8) { "Repaired shields on ${shields.powerSelected}, target ${shields.targetPower}" }

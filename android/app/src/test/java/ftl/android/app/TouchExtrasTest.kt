@@ -108,8 +108,8 @@ class TouchExtrasTest {
 
     @Test
     fun theStorageCrateLostByAnOlderSaveComesBack() {
-        // 2.0.1 loaded a button by its name, the last definition parsed: SPAWN_STORAGE's at location 0, which no event
-        // loads and which draws nothing. Its save kept that index and name, and 2.0.2 kept location and image too.
+        // A 2.0.1 save holds the index and name of SPAWN_STORAGE's location-0 definition, which no event loads and which
+        // draws nothing; a 2.0.2 save also holds location and image.
         // As in Multiverse, that definition is the last of its name parsed (index 2 here).
         for (old in listOf(entry(2), entry(2, "loc" to "0", "img" to "statusUI/top_storage_on"), entry(7))) {
             HsEventButtons.resetDefs(multiverseImages)

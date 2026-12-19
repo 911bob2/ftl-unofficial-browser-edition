@@ -51,14 +51,14 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
 
     val info: SystemInfo = blueprint.info ?: error("System $codename doesn't have system info set!")
 
-    /**
-     * ShipSystem::maxLevel, the level upgrades stop at: the system blueprint's maxPower; under Hyperspace the ship
-     * blueprint's `max` attribute when it is above zero (getTrueSystemMaxPower, CustomSystems.cpp), as all 2664
-     * systems of the oracle's MV ship dumps show.
-     */
     /** Hyperspace: a script's write of ShipSystem.maxLevel (the field itself; the blueprint's again after a reload). */
     @JvmField var hsMaxLevel: Int? = null
 
+    /**
+     * ShipSystem::maxLevel, the level upgrades stop at: the system blueprint's maxPower; under Hyperspace the ship
+     * blueprint's `max` attribute when it is above zero (getTrueSystemMaxPower, CustomSystems.cpp), as the
+     * original shows for the Multiverse ships.
+     */
     val maxLevel: Int
         get() {
             hsMaxLevel?.let { return it }
@@ -252,11 +252,10 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
         }
 
     /**
-     * An automated ship mans its own systems: ShipManager::OnLoop (1.6.14 0x4aa670) writes the ship's automated flag
-     * (+0x4d9) into every system's bManned (+0x45) and active-manning level (+0x48) before the crew loop, and
+     * An automated ship mans its own systems: ShipManager::UpdateCrewMembers (1.6.14 0x4aa670) writes the ship's automated
+     * flag (+0x4d9) into every system's bManned (+0x45) and active-manning level (+0x48) before its crew loop, and
      * IsMannedBoost (0x63bbc0) counts that level for a system with the mannable flag (+0x4c) and full health. The
-     * player's ship too (Multiverse's Auto-Cruiser: bManned 1, iActiveManned 1 at piloting and engines with no crew
-     * aboard, oracle fix-201 f201-auto).
+     * player's ship too (Multiverse's Auto-Cruiser mans piloting and engines with no crew aboard).
      */
     val mannedByAutomation: Boolean get() = (ship.isAutoScout || ship.isAutomated) && !damaged && info.canBeManned
 
@@ -480,12 +479,6 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
     }
 
     /**
-     * Contributes some progress towards repairing this system.
-     *
-     * Returns true if the system was repaired by a level, and
-     * some repair experience should be awarded.
-     */
-    /**
      * Hyperspace erosion's system part (ShipManager::UpdateEnvironment, ErosionEffect.cpp), [amount] in the engine's
      * 0..1 progress units: it first counters repair progress, then (if the system is not fully broken) adds to the
      * damage progress and runs PartialDamage(0)'s check. Returns the amount left for the room's breaches.
@@ -508,6 +501,12 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
         return left
     }
 
+    /**
+     * Contributes some progress towards repairing this system.
+     *
+     * Returns true if the system was repaired by a level, and
+     * some repair experience should be awarded.
+     */
     fun repair(progress: Float): Boolean {
         var modifiedProgress = progress
 
@@ -585,6 +584,23 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
             else -> "green"
         }
 
+    /** The top bar's y as [drawIconAndPower] last drew it (PlayerShipUI's tooltip column over the bars). */
+    var drawnPowerBarsTop: Int = Int.MAX_VALUE
+        private set
+
+    /**
+     * The top of the box's tooltip column as [drawIconAndPower] last drew it: ShipSystem::RenderPowerBoxes (1.6.14
+     * 0x63c310; Hyperspace's CustomSystems.cpp rewrite the same) returns the top bar - 20, raised by each icon it stacks
+     * over the bars (the crew slot 16, or 24 for a green or yellow one, a subsystem's crew bar 8; the lock box 3 and its
+     * padlock 21; the hacking laptop 22; sabotage 24; fire 22), and SystemBox::OnRender (0x4d8eb0) puts the hit box's top
+     * 16 below that, so the first row is the top bar - 3 without icons (frames of the original: 19 px higher over a crew slot).
+     */
+    var drawnTooltipTop: Int = Int.MAX_VALUE
+        private set
+
+    /** What the crew-slot icon [drawManningIcon] just drew adds to the tooltip column (see [drawnTooltipTop]). */
+    protected var manningIconLift = 0
+
     /**
      * Draw the system icon and it's power bars.
      *
@@ -601,23 +617,6 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
      * [x] and [y] specify the top-left corner of the box that contains
      * the system icon, NOT including the 19-pixel glow around the icon.
      */
-    /** The top bar's y as [drawIconAndPower] last drew it (PlayerShipUI's tooltip column over the bars). */
-    var drawnPowerBarsTop: Int = Int.MAX_VALUE
-        private set
-
-    /**
-     * The top of the box's tooltip column as [drawIconAndPower] last drew it: ShipSystem::RenderPowerBoxes (1.6.14
-     * 0x63c310; Hyperspace's CustomSystems.cpp rewrite the same) returns the top bar - 20, raised by each icon it stacks
-     * over the bars (the crew slot 16, or 24 for a green or yellow one, a subsystem's crew bar 8; the lock box 3 and its
-     * padlock 21; the hacking laptop 22; sabotage 24; fire 22), and SystemBox::OnRender (0x4d8eb0) puts the hit box's top
-     * 16 below that, so the first row is the top bar - 3 without icons (u1v-i frames: 19 px higher over a crew slot).
-     */
-    var drawnTooltipTop: Int = Int.MAX_VALUE
-        private set
-
-    /** What the crew-slot icon [drawManningIcon] just drew adds to the tooltip column (see [drawnTooltipTop]). */
-    protected var manningIconLift = 0
-
     open fun drawIconAndPower(
         game: InGameState,
         g: Graphics,
@@ -721,7 +720,7 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
             statusIconY -= 21
         } else {
             // ShipSystem's power-bar render only shows the crew slot while the
-            // system works: undamaged and powered (FUN_0063b8a0).
+            // system works: undamaged and powered (0x0063b8a0).
             showManning = !damaged && manningIconPowered
         }
 
@@ -860,11 +859,6 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
     }
 
     /**
-     * Draw the power bars themselves, returning the Y of the top of the top bar.
-     *
-     * @param yOfBottom The Y of the bottom of the lowest bar in the stack.
-     */
-    /**
      * The marks over a system's bars on the touch HUD, stacked bottom up as ShipSystem::RenderPowerBoxes (1.6.14
      * 0x63c310) stacks them over the touch box's bars (30 x 12, 4 apart), the same marks and rules as the mouse
      * layout's [drawIconAndPower]. [x] is the box's left edge (the bars start 17 to its right), [top] the top bar's
@@ -933,6 +927,11 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
     /** The power bars at the origin, for the touch HUD (which scales them to its own size). */
     internal fun touchDrawBars(g: Graphics) { drawPowerBars(g, 0, 0, false) }
 
+    /**
+     * Draw the power bars themselves, returning the Y of the top of the top bar.
+     *
+     * @param yOfBottom The Y of the bottom of the lowest bar in the stack.
+     */
     protected abstract fun drawPowerBars(g: Graphics, x: Int, yOfBottom: Int, hoverGlow: Boolean): Int
 
     /**
@@ -962,7 +961,7 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
     fun getSkillLevel(skill: Skill): SkillLevel? {
         // Automated ships (auto-scouts, and the automated flagship: BOSS_AUTOMATED,
         // BossShip::GetSubEvent 0x4066d0) behave as if every undamaged system
-        // were manned at the base level. The native rule: ShipManager::OnLoop (0x4aa670) writes
+        // were manned at the base level. The native rule: ShipManager::UpdateCrewMembers (0x4aa670) writes
         // ShipManager+0x4d9 into every system's active-manning level (+0x48), and IsMannedBoost
         // (0x63bbc0) / GetEffectivePower (0x63b750) honour it only for a system with the
         // mannable flag (+0x4c, set per type in the ShipSystem constructor) and full health.

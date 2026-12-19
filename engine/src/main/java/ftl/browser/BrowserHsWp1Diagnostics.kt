@@ -12,7 +12,7 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * WP1 checks (`BrowserEngine.hsWp1Probe`), Hyperspace sessions only:
+ * Hyperspace event-hook and scene checks (`BrowserEngine.hsWp1Probe`), Hyperspace sessions only:
  * - `chains` (needs HS Lua): HAS_EQUIPMENT, HAS_AUGMENTATION, GET_AUGMENTATION_VALUE, DANGEROUS_ENVIRONMENT,
  *   GET_BEACON_HAZARD and GET_HAZARD_FLASH reach their engine rules with HS's argument and return handling.
  * - `crewseed` (vanilla too): WorldManager's crew-kill seed is cleared when a new event window starts (arrival, ship
@@ -44,8 +44,8 @@ object BrowserHsWp1Diagnostics {
     """
 
     /**
-     * `frame:<step>` leaves the game running for a screenshot of the oracle's `wp1-mv` session (MV's own star hazard
-     * callbacks, pinned as `WP1.mvPin` in tracer/data/hs_oracle/wp1.lua does): `base`, `bluegiant`, `gravastar`, `off`,
+     * `frame:<step>` leaves the game running for a screenshot compared with a recorded run of the original (MV's own star hazard
+     * callbacks): `base`, `bluegiant`, `gravastar`, `off`,
      * `planetnone`, `remove` (removeHazards at the start beacon), `neighbour` (the first neighbour gets the hazard event; the result is its map position and the
      * current one); `frame:end` goes back to the menu.
      */
@@ -71,7 +71,7 @@ object BrowserHsWp1Diagnostics {
             "planetnone" -> lua("Hyperspace.App.world.space:SwitchPlanet('NONE')")
             "remove" -> HsEventEffects.removeHazards(state)
             "neighbour" -> {
-                // Hyperspace.Event:CreateEvent (EventGenerator) is not ported: set the event on the Beacon directly.
+                // Sets the event on the Beacon directly.
                 val cur = state.currentBeacon
                 val n = cur.neighbours[0]
                 n.event = state.eventManager["HER_HAZARDS_BLUEGIANT"].resolve()
@@ -260,10 +260,10 @@ object BrowserHsWp1Diagnostics {
         check(d[2] == r[n - 3] % maxOf(1, 1280 - d[0]) && d[3] == r[n - 2] % maxOf(1, 720 - d[1]) && d[4] == (if (r[n - 1] % 2 == 1) 180 else 0)) {
             "placement ${d.toList()} from $r"
         }
-        // Oracle (sessions/wp1-explore.json, F3): seed 77 gives SwitchPlanet("PLANET") 280 x 280 at (11, 403), not turned,
-        // and the next draw after it is the fifth (one pick, then x, y and the turn). Same list, same stream, same result.
-        check(r.size == 4 && d.toList() == listOf(280, 280, 11, 403, 0)) { "SwitchPlanet from seed 77: ${d.toList()} after ${r.size} draws, the oracle has 280 280 11 403 0 after 4" }
-        out += "SwitchPlanet ${r.size} draws, placed ${d.toList()} (oracle: same)"
+        // Seed 77 gives SwitchPlanet("PLANET") 280 x 280 at (11, 403), not turned, from four draws (one pick, then x, y
+        // and the turn), as in the original. Same list, same stream, same result.
+        check(r.size == 4 && d.toList() == listOf(280, 280, 11, 403, 0)) { "SwitchPlanet from seed 77: ${d.toList()} after ${r.size} draws, the original has 280 280 11 403 0 after 4" }
+        out += "SwitchPlanet ${r.size} draws, placed ${d.toList()} (the original: same)"
         trace.clear()
         env.hsSwitchPlanet("PLANET")
         check(trace.isEmpty()) { "presentation context drew from the generation stream: $trace" }

@@ -42,7 +42,7 @@ class HsArtilleryButton(game: InGameState, private val artillery: Artillery, pri
     override fun draw(g: Graphics) {
         if (!shown) return
         val armed = game.shipUI?.hsArmedArtillery() === artillery
-        // an armed artillery shows the selected button even while it is not functioning (oracle sweep-world-y1 y-art: the
+        // an armed artillery shows the selected button even while it is not functioning (in the original: the
         // unpowered second artillery armed by its hotkey)
         val img = when {
             armed -> select

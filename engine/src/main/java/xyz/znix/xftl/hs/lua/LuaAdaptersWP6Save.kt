@@ -8,14 +8,14 @@ import xyz.znix.xftl.hs.lua.LuaPush as ret
 /** Hyperspace.Score / Global::GetScoreKeeper (the run's ScoreKeeper; HS exposes only `currentScore`). */
 object LuaScoreKeeper : LuaTyped { override val luaType get() = A.T_ScoreKeeper }
 
-/** Hyperspace.Sounds / Global::GetSoundControl: the object only; its methods belong to the sound workstream. */
+/** Hyperspace.Sounds / Global::GetSoundControl: the object only; its methods belong to the sound adapters. */
 object LuaSounds : LuaTyped { override val luaType get() = A.T_SoundControl }
 
 /**
  * A `TopScore` (hyperspace.i: only `sector` and `score` are exposed, both writable). [live] is
  * `ScoreKeeper::currentScore`: it reads the run's running score and sector; a write holds until the run's own value
- * changes (HS refreshes the member from the stats when the profile is saved or a sector begins, which the oracle row
- * `score|write-score` cannot tell apart from this within one frame).
+ * changes (HS refreshes the member from the stats when the profile is saved or a sector begins, which a script
+ * cannot tell apart from this within one frame).
  */
 class LuaTopScore(private val live: Boolean) : LuaTyped {
     override val luaType get() = A.T_TopScore
@@ -51,12 +51,12 @@ class LuaTopScore(private val live: Boolean) : LuaTyped {
         set(v) { if (live) { scoreSet = v; scoreBase = runScore() } else plainScore = v }
 }
 
-/** Lua members of Global (statics and getters) and ScoreKeeper/TopScore (WP6 slice C). Called by LuaAdaptersMore.install. */
+/** Lua members of Global (statics and getters) and ScoreKeeper/TopScore. Called by LuaAdaptersMore.install. */
 object LuaAdaptersWP6Save {
     private val current = LuaTopScore(true)
 
-    // Global::dronePosition / weaponPosition: `static Point*` into the vanilla globals, read-only in Lua. The oracle's
-    // values (rows `global|dronePosition`, `global|weaponPosition`) are the constants of Global.cpp's static data.
+    // Global::dronePosition / weaponPosition: `static Point*` into the vanilla globals, read-only in Lua. The original's
+    // values are the constants of Global.cpp's static data.
     private val dronePosition = PointValue(0, 0)
     private val weaponPosition = PointValue(202, 651)
 

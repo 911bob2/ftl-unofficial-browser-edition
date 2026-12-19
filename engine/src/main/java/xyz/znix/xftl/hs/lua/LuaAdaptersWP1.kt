@@ -13,7 +13,7 @@ import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
 /**
- * WP1: the internal events whose hooks sit on engine rules that MV scripts reach: the equipment and augment chains
+ * The internal events whose hooks sit on engine rules that MV scripts reach: the equipment and augment chains
  * (HAS_EQUIPMENT, HAS_AUGMENTATION, GET_AUGMENTATION_VALUE), the hazard events (DANGEROUS_ENVIRONMENT,
  * GET_BEACON_HAZARD, GET_HAZARD_FLASH) and SpaceManager::SwitchPlanet's result. Each fire site is gated on
  * `HS.luaActive` and on a registered callback, so nothing runs without scripts.

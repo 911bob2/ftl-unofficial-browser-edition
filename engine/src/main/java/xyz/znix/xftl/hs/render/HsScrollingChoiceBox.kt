@@ -59,7 +59,7 @@ object HsScrollingChoiceBox {
     }
 
     /**
-     * ChoiceBox::OnRender with the scroll: [frame] draws the box frame, [content] the text and choices (returning
+     * ChoiceBox::OnRender with the scroll: [content] draws the text and choices (returning
      * lastChoice.y); [frameX], [frameY], [frameW], [frameH] is the frame for the clip.
      */
     @JvmStatic

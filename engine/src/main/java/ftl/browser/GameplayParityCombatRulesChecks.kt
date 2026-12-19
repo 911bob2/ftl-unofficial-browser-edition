@@ -125,7 +125,7 @@ internal object GameplayParityCombatRulesChecks {
     }
 
     /**
-     * Ion on the shields (ShipSystem::IonDamage 0x63d830, CheckForRepower1 0x63ac40; HS oracle ps-c1-pw and -pw2): the
+     * Ion on the shields (ShipSystem::IonDamage 0x63d830, CheckForRepower1 0x63ac40): the
      * hit takes single bars and the odd one left stays powered while the lock runs; when it is over the bars climb back
      * to the player's power. Damage instead drops to the last whole layer, and the repair climbs back too.
      */
@@ -179,7 +179,7 @@ internal object GameplayParityCombatRulesChecks {
      * ShipManager::GetDodgeFactor (1.6.14 0x49fe90): a manned, working cockpit gives the pilot's bonus plus the engines'
      * (their manning bonus and the table entry of their effective power, EngineSystem 0x63f8e0); without a pilot the
      * autopilot gives the engines' part times 0.5 at piloting power 2 and 0.8 from 3, nothing below. The rows are every
-     * engine power with no, base, trained and mastered skills (HS oracle ps-c1-ev holds the native rows).
+     * engine power with no, base, trained and mastered skills (as in the original).
      */
     private fun dodgeTable(main: MainGame, container: GameContainer): String {
         val table = listOf(5, 10, 15, 20, 25, 28, 31, 35)

@@ -8,5 +8,5 @@ runtime
 game-files
 *.dat
 .env
-BOXEDWINE_ATTEMPT.7z
+*.7z
 android

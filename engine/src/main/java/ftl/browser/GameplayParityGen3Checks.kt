@@ -20,52 +20,50 @@ import xyz.znix.xftl.sector.TextList
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Round 4 generation fixes (see .build/gameplay-1to1/fix/gen.md, findings G1-G9): native known answers for whole
+ * Generation checks: native known answers for whole
  * generated sectors (first sector, later sectors in one run, the last stand with its mark), the ship ending events
  * seeded from the ship, and focused checks of the event parser rules (reward level, unknown item types, nested event
- * names) and the text list order. The enemy ship construction draws (G5) are checked by the native ship samples in
- * [GameplayParityEnemyGenChecks]. Round 5 adds native arrivals (ShipAI draws, surrender and escape thresholds), the
+ * names) and the text list order. The enemy ship construction draws are checked in
+ * [GameplayParityEnemyGenChecks]. Also native arrivals (ShipAI draws, surrender and escape thresholds), the
  * stalemate surrender, and later sectors: quest placement, waits with fleet takeovers, and store crew skills.
  */
 internal object GameplayParityGen3Checks {
     /**
-     * A native run: tree seed, difficulty, the player's crew names, then each generated sector as
-     * `flat index:layout seed` or `T=<sector type>@<column>:<layout seed>` (a console sector jump), with the
-     * fingerprint of each native map ([canonical], Java string hash). The maps come from native StarMap dumps in the
-     * ignored `.build/gameplay-1to1/scan/gen/nat` folder.
+     * A run, compared with a recorded run of the original: tree seed, difficulty, the player's crew names, then each
+     * generated sector as `flat index:layout seed` or `T=<sector type>@<column>:<layout seed>` (a sector reached out of
+     * order), with the fingerprint of each map ([canonical], Java string hash).
      */
     private class Run(
         val ae: Boolean, val sample: String, val treeSeed: Int, val difficulty: Difficulty, val usedNames: List<String>,
         val steps: String, val hashes: IntArray,
-        /** Parity sweep W1: the fingerprint of each map's places and links ([geometry]), where captured. */
+        /** The fingerprint of each map's places and links ([geometry]), where given. */
         val geo: IntArray? = null,
     )
 
     private val RUNS = listOf(
-        // G4: the first split was an explicit-class event crew member.
+        // A first sector with an explicit-class event crew member.
         Run(true, "n0-easy-ae", 1910472429, Difficulty.EASY, listOf("Hutz", "Chriz", "Bjorn"), "0:1369159221",
             intArrayOf(-29830230)),
         Run(false, "n0-easy-van", 1322646435, Difficulty.EASY, listOf("O'Regan", "Frederic", "Gumpo"), "0:1191623232",
             intArrayOf(1708924091)),
-        // G6 (text lists from the second sector) and G9 (ENGI_HOME fuel station choice).
+        // Text lists from the second sector and the ENGI_HOME fuel station choice.
         Run(true, "gen-s1-normal-ae", 2096499169, Difficulty.NORMAL, listOf("Rebekah", "T'ten", "Frederic"),
             "0:917291178,1:224356771,3:925554884,7:1335397008,10:2010532362",
             intArrayOf(717932400, -567988762, 436889755, -366383790, 1274863975)),
-        // G6 and G7 (ROCK_LOOTING level="low" in the rock sector).
+        // Text lists and ROCK_LOOTING level="low" in the rock sector.
         Run(false, "gen-s1-normal-van", 802815843, Difficulty.NORMAL, listOf("Aki", "Markel", "Sem"),
             "0:1754200673,1:1569169792,3:180668073,7:832571314,9:640982409",
             intArrayOf(1361167866, 2070943089, 491347795, 1608139462, 1466261015)),
-        // G6 and G8 (ROCK_HOME, item type="missile").
+        // Text lists and ROCK_HOME's item type="missile".
         Run(false, "gen-s1-easy-van", 1501017936, Difficulty.EASY, listOf("Martin", "Caris", "Hector"),
             "0:1537078806,1:994523788,3:1659701449,7:2049648959,9:320101127",
             intArrayOf(-827466627, 2017477299, -1350130376, -788095158, 902819906)),
-        // G2: the last stand marks beacon 15 (AE easy) and 17 (vanilla hard).
+        // The last stand marks beacon 15 (AE easy) and 17 (vanilla hard).
         Run(true, "gen-f0-easy-ae", 303732012, Difficulty.EASY, listOf("Liu Jun", "Malott", "Shirai"),
             "0:1311694473,T=FINAL@0:1330905339", intArrayOf(-1549552070, 338527330)),
         Run(false, "gen-f0-hard-van", 1109619866, Difficulty.HARD, listOf("Pipaluk", "Nathan", "Berko"),
             "0:416945692,T=FINAL@0:1895871370", intArrayOf(154879888, -860568246)),
-        // Parity sweep W1: fresh 1.6.14 runs through all eight sectors (`.build/ps-w1/gen`, sessions w1-gen.json): each
-        // sector's exit taken in turn with the first sector choice, a ring and core at each sector's start.
+        // 1.6.14 runs through all eight sectors.
         Run(true, "w1-a-easy-ae", 1095616680, Difficulty.EASY, listOf("Graffin", "Weston", "Yeoz"), "0:610038512,1:607171880,3:233383395,6:1150577529,10:1811895725,12:2129567247,16:400496103,18:1645965456",
             intArrayOf(509468389, -635515500, -1462028228, 1774986782, -1604133757, -40123248, -1236363836, -1737254515), intArrayOf(1503429345, -1772026003, -507049357, -972834419, 746770230, -387273180, 121545430, -1117597766)),
         Run(false, "w1-b-normal-van", 1243028573, Difficulty.NORMAL, listOf("Scoops", "Dolan", "Starger"), "0:283983661,1:969555914,3:899527102,6:1163973318,10:464036119,13:1605217938,15:645699901,18:1199367285",
@@ -80,7 +78,7 @@ internal object GameplayParityGen3Checks {
             intArrayOf(613729440, 357024917, -657850346, 985316326, -1674871243, -421214015, 1623995812, -1194508819), intArrayOf(-1881709772, -91733656, -1395811588, -984677674, 1714356515, 1043799894, -107525843, 168178177)),
     )
 
-    /** Native ship ending events (G1): the ship-event seed reseeds the stream, at the sector's level. */
+    /** Native ship ending events: the ship-event seed reseeds the stream, at the sector's level. */
     private class Ending(
         val ae: Boolean, val ship: String, val which: String, val seed: Int, val difficulty: Difficulty,
         val text: String, val resources: String, val choices: Int,
@@ -98,9 +96,9 @@ internal object GameplayParityGen3Checks {
     )
 
     /**
-     * Native first-sector arrivals (G3): ship event, seed, difficulty, the generator state recovered from the ring
-     * just before WorldManager::CreateShip (the ShipAI constructor draws at 0x6251e5 / 0x6251d8), the player's crew
-     * names, and the CompleteShip thresholds the original rolled (surrender, escape).
+     * First-sector arrivals, compared with a recorded run of the original: ship event, seed, difficulty, a generator
+     * state just before WorldManager::CreateShip (the ShipAI constructor draws at 0x6251e5 / 0x6251d8), the player's
+     * crew names, and the CompleteShip thresholds the original rolls from it (surrender, escape).
      */
     private class Arrival(
         val ae: Boolean, val sample: String, val ship: String, val seed: Int, val difficulty: Difficulty, val state: String,
@@ -123,9 +121,9 @@ internal object GameplayParityGen3Checks {
     )
 
     /**
-     * STALEMATE_SURRENDER captured live (gen-st-* in scan/native-gen: player fuel 0, the enemy ShipAI stalemate timer set
-     * near two minutes): the stream state just before the creation and the seven draws CreateEvent made from it, with
-     * no reseed in between (UpdateLocation1 0x61c885 passes level 0 and seed -1).
+     * STALEMATE_SURRENDER (player fuel 0, the enemy ShipAI's stalemate timer near two minutes), compared with a
+     * recorded run of the original: a stream state and the seven draws CreateEvent makes from it, with
+     * no reseed in between (CreateEvent gets level 0 and seed -1 there).
      */
     private class Stalemate(val ae: Boolean, val sample: String, val difficulty: Difficulty, val state: String, val draws: IntArray)
 
@@ -162,7 +160,7 @@ internal object GameplayParityGen3Checks {
         return "gen3: " + parts.joinToString(", ")
     }
 
-    // ---- G7: autoReward level, compared case-sensitively by the event parser 0x5e52c0
+    // ---- autoReward level, compared case-sensitively by the event parser 0x5e52c0
 
     private fun rewardLevels(): String {
         val expected = mapOf(
@@ -175,7 +173,7 @@ internal object GameplayParityGen3Checks {
         return "reward levels"
     }
 
-    // ---- G8: an unknown item type (ROCK_STARSHIP_MINE's type="missile") has no resource and no range roll
+    // ---- An unknown item type (ROCK_STARSHIP_MINE's type="missile") has no resource and no range roll
 
     private fun unknownItems(state: InGameState): String {
         check(Resource.byName("missile") == null && Resource.byName("missiles") == Resource.MISSILES) { "Item type names" }
@@ -191,7 +189,7 @@ internal object GameplayParityGen3Checks {
         return "unknown item types"
     }
 
-    // ---- G9: a nested <event name="X"/> is a reference to X (lists first)
+    // ---- A nested <event name="X"/> is a reference to X (lists first)
 
     private fun nestedNames(state: InGameState): String {
         val list = state.eventManager.getOrNull("FUELING_STATION_NORMAL_LIST") as? EventList
@@ -203,7 +201,7 @@ internal object GameplayParityGen3Checks {
         return "nested event names"
     }
 
-    // ---- G6: EventGenerator 0x5db020 puts the used texts back at the front, in removal order
+    // ---- EventGenerator 0x5db020 puts the used texts back at the front, in removal order
 
     private fun textListOrder(): String {
         val items = (0 until 6).map { EventText("t$it", "t$it") }
@@ -236,7 +234,7 @@ internal object GameplayParityGen3Checks {
         return "text list order"
     }
 
-    // ---- G1: ship ending events reseeded from the ship's event seed
+    // ---- Ship ending events reseeded from the ship's event seed
 
     private fun endings(state: InGameState): String {
         var checked = 0
@@ -270,7 +268,7 @@ internal object GameplayParityGen3Checks {
         return "$checked native ship endings"
     }
 
-    // ---- G3: arriving at a ship event does not reseed before CreateShip
+    // ---- Arriving at a ship event does not reseed before CreateShip
 
     private fun arrivals(state: InGameState): String {
         var checked = 0
@@ -343,12 +341,12 @@ internal object GameplayParityGen3Checks {
         return "$checked native stalemates"
     }
 
-    // ---- Round 5, item 4: later sectors (quest placement, waits and fleet takeovers, store crew skills)
+    // ---- Later sectors (quest placement, waits and fleet takeovers, store crew skills)
 
     /**
-     * A native run to a later sector (gen-l* in scan/native-gen: sectors reached by exit jumps, then a console quest
-     * and waits with no fuel). The sector is generated from the native tree and layout seeds as in [Run]; [current] is
-     * the player's beacon. [quest] is null for runs that went straight to the waits.
+     * A later sector, compared with a recorded run of the original: a quest in that sector and the no-fuel waits that
+     * follow. The sector is generated from the given tree and layout seeds as in [Run]; [current] is the player's
+     * beacon. [quest] may be null: the sample then has only the waits.
      */
     private class LaterRun(
         val ae: Boolean, val sample: String, val treeSeed: Int, val difficulty: Difficulty, val usedNames: List<String>,
@@ -356,22 +354,22 @@ internal object GameplayParityGen3Checks {
     )
 
     /**
-     * StarMap::AddQuest (0x5f8920): the stream state before the quest's creation, the six creation draws and the
+     * StarMap::AddQuest (0x5f8920): a given stream state before the quest's creation, the six creation draws and the
      * placement draw (0x5f8a1d), then the beacon that got the quest and its ship seed.
      */
     private class LaterQuest(val state: String, val quest: String, val draws: IntArray, val beacon: Int, val seed: Int)
 
     /**
-     * A wait with no fuel: the stream state after the map window's two angle draws (StarMap::Open 0x5ea3a0), the
-     * draws of the fleet takeovers (OvertakeLocation 0x5f4ca0), the wait seed (0x5f4b65) and the NO_FUEL event
-     * created after the reseed. [event] and [text] are empty when the native dump of the beacon was not kept;
+     * A wait with no fuel: a given stream state after the map window's two angle draws (StarMap::Open 0x5ea3a0), the draws
+     * of the fleet takeovers (0x5f4ca0), the wait seed (0x5f4b65) and the NO_FUEL event created after
+     * the reseed. [event] and [text] are empty when the recorded run of the original has no row for the beacon;
      * [overtaken] (every overtaken beacon after the wait) and [seeds] (their fleet ship seeds) are null then too.
      */
     private class LaterWait(
         val state: String, val draws: IntArray, val event: String, val text: String, val overtaken: IntArray?, val seeds: IntArray?,
     )
 
-    /** A store opened by the console in a later sector: native crew for sale as `name:race:skill steps`. */
+    /** A store in a later sector: native crew for sale as `name:race:skill steps`. */
     private class LaterStore(
         val ae: Boolean, val sample: String, val state: String, val level: Int, val difficulty: Difficulty, val sectorType: String,
         val usedNames: List<String>, val crew: List<String>,
@@ -515,7 +513,7 @@ internal object GameplayParityGen3Checks {
                     NativeRandom.trace = null
                 }
                 current.createdEvent = event
-                // The trace marks a reseed as MIN_VALUE followed by the seed; the native trace has the draw only.
+                // The trace marks a reseed as MIN_VALUE followed by the seed; the reference draws hold the draw only.
                 val draws = trace.filterIndexed { i, v -> v != Int.MIN_VALUE && (i == 0 || trace[i - 1] != Int.MIN_VALUE) }
                 check(draws == wait.draws.toList()) { "$what: draws $draws, native ${wait.draws.toList()}" }
                 if (wait.event.isNotEmpty()) {
@@ -560,11 +558,11 @@ internal object GameplayParityGen3Checks {
         return "$checked native later stores"
     }
 
-    // ---- Round 5b: a blueprint whose hull image is missing from the data
+    // ---- A blueprint whose hull image is missing from the data
 
     /**
      * LONG_ELITE_MED and LONG_ELITE_HARD name img="rebel_long_hard", which the data does not have. The original
-     * builds them (console `load`, native dumps scan/native-lay/lay-*-LONG_ELITE_*.json) on the rebel_long layout
+     * builds them (a recorded run of the original) on the rebel_long layout
      * with no hull drawn: 7 rooms, systems as (type, room) below. The port must build them too, with no hull image.
      */
     private fun missingHulls(state: InGameState): String {
@@ -586,7 +584,7 @@ internal object GameplayParityGen3Checks {
         return "$checked ships without a hull image"
     }
 
-    // ---- G2, G4, G6-G9: whole native maps
+    // ---- Whole native maps
 
     private fun nativeMaps(state: InGameState): String {
         var maps = 0

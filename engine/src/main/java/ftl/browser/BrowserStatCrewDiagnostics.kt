@@ -16,7 +16,7 @@ import xyz.znix.xftl.hs.stat.StatBoostManager
 /**
  * statcrew checks (`BrowserEngine.hsStatCrewProbe`): the races of hyperspace.xml, then for each listed player ship a
  * new run and every starting crew member's HS stats (CalculateStat for each CrewStat), health and skill maxima, in the
- * shape of the oracle's per-ship start dumps (.build/hs/oracle/ships). Leaves the engine at the main menu.
+ * shape of the reference per-ship starts. Leaves the engine at the main menu.
  */
 object BrowserStatCrewDiagnostics {
     private fun q(s: String) = BrowserDebug.quote(s)
@@ -72,8 +72,8 @@ object BrowserStatCrewDiagnostics {
                             .append(",\"power\":").append(HsCrew.effectivePower(sys))
                             .append(",\"room\":").append(sys.room?.id ?: -1).append('}')
                     }
-                    // "crew": as the oracle reads it in script.on_init (before the first WorldManager::OnLoop, so
-                    // no passive/room boosts are gathered yet); "crewLoop": after one StatBoostManager::OnLoop.
+                    // "crew": the state at the run's start, before the first WorldManager::OnLoop, so no passive/room
+                    // boosts are gathered yet; "crewLoop": after one StatBoostManager::OnLoop.
                     sb.append("],\"crew\":[")
                     crewList(sb, state)
                     if (HS.active) {
@@ -95,15 +95,15 @@ object BrowserStatCrewDiagnostics {
             main.switchToMainMenu()
         }
         sb.append("]")
-        // parity sweep C6: a win power ends a run of its own
+        // A win power ends a run of its own
         if (HS.active) sb.append(",\"c6win\":").append(BrowserPsC6Checks.win(main))
         sb.append("}")
         return sb.toString()
     }
 
     /**
-     * The oracle's statcrew-powers session replayed here: a new PLAYER_SHIP_MVKESTREL run, the start-beacon chain
-     * answered with the session's keys, then [code] (tools/hs-oracle/tracer/data/hs_oracle/statcrew.lua) and
+     * A crew powers scenario (an authored Lua script), compared with a recorded run of the original: a new
+     * PLAYER_SHIP_MVKESTREL run, the start-beacon chain answered with the given keys, then [code] and
      * `SC.runAll()` through the HS Lua runtime, stepping 1/60 s frames until `sc_done` (or [maxFrames]). Returns the
      * script's `SCJ` lines as a JSON array plus the Lua errors seen.
      */
@@ -138,7 +138,7 @@ object BrowserStatCrewDiagnostics {
         try {
             main.startDiagnosticGame("PLAYER_SHIP_MVKESTREL", Difficulty.NORMAL)
             var state = main.currentState as InGameState
-            // The start-beacon chain: wait for each box, answer it with the session's key.
+            // The start-beacon chain: wait for each box, answer it with the given key.
             for (k in keys.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
                 var n = 0
                 while (!state.shipUI.hsChoiceBoxOpen() && n < 400) { step(); n++ }
@@ -151,8 +151,8 @@ object BrowserStatCrewDiagnostics {
             }
             state = main.currentState as InGameState
             if (state.isPaused && !state.shipUI.isWindowOpen) state.toggleQuickPause()
-            // `--@console <command>` lines of the scenario: HS console commands before it starts (as the oracle session's
-            // console steps), each followed by half a second
+            // `--@console <command>` lines of the scenario: HS console commands before it starts,
+            // each followed by half a second
             for (line in code.lines()) {
                 if (!line.startsWith("--@console ")) continue
                 xyz.znix.xftl.hs.render.HsConsole.run(main.currentState as InGameState, line.removePrefix("--@console ").trim())

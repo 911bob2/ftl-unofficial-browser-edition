@@ -70,7 +70,7 @@ private sealed class Get {
 
 /**
  * Hyperspace.ftl on this device, asking before anything downloads: its size and source come from our server's catalogue
- * (Hyperspace may be hosted; Multiverse never is). Without an account, offline, or when the server does not offer it, the
+ * (the server may offer Hyperspace, never Multiverse). Without an account, offline, or when the server does not offer it, the
  * dialog says what to do instead. onDone gets the file, or null when the player gave up.
  */
 @Composable

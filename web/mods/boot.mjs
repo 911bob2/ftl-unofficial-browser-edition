@@ -1,5 +1,5 @@
 // Modded launch: merge the enabled archives over this deployment's game files (cached by mod set), build the overlay
-// for window.ftlFiles, the audio list and window.ftlModSession (PLAN I1). Saves of a mod set are ordinary saves locked to
+// for window.ftlFiles, the audio list and window.ftlModSession. Saves of a mod set are ordinary saves locked to
 // it (docs/SAVES.md). Loaded only when the player launches with mods; vanilla launches never import this module.
 import {getArchive, getMerge, putMerge, pruneMerges} from './store.mjs';
 import {buildSession} from './session.mjs';

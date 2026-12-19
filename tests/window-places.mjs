@@ -1,9 +1,9 @@
 import {hangMs} from './lib/hang.mjs';
-// Where the mouse layout's windows sit (docs/TESTS.md, round 23), in vanilla or in a Hyperspace session (the loader's
+// Where the mouse layout's windows sit (docs/TESTS.md), in vanilla or in a Hyperspace session (the loader's
 // preload sets window.ftlModSession from FTL_HS_MOD_SESSION): the ship window (upgrades, crew and equipment tabs), the
 // store, the star map and the sector map, the pause menu and the options, an event and the game over, each opened in
 // a new run on the Kestrel and read from the engine's window rectangle (debugSnapshot.windowRect). The places are the
-// original's, as the native oracle shows them (.build/hs/reports/hs-offset.md): CommandGui::OnLanguageChange puts the
+// original's, as recorded runs of the original show them: CommandGui::OnLanguageChange puts the
 // ship and store windows at x 682 less the widest system levels box (at most 340), which Multiverse's level texts
 // make 357 wide (x 325), vanilla's and plain Hyperspace's 347 (x 335); every other window keeps its place. The equipment
 // tab's item box sits 25 above the upgrades tab's levels box and is 323 wide.
@@ -62,7 +62,7 @@ try{
  assert.equal(screens.box,Math.max(...screens.boxes),'the widest box');
  assert.equal(screens.ship,Math.max(150,Math.min(340,682-screens.box)),'shipScreens x from the widest box');
  assert.equal(screens.store,Math.max(283,Math.min(340,682-screens.box)),'storeScreens x from the widest box');
- // the oracle (.build/hs/hs-offset/oracle; the window art's edge is 7 right of x): shipScreens and storeScreens at 335 in
+ // the original (the window art's edge is 7 right of x): shipScreens and storeScreens at 335 in
  // vanilla and plain Hyperspace, 325 under Multiverse
  const nativeX=fixture==='F3'?325:335;
 
@@ -70,18 +70,18 @@ try{
  const record=async(name,window,open,ms)=>{await open();const r=await waitWindow(window,ms);await page.mouse.move(...await at(1270,710));await page.waitForTimeout(400);
   await page.locator('#game').screenshot({path:join(out,'winpos-'+fixture+'-'+name+'.png')});places[name]=[r.x,r.y,r.width,r.height];console.log(name+' '+window+' '+JSON.stringify(r));return r;};
  const up=await record('upgrades','ShipWindow',()=>key('u'));
- // the shields' levels box: the upgrades window's InfoBox as wide as the widest system box (333 for 347; oracle wp-hs2 /
- // wp-mv2 13-sensors-info: 10 wider under Multiverse)
+ // the shields' levels box: the upgrades window's InfoBox as wide as the widest system box (333 for 347; in the original
+ // 10 wider under Multiverse)
  await page.mouse.move(...await at(up.x+65,275));await page.waitForTimeout(400);
  await page.locator('#game').screenshot({path:join(out,'winpos-'+fixture+'-upgrades-info.png')});
  const sysInfo=(await probe()).screens.systemInfo;console.log('system info box '+sysInfo);
- // the reactor's box is the same InfoBox, as wide (oracle ps-w3-mv i-h-reactor: 343 under Multiverse)
+ // the reactor's box is the same InfoBox, as wide (the original: 343 under Multiverse)
  await page.mouse.move(...await at(up.x+433,470));await page.waitForTimeout(400);
  await page.locator('#game').screenshot({path:join(out,'winpos-'+fixture+'-reactor-info.png')});
  const reactorInfo=(await probe()).screens.systemInfo;console.log('reactor info box '+reactorInfo);
  await closeWindows();
  const eq=await record('equipment','ShipWindow',()=>key('i'));
- // the first weapon's item box: Equipment's InfoBox at the window's x + 600, y - 25, 323 wide (oracle oc-hs 04, ib-mv-eq)
+ // the first weapon's item box: Equipment's InfoBox at the window's x + 600, y - 25, 323 wide (as in the original)
  await page.mouse.move(...await at(eq.x+116,190));await page.waitForTimeout(400);
  await page.locator('#game').screenshot({path:join(out,'winpos-'+fixture+'-equipment-info.png')});
  const info=(await probe()).screens.equipmentInfo;console.log('equipment info box '+info);
@@ -108,7 +108,7 @@ try{
  assert.equal(sysInfo,(places.upgrades[0]+600)+',159,'+(333+screens.box-347),'the levels box as wide as the widest system box');
  assert.equal(reactorInfo,'reactor '+sysInfo,'the reactor box is the same InfoBox, as wide');
  pass(fixture+': the ship and store windows and the equipment item box at the original\'s place');
- // the rest do not move: their frames' edges equal the oracle's in all three (measured on these screenshots, round 23)
+ // the rest do not move: their frames' edges equal the original's in all three (as in the original)
  const fixed={map:[340,83],pause:[414,213],options:[227,140],event:[334,147],'sector-map':[365,218],'game-over':[400,199]};
  for(const [n,p] of Object.entries(fixed))assert.deepEqual(places[n].slice(0,2),p,n+' at the original\'s place');
  pass(fixture+': the star map, sector map, pause menu, options, event and game over at the original\'s place');

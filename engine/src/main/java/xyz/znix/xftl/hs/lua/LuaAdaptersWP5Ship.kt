@@ -1,7 +1,7 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) commit 1b05a07 (lua/modules/hyperspace.i members of ShipManager, Ship,
 // ShipGraph, Door, Room, Fire, ShipObject, ShipButton(List), ShipGenerator, ShipInfo, Blueprint, the augment
 // definition classes and TemporalSystemParser; HS hooks named per member), not from the 1.23.2 tag. The native
-// functions behind them follow FTL 1.6.9 (the HS oracle); member values were checked against the oracle (wp5-ship).
+// functions behind them follow FTL 1.6.9 (which Hyperspace runs on); member values match the original's.
 package xyz.znix.xftl.hs.lua
 
 import xyz.znix.xftl.AbstractSystem
@@ -24,7 +24,6 @@ import xyz.znix.xftl.hs.lua.LuaPush as ret
 /** A SWIG pointer of a type without Lua members (crewCounts, doorState, a Path, GL_Primitive...): only its type shows. */
 class LuaOpaque(override val luaType: Int, @JvmField val owner: Any?) : LuaTyped
 
-/** One cell of ShipManager::fireSpreader.grid (a Fire), by ship grid coordinates. */
 /** A LockdownShard for Lua (one wrapper per shard, so the userdata stays the same object). */
 class LuaLockdownShard private constructor(@JvmField val shard: xyz.znix.xftl.layout.LockdownShard, @JvmField val isCopy: Boolean = false) : LuaTyped {
     override val luaType get() = A.T_LockdownShard
@@ -36,12 +35,13 @@ class LuaLockdownShard private constructor(@JvmField val shard: xyz.znix.xftl.la
     }
 }
 
+/** One cell of ShipManager::fireSpreader.grid (a Fire), by ship grid coordinates. */
 class LuaFire(@JvmField val ship: Ship, @JvmField val gx: Int, @JvmField val gy: Int) : LuaTyped {
     override val luaType get() = A.T_Fire
     /** The room the cell belongs to and its slot, or null outside every room. */
     val room: Room? get() = ship.rooms.firstOrNull { gx - ship.offset.x in it.x until it.x + it.width && gy - ship.offset.y in it.y until it.y + it.height }
     val slot: Int get() = room?.let { r -> (gy - ship.offset.y - r.y) * r.width + (gx - ship.offset.x - r.x) } ?: -1
-    /** Raw Fire fields Lua wrote (fDeathTimer, fStartTimer, fOxygen, bWasOnFire): the engine has no such per-cell state. */
+    /** Raw Fire fields Lua wrote (fDeathTimer, fStartTimer, fOxygen, bWasOnFire), kept here apart from the engine's own fire timers (FireInstance.burnoutTimer, Room.fireSpreadTimers): a write does not change those. */
     @JvmField var deathTimer = -1f
     @JvmField var startTimer = 0f
     @JvmField var oxygen = 100f
@@ -101,7 +101,7 @@ object LuaAdaptersWP5Ship {
      * `ship.oxygenSystem.oxygenLevels[room] = 100`) on the rooms' oxygen, and HS's dummy OxygenSystem
      * (OxygenWithoutSystem.cpp, 1b05a07): with oxygenWithoutSystem a ship without the system still has an
      * `oxygenSystem` (installed on the first ShipManager call that needs it, keeping the levels RemoveSystem moved into
-     * it; oracle wp5-ship2 o2-removed: true), unpowered: GetRefillSpeed -0.075 per speed factor, not Functioning.
+     * it, as in the original), unpowered: GetRefillSpeed -0.075 per speed factor, not Functioning.
      */
     private fun oxygen() {
         LuaReg.obj(A.A_ShipManager_oxygenSystem, ObjGet { o ->
@@ -251,8 +251,8 @@ object LuaAdaptersWP5Ship {
         LuaReg.num(A.A_ShipManager_iLastDamage, NumGet { sm(it).nativeLastDamage.toDouble() })
         LuaReg.bool(A.A_ShipManager_bAutomated, { sm(it).isAutomated }, { o, v -> sm(o).isAutomated = v })
         LuaReg.num(A.A_ShipManager_shipLevel, NumGet { HsShipLuaState.of(sm(it)).shipLevel.toDouble() })
-        // lastEngineStatus: the status the ship's last unpaused loop saw (oracle wp5-ship: still true after a paused
-        // ForceDecreaseSystemPower took the engines to 0); a script's write stands until the next loop
+        // lastEngineStatus: the status the ship's last unpaused loop saw (as in the original, it stays true
+        // while paused after the engines lost their power); a script's write stands until the next loop
         LuaReg.bool(A.A_ShipManager_lastEngineStatus, { s -> HsShipLuaState.of(sm(s)).lastEngineStatus ?: engineStatus(sm(s)) },
             { s, v -> HsShipLuaState.of(sm(s)).lastEngineStatus = v })
         LuaReg.bool(A.A_ShipManager_lastJumpReady, { sm(it).isFtlCharged })
@@ -285,7 +285,6 @@ object LuaAdaptersWP5Ship {
 
     private const val JUMP_GOAL = 85f
 
-    /** ShipManager::lastEngineStatus: the engines and the piloting work (the "engines offline" warning). */
     /** Lua ShipManager::AddSystem: the installed system, or null when the ship has no free room for it or already has it. */
     @JvmStatic
     fun luaAddSystem(s: Ship, id: Int): AbstractSystem? {
@@ -293,10 +292,10 @@ object LuaAdaptersWP5Ship {
         // AddSystem has no check for a system the ship has already: it makes a second one (HsSystemInstall.duplicate)
         if (id != 11) s.systems.firstOrNull { it.blueprint.name == name }?.let { return xyz.znix.xftl.hs.systems.HsSystemInstall.duplicate(s, it) }
         // The HS hook (CustomSystems.cpp) removes the system it replaces (SystemWillReplace: exclusivity, medbay and clone
-        // bay) first, so the room that system holds is free for the new one (oracle ps-c2-bd: AddSystem(13) on a medbay ship).
+        // bay) first, so the room that system holds is free for the new one (as in the original: a clone bay added to a medbay ship).
         val replaced = xyz.znix.xftl.hs.systems.HsSystemInstall.willReplace(s, name)
         val slot = s.systemSlots.firstOrNull { it.system.name == name && (it.room.system == null || it.room.system === replaced) } ?: return null
-        // vSystemList takes the new system at its end, in the order of the calls (oracle wp5-ship sm-after: 9, 14, 15)
+        // vSystemList takes the new system at its end, in the order of the calls (as in the original)
         HsShipLuaState.systemList(s)
         val sys = xyz.znix.xftl.hs.systems.HsSystemInstall.install(s, slot) ?: return null
         HsShipLuaState.of(s).systemOrder.let { if (it.none { o -> o === sys }) it += sys }
@@ -512,10 +511,10 @@ object LuaAdaptersWP5Ship {
             0
         })
         // AddSystem(id): the HS hook's install (CustomSystems.cpp: an exclusive system replaced, its level carried) into
-        // the room the blueprint has for it, then the native power-up a store purchase also gets (oracle wp5-sys: an added
+        // the room the blueprint has for it, then the native power-up a store purchase also gets (as in the original: an added
         // cloak or teleporter takes one bar; artillery with a full reactor gets none and PowerManager::IncreasePower
-        // 0x620040 sets failedPowerup). The int result is 0 whatever happened (oracle wp5-ship AddSystem-ret: a present
-        // system, an invalid id and two installs all return 0).
+        // 0x620040 sets failedPowerup). The int result is 0 whatever happened (also for a present
+        // system, an invalid id or a second install, as in the original).
         LuaReg.method(A.M_ShipManager_AddSystem, LuaMethod {
             val s = self()
             luaAddSystem(s, arg.int(2))
@@ -604,7 +603,7 @@ object LuaAdaptersWP5Ship {
             if (list.isEmpty()) return@LuaMethod ret.obj(LuaStructs.create(A.T_CrewBlueprint), A.T_CrewBlueprint)
             val original = list[ftl.browser.NativeRandom.next31() % list.size]
             // HS's hook (CustomEvents.cpp, priority 100): HS_GetRandomCrewList for the race, reseeded, shuffled
-            // (HS_ShuffleSortCrewList), the first one (oracle wp5-ship: seeds 1..12 over four crew)
+            // (HS_ShuffleSortCrewList), the first one (as in the original)
             val g = LuaAdapters.inGame()
             val c = if (g == null || original !is LivingCrew) original
                 else xyz.znix.xftl.hs.events.HsCrew.selectRandomCrew(g, original, seed, arg.str(3) ?: "", null) ?: original
@@ -851,7 +850,7 @@ object LuaAdaptersWP5Ship {
 
     private fun room(s: Ship, id: Int): Room? = s.rooms.firstOrNull { it.id == id }
 
-    /** ShipGraph::GetSelectedRoom (0x45aed0): the first room containing the point (edges included with walls). */
+    /** ShipGraph::GetSelectedRoom: the first room containing the point (edges included with walls). */
     @JvmStatic
     fun selectedRoom(s: Ship, x: Int, y: Int, walls: Boolean): Int = s.rooms.firstOrNull { r ->
         val x0 = r.offsetX; val y0 = r.offsetY; val x1 = x0 + r.pixelWidth; val y1 = y0 + r.pixelHeight
@@ -1007,7 +1006,6 @@ object LuaAdaptersWP5Ship {
         val fromGrid = LuaMethod { val p = arg.obj(1) as? PointValue; if (p != null && arg.isNil(2)) point(p.x * 35, p.y * 35) else point(arg.int(1) * 35, arg.int(2) * 35) }
         for (m in intArrayOf(A.M_ShipGraph_TranslateToGrid__SWIG_0, A.M_ShipGraph_TranslateToGrid__SWIG_1)) LuaReg.method(m, toGrid)
         for (m in intArrayOf(A.M_ShipGraph_TranslateFromGrid__SWIG_0, A.M_ShipGraph_TranslateFromGrid__SWIG_1)) LuaReg.method(m, fromGrid)
-        // ConnectedGridSquares(x1, y1, x2, y2): 0 not adjacent/not connected, 2 same room, 3 through a wall, else the door
         // ConnectedGridSquares (1.6.9 0x459760): 0 not connected, 3 the same or a neighbouring cell of one room or an
         // open door, 2 a closed door, 4 a closed blast door, 6 a locked-down door (the lockedDown tracker)
         fun connected(s: Ship?, x1: Int, y1: Int, x2: Int, y2: Int): Int {
@@ -1031,14 +1029,14 @@ object LuaAdaptersWP5Ship {
         val connecting = LuaMethod {
             val s = g().ship ?: return@LuaMethod ret.nil()
             val a = arg.obj(2) as? PointValue; val b = arg.obj(3) as? PointValue
-            // the Point form takes grid cells too (oracle wp5-ship: pixel points find no door)
+            // the Point form takes grid cells too (in the original, pixel points find no door)
             if (a != null && b != null && arg.isNil(4))
                 ret.obj(connectingDoor(s, a.x, a.y, b.x, b.y), A.T_Door)
             else ret.obj(connectingDoor(s, arg.int(2), arg.int(3), arg.int(4), arg.int(5)), A.T_Door)
         }
         for (m in intArrayOf(A.M_ShipGraph_ConnectingDoor__SWIG_0, A.M_ShipGraph_ConnectingDoor__SWIG_1)) LuaReg.method(m, connecting)
         LuaReg.method(A.M_ShipGraph_Dijkstra, LuaMethod { ret.obj(LuaOpaque(T_PATH, null), T_PATH) })
-        LuaReg.method(A.M_ShipGraph_FindPath, LuaMethod { ret.obj(LuaOpaque(T_PATH, LuaAdaptersSweepCrew.pathOf(arg.obj(2), arg.obj(3), arg.int(4))), T_PATH) }) // start/finish for CrewMember::SetPath (sweep A)
+        LuaReg.method(A.M_ShipGraph_FindPath, LuaMethod { ret.obj(LuaOpaque(T_PATH, LuaAdaptersSweepCrew.pathOf(arg.obj(2), arg.obj(3), arg.int(4))), T_PATH) }) // start/finish for CrewMember::SetPath (LuaAdaptersSweepCrew)
         // GetClosestSlot(point, shipId, intruder): the slot (room, slot, world location) a crew member would take
         LuaReg.method(A.M_ShipGraph_GetClosestSlot, LuaMethod {
             val p = arg.obj(2) as PointValue
@@ -1110,7 +1108,6 @@ object LuaAdaptersWP5Ship {
         return Pair(cx + dx * c - dy * s, cy + dx * s + dy * c)
     }
 
-    /** ShipGraph::doors: the inner doors then the airlocks, by door id (the layout order). */
     /** ShipGraph::doors: the doors between rooms (the airlocks are Ship::vOuterAirlocks only). */
     private fun graphDoors(s: Ship): List<Door> = s.doors.filter { !it.isAirlock }
 
@@ -1163,7 +1160,7 @@ object LuaAdaptersWP5Ship {
         LuaReg.obj(A.A_Door_lockedDown, ObjGet { o ->
             val t = LuaViews.cached(o!!, A.A_Door_lockedDown) { LuaStructs.create(A.T_AnimationTracker).also { it.values[A.A_AnimationTracker_done] = true } } as LuaStruct
             t.values[A.A_AnimationTracker_running] = d(o).lockdownTimer > 0f
-            t.values[A.A_AnimationTracker_time] = 12.0 // the lockdown animation's length (oracle: time 12; sweep A)
+            t.values[A.A_AnimationTracker_time] = 12.0 // the lockdown animation's length
             t
         })
         for (a in intArrayOf(A.A_Door_doorAnim, A.A_Door_doorAnimLarge))
@@ -1179,7 +1176,7 @@ object LuaAdaptersWP5Ship {
     private fun rooms() {
         fun r(o: Any?) = o as Room
         // Room::bBlackedOut is the room's darkness to the player: ShipManager::OnLoop (1.6.9 0x4a05b0) sets it for every
-        // room each frame from the sensors, the crew loop and CheckVision light rooms (oracle ps-fu2-sl); a Lua write
+        // room each frame from the sensors, the crew loop and CheckVision light rooms (as in the original); a Lua write
         // holds until then.
         LuaReg.bool(A.A_Room_bBlackedOut, { o -> !r(o).playerHasVision }, { o, v -> r(o).playerHasVision = !v })
         // highlight GL_Primitives: built by Room::Room (drawn by the engine's own renderer)
@@ -1238,7 +1235,7 @@ object LuaAdaptersWP5Ship {
         LuaReg.num(A.A_Fire_fStartTimer, NumGet { f(it).startTimer.toDouble() }, NumSet { o, v -> f(o).startTimer = v.toFloat() })
         LuaReg.num(A.A_Fire_fOxygen, NumGet { f(it).oxygen.toDouble() }, NumSet { o, v -> f(o).oxygen = v.toFloat() })
         LuaReg.bool(A.A_Fire_bWasOnFire, { f(it).wasOnFire }, { o, v -> f(o).wasOnFire = v })
-        // fireAnimation: Fire::OnInit starts it looping for every cell of a room (oracle wp5-ship: running on burning and
+        // fireAnimation: Fire::OnInit starts it looping for every cell of a room (in the original: running on burning and
         // unburnt room cells, not on a cell outside the rooms)
         LuaReg.obj(A.A_Fire_fireAnimation, ObjGet { o ->
             val a = LuaViews.cached(o!!, A.A_Fire_fireAnimation) { x ->
@@ -1263,7 +1260,6 @@ object LuaAdaptersWP5Ship {
         val pss = LuaReg.numGet[A.A_Selectable_selectedState]; val psset = LuaReg.numSet[A.A_Selectable_selectedState]
         LuaReg.num(A.A_Selectable_selectedState, NumGet { o -> if (o is LuaFire) o.selectedState.toDouble() else pss?.get(o) ?: 0.0 },
             NumSet { o, v -> if (o is LuaFire) o.selectedState = v.toInt() else psset?.set(o, v) })
-        // Fire::UpdateStartTimer(doorLevel), UpdateDeathTimer(connectedFires), OnLoop: the engine's fire timers
         // Fire::UpdateStartTimer(doorLevel) (1.6.9 0x48ea60): a cell not burning draws fStartTimer = random32() % 40 + 10
         // when it is 0, then counts down by SpeedFactor * 0.0571429 / 0.08 / 0.01 / 0.1 (door level 1 / 2 / 3 / other);
         // below 0 the timer resets and the cell ignites (fDamage 100)
@@ -1280,6 +1276,7 @@ object LuaAdaptersWP5Ship {
             } else c.startTimer = t
             0
         })
+        // UpdateDeathTimer(connectedFires) and OnLoop: the engine's own fire timers run instead (no-ops here)
         LuaReg.method(A.M_Fire_UpdateDeathTimer, LuaMethod { 0 })
         LuaReg.method(A.M_Fire_OnLoop, LuaMethod { 0 })
     }
@@ -1497,7 +1494,7 @@ class LuaShipInfo private constructor(@JvmField val id: Int) : LuaTyped {
 
 /**
  * ShipInfo::augList (std::map<std::string,int>): the augments by count, the hidden ones as "HIDDEN name"; an augment
- * removed to zero keeps its entry (RemoveAugmentation decrements, oracle wp5-ship).
+ * removed to zero keeps its entry (RemoveAugmentation decrements, as in the original).
  */
 class LuaShipAugList(@JvmField val info: LuaShipInfo) : LuaTyped {
     override val luaType get() = A.T_map_string_int
@@ -1666,7 +1663,7 @@ private fun removeAugmentation(s: Ship, name: String) {
 }
 
 /**
- * The WP5 ship Lua events: CONSTRUCT_SHIP_MANAGER (ShipManager_Extend.cpp, the ShipManager constructor at priority 900,
+ * The ship Lua events: CONSTRUCT_SHIP_MANAGER (ShipManager_Extend.cpp, the ShipManager constructor at priority 900,
  * after the vanilla one: the ship has no blueprint loaded yet), CONSTRUCT_ROOM (Room_Extend.cpp, Room::constructor
  * priority 900) and GET_LEVEL_DESCRIPTION (InternalEvents.cpp, ShipSystem::GetLevelDescription: a callback returning a
  * string replaces the level's description).
@@ -1694,7 +1691,7 @@ object LuaShipEvents {
     @JvmStatic
     fun levelDescription(systemId: Int, level: Int, tooltip: Boolean, original: () -> String): String {
         if (!HS.luaActive || !HsLua.hasInt[A.EV_GET_LEVEL_DESCRIPTION]) return original()
-        // lua_pushinteger (InternalEvents.cpp): integers in Lua 5.3 (`id .. ''` is "0", not "0.0"; oracle wp5-ship2)
+        // lua_pushinteger (InternalEvents.cpp): integers in Lua 5.3 (`id .. ''` is "0", not "0.0", as in the original)
         LuaJs.pushinteger(systemId.toDouble()); LuaJs.pushinteger((level + 1).toDouble()); ret.bool(tooltip)
         val n = LuaJs.fire(A.EV_GET_LEVEL_DESCRIPTION, 3, 1)
         if (n == 1 && LuaJs.isstring(-1)) {

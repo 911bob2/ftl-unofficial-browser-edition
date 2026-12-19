@@ -1,4 +1,4 @@
-// Plugins come from the buildscript classpath so the build resolves from the local Gradle cache (no plugin markers).
+// Plugins come from the buildscript classpath (no plugin markers needed).
 buildscript {
     repositories { google(); mavenCentral() }
     dependencies {

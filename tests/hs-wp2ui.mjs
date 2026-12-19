@@ -1,9 +1,8 @@
 import {hangMs} from './lib/hang.mjs';
-// WP2 in-run UI check (Hyperspace): a run, then the ship window's upgrades and crew manifest through real clicks, with frames in $WP2_OUT
-// (paging, rename, crew limit boxes, drag swap). Test-only.   WP2_SHIP=PLAYER_SHIP_MVKESTREL  [FTL_HS_MOD_SESSION=... NODE_OPTIONS=--import=...] node /app/tests/hs-wp2ui.mjs
-//
-//
-//   [FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload>] [HSC_PARTS=move,tooltip] node /app/tests/hs-crewui.mjs
+// Hyperspace in-run UI check: a run, then the ship window's upgrades and crew manifest through real clicks, with frames in $WP2_OUT
+// (paging, rename, crew limit boxes, drag swap). Test-only. WP2_PART=lua, panel or equip; WP2_GIVE lists the items equip gives.
+//   [WP2_SHIP=PLAYER_SHIP_MVKESTREL] [WP2_PART=...] [WP2_OUT=/out] [FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload>]
+//   node /app/tests/hs-wp2ui.mjs
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
@@ -141,7 +140,7 @@ try{
   const r2=await ok('lua:local out={}; function OUT(n,v) out[#out+1]=n.."="..v end '+BP_PROBE+' error("R|"..table.concat(out,"\\n"))');console.log('LUABP '+r2);
   await writeFile(join(out,'caps.txt'),await ok('caps'));
  } else if(process.env.WP2_PART==='panel'){
-  // CustomCommandGui crew list paging: 11 crew = 8 + 3 (oracle session wp2-panel).
+  // CustomCommandGui crew list paging: 11 crew = 8 + 3 (as in the original).
   await ok('crew:4');await page.waitForTimeout(1500);
   await shot('p0');console.log('state0 '+JSON.stringify(await st()));
   await hover(42,143);await page.locator('#game').screenshot({path:join(out,'p0hover.png')});

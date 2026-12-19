@@ -5,7 +5,7 @@
 // It changes no rule of the game. The canvas is scaled with a CSS transform inside the game container, so the
 // canvas's bounding box, which game.mjs maps every pointer through, is the zoomed one: a pointer reaches the game at
 // the point under it. Touch pointers: the first is held back until it moves SLOP, is held HOLD_MS or lifts, then the
-// game gets it with all it did, in order; every later pointer goes to the game as before, until all are up. A second
+// game gets it with all it did, in order; every later pointer goes to the game as without the setting, until all are up. A second
 // finger while the first is held back makes a pinch, and the game gets neither. Two fingers tapped together go back
 // to 1x (at 1x: zoom TAP_ZOOM there). A pinch ending below SNAP is 1x. A desktop browser zooms with Ctrl and the wheel,
 // which is also what a trackpad's pinch sends. With the setting off there is no zoom object at all (game.mjs).

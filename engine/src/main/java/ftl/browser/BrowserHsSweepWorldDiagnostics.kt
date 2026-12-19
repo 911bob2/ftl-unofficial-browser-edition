@@ -9,12 +9,12 @@ import xyz.znix.xftl.hs.lua.LuaReg
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Round 14 slice B probe (`hsRuntimeProbe("sweep-world <xml>")` and `hsRuntimeProbe("sweep-cov")`), Hyperspace sessions only.
+ * World probe (`hsRuntimeProbe("sweep-world <xml>")` and `hsRuntimeProbe("sweep-cov")`), Hyperspace sessions only.
  * - `sweep-cov`: every attribute and method of the HS Lua API that has no adapter registered right now (grouped by class;
  *   vector/map/pair/set classes left out), one line per class. Test-only.
- * - `sweep-world <xml>`: the oracle's `sweep-world.lua` replayed: the probe XML carries the script and the oracle's start
- *   state (`<state>`), the run is the MV Kestrel at its first beacon, paused, then `SW.run()` (and `SW.<part>()` for
- *   `<part>` children). Rows come back as a JSON array. BrowserRandom and NativeRandom are restored afterwards.
+ * - `sweep-world <xml>`: an authored Lua script, compared with a recorded run of the original: the probe XML carries
+ *   the script and a start state (`<state>`), the run is the MV Kestrel at its first beacon, paused, then
+ *   `SW.run()` (and `SW.<part>()` for `<part>` children). Rows come back as a JSON array. BrowserRandom and NativeRandom are restored afterwards.
  */
 object BrowserHsSweepWorldDiagnostics {
     /** Attribute names with a getter but no setter of any kind, one per line (hs_api.c says which of them SWIG lets scripts write). */
@@ -69,8 +69,8 @@ object BrowserHsSweepWorldDiagnostics {
             fun run(code: String) { val e = lua.runString("sweep-world", code); if (e != null) rows += "RUN-ERROR|" + e.trim() }
             run("HS_ORACLE={emit=function(k,v) if k=='sw_row' then print('SW_R:'..v.value) end end}")
             run(fixture.getChildText("script"))
-            // continue="true": the menu's Continue on the run a previous page saved (the oracle's fresh process + Continue);
-            // the harness hands that page's run save over in <runsave> (the shell's own storage is not part of the check)
+            // continue="true": the menu's Continue on the run a previous page saved (as the original's Continue from the main menu);
+            // the test hands that page's run save over in <runsave> (the shell's own storage is not part of the check)
             if (fixture.getAttributeValue("continue") == "true") {
                 fixture.getChildText("runsave")?.takeIf { it.isNotBlank() }?.let { BrowserFiles.setRun(it) }
                 check(main.hasRunSave()) { "no run save to continue" }
@@ -92,7 +92,7 @@ object BrowserHsSweepWorldDiagnostics {
             }
             rows += "E|0|settled after $frames frames"
             if (!game.isPaused) game.toggleQuickPause()
-            // Parts: Lua, or `@move x y`, `@click x y`, `@rclick x y`, `@frames n` (the oracle session's mouse steps: the
+            // Parts: Lua, or `@move x y`, `@click x y`, `@rclick x y`, `@frames n` (the mouse steps: the
             // pointer in game coordinates, each step followed by rendered frames so render callbacks see the pointer)
             val graphics = BrowserEngine.diagnosticGraphics()
             // one engine step as BrowserEngine.step makes it: the HS frame time (CFPS) and ON_TICK after the loop
@@ -121,20 +121,20 @@ object BrowserHsSweepWorldDiagnostics {
                         main.writeRunSave(); rows += "savequit|" + main.hasRunSave()
                         BrowserFiles.getRun()?.let { rows += "runsave|$it" }
                     }
-                    // whether the run's save holds a text (the oracle's binary save is searched for the same string)
+                    // whether the run's save holds a text (compared with whether the original's save holds it)
                     "savehas" -> {
                         val g = main.currentState as? InGameState
                         val xml = g?.saveGameState()?.let { org.jdom2.output.XMLOutputter().outputString(it) } ?: ""
                         rows += "savehas|" + w[1] + "|" + xml.contains(w[1])
                     }
-                    // the frame as a PNG data URL (the oracle session's `shot` at the same step)
+                    // the frame as a PNG data URL (a screenshot at that step)
                     "shot" -> { frames(1); rows += "shot|" + w[1] + "|" + BrowserCanvasShot.png() }
-                    // a key press and release (engine key code, character), as the oracle's `key` / `pick` / `answer` steps
+                    // a key press and release (engine key code, character), as for a key / pick / answer step
                     "key" -> {
                         BrowserEngine.key(w[1].toInt(), w.getOrNull(2)?.toInt() ?: 0, true); frames(2)
                         BrowserEngine.key(w[1].toInt(), w.getOrNull(2)?.toInt() ?: 0, false); frames(3)
                     }
-                    // a hotkey by id as the key bound to it would (the oracle binds aim_artillery1/2 in settings.ini)
+                    // a hotkey by id as the key bound to it would (aim_artillery1/2 bound in settings.ini)
                     "hotkey" -> {
                         val g = main.currentState as? InGameState
                         val key = g?.hotkeyManager?.byID?.get(w[1])

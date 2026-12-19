@@ -1,8 +1,8 @@
 import {hangMs} from './lib/hang.mjs';
 // Saves from the original game (docs/SAVES.md, "Saves from the original game"): Saves > Import from FTL with real files
 // the original wrote, then the conversion. NATIVE_DIR holds the files and NATIVE_EXPECT what each holds, read with an
-// independent reader (docs/TESTS.md); both stay in ignored .build/. Without them only the synthetic checks run.
-// The session decides which files: no mods the original's, Hyperspace (F2) hs_*, Multiverse (F3) hs_mv_*.
+// independent reader (docs/TESTS.md); the person running the test supplies both. Without them only the synthetic checks run.
+// The session decides which files: no mods the original's, Hyperspace hs_*, Multiverse hs_mv_*.
 //   [FTL_HS_MOD_SESSION=... NODE_OPTIONS=--import=<preload>] NATIVE_DIR=/native NATIVE_EXPECT=/native/expect.json node /app/tests/native-import.mjs
 // Checks: the guide, refusal of garbage, the found files, the setup the files ask for, the new save (wrapped, setup,
 // summary, missing mods for a modded one); without mods the save is played through Continue and saved in the engine's

@@ -173,7 +173,7 @@ static void push_obj(lua_State *L, int h, int t) {
   int cache = s < udCountCap && udCount[s] > 0;
   /* Counted before lua_newuserdata: that allocation can run a GC step which finalizes an older userdata of the same
      handle, and with the count still at that one userdata its __gc would release h under the new userdata (a crew
-     member pushed by CREW_LOOP read as "stale object" in full MV runs). rawgeti/rawseti run no GC step. */
+     member pushed by CREW_LOOP would read as "stale object"). rawgeti/rawseti run no GC step. */
   if (!ud_retain(h)) { lua_pop(L, 1); lua_pushnil(L); return; }
   HsUd *u = (HsUd *)lua_newuserdata(L, sizeof(HsUd)); u->h = h; u->t = t; u->tid = 0;
   PUSHREG(L, REG_MT); lua_rawgeti(L, -1, t); lua_remove(L, -2);

@@ -12,18 +12,18 @@ import xyz.znix.xftl.systems.Sensors
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep follow-up FU1 (B1-C1): a crew member at a capped system. Every mode (vanilla, F2, F3).
+ * A crew member at a capped system, in every mode.
  * - CrewMember::SetCurrentSystem (1.6.14 0x47b190, 1.6.9 0x46e210) sets bActiveManning and iActiveManned (typing, the
  *   manning bonus, skill gain) only while ShipSystem::BlockedBoosted(true) (1.6.14 0x63b8a0) lets it: a status cap
  *   below the level blocks, a cap at the level does not; for the sensors and doors (bLevelBoostable) a cap below the
  *   level plus one blocks. A capped engine gives no engine-manning evasion; the box hides a main system's crew slot and
- *   shows the sensors' ion bar (RenderPowerBoxes 1.6.14 FUN_0063c310); the hover box has no "unmanned" line.
+ *   shows the sensors' ion bar (RenderPowerBoxes 1.6.14 0x0063c310); the hover box has no "unmanned" line.
  * - CrewMember::OnLoop (1.6.14 0x482a80) walks a crew member who is not busy to the room's free console whatever state
  *   its system is in, so crew in a capped room stand idle at its console.
- * - In a nebula (sensors capped at 0) the crew member at the sensors stands idle at the console (O-B1-2).
+ * - In a nebula (sensors capped at 0) the crew member at the sensors stands idle at the console.
  * - WorldManager::CheckStatusEffects (1.6.9 0x5eea10, 1.6.14 0x613a10) ends with ShipManager::OnLoop on every ship, so
  *   an engine cap loaded while paused takes the engines' manning bonus with the box open, before any frame (native
- *   1.6.14 capture ps-fu1-van fu1-eng f-event: 10 % at once; O-FU1-1).
+ *   1.6.14: 10 % at once).
  */
 internal object GameplayParityPsFu1Checks {
     private const val DT = 0.05f
@@ -207,7 +207,7 @@ internal object GameplayParityPsFu1Checks {
     }
 
     /**
-     * SLUG_DISTRESS_PILOTING (engines limit 1, the native fu1-eng session's event) loaded while paused: with its box
+     * SLUG_DISTRESS_PILOTING (engines limit 1) loaded while paused: with its box
      * open and no frame run, the engines are no longer manned and the evasion has lost the engines' manning bonus.
      */
     private fun statusWhilePaused(main: MainGame, container: GameContainer): String {

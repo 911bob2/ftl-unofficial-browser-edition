@@ -28,9 +28,9 @@ import xyz.znix.xftl.weapons.IRoomTargetingWeapon
 import kotlin.random.Random
 
 /**
- * Crash sweep (r26): seeded fights driven through the transitions that end what another object points at, failing on
- * any exception. Two player crashes of release 2.2.4/2.2.5 were state that outlived the ship it pointed at (a drone body
- * of a destroyed ship, the temporal system's room on a destroyed ship), found only by players; this plays such runs on
+ * Crash sweep: seeded fights driven through the transitions that end what another object points at, failing on
+ * any exception. State that outlives the ship it points at (a drone body
+ * of a destroyed ship, the temporal system's room on a destroyed ship) can crash a run; this plays such runs on
  * its own, in vanilla, Hyperspace and Multiverse, with the same frame the page runs (BrowserEngine.step and render).
  *
  * A case: a player ship (the hangar's layouts; with Hyperspace also those that list the temporal system) gets every
@@ -57,8 +57,7 @@ object BrowserCrashSweepDiagnostics {
 
     enum class Ending { DESTROYED, CREW_KILLED, SURRENDER, ESCAPE, INSTANT_ESCAPE, PLAYER_JUMPS, SECTOR_CHANGE, PLAYER_DESTROYED, FOUGHT_OUT }
 
-    /** Cases per run: fewer on Multiverse, whose frames and loads cost several times vanilla's. */
-    /** Five rounds of every ending in vanilla, three with Hyperspace (its cases run slower): about 10 min in all. */
+    /** Five rounds of every ending in vanilla, three with Hyperspace (its cases run slower). */
     fun count(main: MainGame): Int = Ending.values().size * (if (!HS.active) 5 else 3)
 
     /** Every third case plays by touch, shifted each round so every ending meets both input routes. */

@@ -6,7 +6,7 @@ import xyz.znix.xftl.game.TouchMode
 
 /**
  * tests/overcap.mjs (`BrowserEngine.overcapProbe`): the open ship window's over-capacity boxes and crew boxes
- * (ShipWindow.diagnosticOverCapacity), laid out for the mouse layout or, with [touch], for the touch layout, after
+ * (ShipWindow.diagnosticOverCapacity), laid out for the mouse layout or, with `touch`, for the touch layout, after
  * which the window is laid out for the layout it had. Action "page" turns the touch layout's over-capacity pager first.
  * Test-only.
  */

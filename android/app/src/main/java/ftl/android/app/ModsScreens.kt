@@ -252,7 +252,7 @@ fun AdvancedDialog(id: String, first: String? = null, onChanged: () -> Unit = {}
 }
 
 /**
- * Mod scripts (sweep M1b, docs/HS_LUA.md): the private folder their io and os write to (this account, this device), with
+ * Mod scripts (docs/HS_LUA.md): the private folder their io and os write to (this account, this device), with
  * Clear, and the mods allowed to run scripts that use files or programs, each with Ask again. Shown only when it holds something.
  */
 @Composable

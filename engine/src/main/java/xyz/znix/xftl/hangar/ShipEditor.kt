@@ -44,7 +44,7 @@ class ShipEditor(val state: SelectShipState, val ship: EditableShip) {
             updateHover()
         }
 
-    // Used by WindowRenderer.renderWithTitle
+    // Used by WindowRenderer.renderWithTitleTab
     val titleTab = state.getImg("img/map/side_beaconmap.png")
     val titleFont = SILFontLoader(state.fontHL2).apply { scale = 2f }
 

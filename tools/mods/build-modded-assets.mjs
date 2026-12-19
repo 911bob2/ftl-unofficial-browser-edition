@@ -8,8 +8,8 @@
 // Content comes from our merge (web/mods/merge.mjs) of the archives over the base files, or, with --dat, from the
 // ftl.dat ftlman wrote (ground truth). The archives always define the session identity.
 // Output: manifest.json, boot.pack(.gz), audio/ (same layout as the base, vanilla assetVersion/engineBuild kept so
-// fixture saves stay compatible), mod-session.json (window.ftlModSession, PLAN I1) and overlay.json (changed/added).
-// Mod archives and outputs are user data: keep them in ignored .build/ directories only.
+// fixture saves stay compatible), mod-session.json (window.ftlModSession) and overlay.json (changed/added).
+// Mod archives and outputs are user data and are not part of the repository.
 import {createReadStream, createWriteStream, copyFileSync, linkSync, mkdirSync, openSync, readFileSync, readSync, closeSync, fstatSync, writeFileSync, writeSync, existsSync, rmSync, renameSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {createGzip} from 'node:zlib';

@@ -1,9 +1,8 @@
 import {hangMs} from './lib/hang.mjs';
-// Ship sweep, the engine's side of the oracle comparison (r27-ships): boot the real launch path to the main menu with a
+// Every ship blueprint, the engine's side of a comparison with the original game: boot the real launch path to the main menu with a
 // modded asset set, then write one row per ship blueprint as BrowserShipSweepDiagnostics builds it
-// (shipSweepDump('dump <sector> <seed0> <from> <count>'): ShipGenerator.buildShip with the oracle probe's seed) and one
-// start per hangar layout (shipSweepDump('start <ship>')). The rows go to $SWEEP_OUT/<name>.jsonl; the comparison
-// with tools/hs-oracle's r27s sessions is .build/hs/r27-sweep/r27-ships/tools/compare.py (outside Git).
+// (shipSweepDump('dump <sector> <seed0> <from> <count>'): ShipGenerator.buildShip with a given seed) and one
+// start per hangar layout (shipSweepDump('start <ship>')). The rows go to $SWEEP_OUT/<name>.jsonl.
 // Test-only. Usage inside the app image:
 //   FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload> SWEEP_OUT=/out SWEEP_PASSES='-1:27000,4:47000' node /app/tests/hs-shipsweep.mjs
 import assert from 'node:assert/strict';
@@ -44,8 +43,9 @@ try{
  await writeFile(join(out,'names.txt'),names.join(NL)+NL);
  for(const [sector,seed0] of passes){
   const file=join(out,'dump-'+sector+'.jsonl');await writeFile(file,'');let n=0,bad=0;
-  // SWEEP_ORDER: the oracle probe's name list (names.json "ships", 1-based index j, seed seed0 + j); the engine's own list
-  // has more names (blueprints it makes itself), so each name is built at the oracle's index: 'dump' takes seed0' + i + 1.
+  // SWEEP_ORDER: a ship-name list (1-based index j, seed seed0 + j); the engine's own list has more names
+  // (blueprints it makes itself), so each name is built at its index in that list: 'dump' gets the base
+  // seed0 + j - i - 1, so its index i + 1 has the seed seed0 + j.
   if(process.env.SWEEP_ORDER){
    const order=JSON.parse(await readFile(process.env.SWEEP_ORDER,'utf8')).ships,at=new Map(names.map((x,i)=>[x,i]));
    for(let j=1;j<=order.length;j++){
@@ -54,7 +54,7 @@ try{
     if(r.startsWith('FAILED')){console.log('FAILED '+order[j-1]+': '+r.slice(0,600));failed=true;continue;}
     await appendFile(file,r+NL);n++;if(r.includes('"error"'))bad++;
    }
-   console.log((bad?'NOTE':'PASS')+' dump sector '+sector+' in the oracle order: '+n+' rows, '+bad+' with errors');
+   console.log((bad?'NOTE':'PASS')+' dump sector '+sector+" in the original's order: "+n+' rows, '+bad+' with errors');
    continue;
   }
   for(let from=+(process.env.SWEEP_FROM||0);from<Math.min(names.length,+(process.env.SWEEP_TO||1e9));from+=chunk){
@@ -64,8 +64,8 @@ try{
   }
   console.log((bad?'NOTE':'PASS')+' dump sector '+sector+': '+n+' rows, '+bad+' with errors');
  }
- // SWEEP_RNG='<sector>:<seed>:<name>,...': each build with every draw of the stream and its JS stack (rng-<name>.json), for
- // the oracle's random32 call trace (session r27s-rng)
+ // SWEEP_RNG='<sector>:<seed>:<name>,...': each build with every draw of the stream and its JS stack (rng-<name>.json), to
+ // compare with a recorded run of the original
  for(const spec of (process.env.SWEEP_RNG??'').split(',').filter(Boolean)){
   const [sector,seed,name]=spec.split(':');const r=await probe('rngtrace '+sector+' '+seed+' '+name);
   if(r.startsWith('FAILED')){console.log('FAILED rngtrace '+name+': '+r.slice(0,600));failed=true;continue;}

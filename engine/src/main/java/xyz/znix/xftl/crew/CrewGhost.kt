@@ -20,7 +20,7 @@ class CrewGhost(blueprint: CrewBlueprint, animations: Animations, room: Room, mo
     override val deathAnimationName: String get() = "ghost_death"
 
     override fun drawImage(x0: Float, y0: Float, x1: Float, y1: Float, baseFrame: Image, alpha: Float) {
-        // CrewAnimation::OnRender uses 0.5 (DAT_00879120) as the ghost's alpha.
+        // CrewAnimation::OnRender uses 0.5 (the global at 0x00879120) as the ghost's alpha.
         super.drawImage(x0, y0, x1, y1, baseFrame, alpha * GHOST_ALPHA)
     }
 

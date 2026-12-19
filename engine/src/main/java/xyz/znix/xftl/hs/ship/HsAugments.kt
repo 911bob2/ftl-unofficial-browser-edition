@@ -12,7 +12,7 @@ import xyz.znix.xftl.systems.MainSystem
  * values, which include hidden augments (`augList["HIDDEN " + name]`) and augment functions (an augment that also
  * works as another one). Only reached while [HS.active] (Ship.hasAugment / getAugmentValueOrNull route here).
  *
- * The Lua chain events HAS_AUGMENTATION and GET_AUGMENTATION_VALUE run on the result in HS; the lua workstream can
+ * The Lua chain events HAS_AUGMENTATION and GET_AUGMENTATION_VALUE run on the result in HS; the Lua runtime can
  * set [hasAugmentationHook] / [augmentationValueHook] to run them.
  */
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 src/game/Ship/CustomAugments.cpp (ParseCustomAugmentNode, AugmentFunction::Functional,
@@ -34,7 +34,7 @@ object HsAugments {
         @JvmField var locked = false
         @JvmField var icon = ""
         @JvmField var iconShipId = -1
-        /** `<superShield>`, `<crystalShard>`, `<statBoosts>`: raw, for the systems/weapons/statcrew workstreams. */
+        /** `<superShield>`, `<crystalShard>`, `<statBoosts>`: raw, for the system, weapon and stat/crew code. */
         @JvmField var superShield: Element? = null
         @JvmField val crystalShards = ArrayList<Element>()
         @JvmField val statBoosts = ArrayList<Element>()
@@ -51,7 +51,7 @@ object HsAugments {
     /** Lua GET_AUGMENTATION_VALUE(ship, name, value) -> value; null = no Lua. */
     @JvmField var augmentationValueHook: ((Ship, String, Float) -> Float)? = null
 
-    /** `CreateChoiceBox` sets `useAugmentReq` while it evaluates choice requirements (events workstream). */
+    /** `CreateChoiceBox` sets `useAugmentReq` while it evaluates choice requirements (event code). */
     @JvmField var useAugmentReq = false
 
     fun definition(name: String): AugmentDefinition? = defs[name]
@@ -120,8 +120,8 @@ object HsAugments {
         val list = HashMap<String, Int>()
         // A removed augment keeps its key at 0 (ShipInfo::RemoveAugmentation 0x4637f0 decrements, never erases), and
         // UpdateAugments copies every key: HasAugmentation adds nothing for it, but GetAugmentationValue's highest
-        // (or lowest) pick over the functions still sees its value (CustomAugments.cpp; oracle r27p-smoke: SLUG_GEL
-        // 999 for NANITE_GAS after IMMUNE was removed, HasAugmentation 1).
+        // (or lowest) pick over the functions still sees its value (CustomAugments.cpp; as in the original, also
+        // for a value of the removed augment).
         for (n in st.augKeys) list[n] = 0
         for (a in ship.augments) list[a.name] = (list[a.name] ?: 0) + 1
         for ((n, c) in st.hiddenAugs) list[n] = (list[n] ?: 0) + c
@@ -153,7 +153,7 @@ object HsAugments {
     @JvmStatic
     fun valueOrNull(ship: Ship, name: String): Float? {
         // HS runs GET_AUGMENTATION_VALUE on the result even when the ship has none (0): a script's value counts then too
-        // (CustomAugments.cpp ShipObject::GetAugmentationValue hook; oracle ps-m1-ev ret|augv 2.5)
+        // (CustomAugments.cpp ShipObject::GetAugmentationValue hook, as in the original)
         if (count(ship, name) <= 0) return augmentationValueHook?.invoke(ship, name, 0f)?.takeIf { it != 0f }
         return value(ship, name, ship.sys.blueprintManager.getOrNull(name) as? AugmentBlueprint)
     }

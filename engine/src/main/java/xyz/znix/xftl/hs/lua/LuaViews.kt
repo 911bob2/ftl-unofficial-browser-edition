@@ -47,10 +47,10 @@ class ListView(override val luaType: Int, @JvmField val elementType: Int, privat
         val l = list()
         if (i < 0 || i >= l.size) throw LuaError("SWIG_IndexError:in vector::__getitem__()")
         val e = l[i]
-        // std::vector<Point> / <Pointf> hold values: indexing hands out a copy (oracle row vec-Point: a write through it is lost)
+        // std::vector<Point> / <Pointf> hold values: indexing hands out a copy (in the original a write through it is lost)
         if (e is PointValue && luaType == LuaApi.T_vector_Point) return PointValue(e.x, e.y)
         if (e is PointfValue && luaType == LuaApi.T_vector_Pointf) return PointfValue(e.x, e.y)
-        // std::vector<CrewPlacementDefinition> holds values too (oracle hw-g-ih).
+        // std::vector<CrewPlacementDefinition> holds values too (as in the original).
         if (e is xyz.znix.xftl.hs.ship.CrewPlacement) return e.luaCopy()
         return e
     }

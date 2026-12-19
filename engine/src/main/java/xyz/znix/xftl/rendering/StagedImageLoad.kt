@@ -10,8 +10,8 @@ import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 
 /**
- * Loads one PNG into a texture a slice at a time, so a big image (a 2048x1024 background decodes and uploads in about
- * a tenth of a second) can be spread over several frames instead of stalling one. [step] does about a given number
+ * Loads one PNG into a texture a slice at a time, so a big image (such as a 2048x1024 background) can be spread over
+ * several frames instead of visibly stalling one. [step] does about a given number
  * of milliseconds of work and says whether the image is finished; [finish] does all that is left at once, which is
  * how an image that is needed right now is loaded.
  *

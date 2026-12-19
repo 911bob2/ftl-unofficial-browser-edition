@@ -37,7 +37,7 @@ object HsShips {
     @JvmField val hangarAnims = ArrayList<Triple<Int, Int, String>>()
     /** `<unlock>` children of each `<ship>` (CustomShipUnlocks::ParseUnlockNode), by ship button name. */
     @JvmField val unlockNodes = LinkedHashMap<String, MutableList<Element>>()
-    /** `<shipIcons>` nodes inside `<ships>` (ShipIconManager::ParseShipIconNode; render workstream). */
+    /** `<shipIcons>` nodes inside `<ships>` (ShipIconManager::ParseShipIconNode; render code). */
     @JvmField val shipIconNodes = ArrayList<Element>()
 
     @JvmField var built = false
@@ -54,12 +54,12 @@ object HsShips {
         HsBoss.registerCapabilities()
         HsAchievements.register()
         HsCapability.implement("achievements", "victories", "secretIcon", "filter", "noFlagship", "victories@noFlagship")
-        // WP2: the hangar / unlock / ship-screen names (frames compared with the HS oracle; docs/HYPERSPACE.md)
+        // the hangar / unlock / ship-screen names (docs/HYPERSPACE.md)
         HsCapability.implement("shipReq", "otherUnlocks", "splitVictoryAchievement", "splitUnlockQuestAchievement", "unlockCustomShip", "secretName", "secretDescription", "lockImage", "systemLimit", "subsystemLimit")
         // Hand-over points of hs.events: augment functions and achievements in requirements, variable achievements,
         // and the custom store an event opens.
         xyz.znix.xftl.hs.events.HsReq.augmentHook = { ship, name -> HsAugments.functionCount(ship, name) }
-        // statcrew's augment stat boosts count the slotted and hidden augments (ShipInfo::augList).
+        // the augment stat boosts count the slotted and hidden augments (ShipInfo::augList).
         xyz.znix.xftl.hs.stat.AugmentStatBoosts.augmentCounts = { ship -> HsAugments.augListWithHidden(ship) }
         xyz.znix.xftl.hs.events.HsReq.achievementStatus = { HsAchievements.getAchievementStatus(it) }
         xyz.znix.xftl.hs.events.HsEvents.onVariableChanged = { name, value -> HsAchievements.updateVariableAchievements(name, value) }

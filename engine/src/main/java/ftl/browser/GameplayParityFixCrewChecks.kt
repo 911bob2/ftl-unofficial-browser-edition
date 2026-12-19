@@ -15,7 +15,7 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.systems.MindControl
 
 /**
- * Crew rules behind four player reports on release 2.1.1 (HS105, 107/110, 109, 111), each against the original:
+ * Crew rules, each against the original:
  * - CrewMember::OnLoop (1.6.14 0x482a80, 1.6.9 0x4747f0) clears bMindControlled when the death animation is over, and
  *   CrewMember::Kill (0x47ba00) clears it too: a crew member that died mind controlled comes back from the clone bay
  *   on its own side, and its save never holds the flag.
@@ -87,7 +87,7 @@ internal object GameplayParityFixCrewChecks {
     }
 
     /**
-     * HS105 with the crew member's own flag (what a mind system and Multiverse's mind-control weapons both set,
+     * With the crew member's own flag (what a mind system and Multiverse's mind-control weapons both set,
      * CrewMember::SetMindControl): it dies mind controlled, waits in the clone bay and comes back.
      */
     private fun mindControlledDiesCloned(main: MainGame, container: GameContainer): String {
@@ -137,7 +137,7 @@ internal object GameplayParityFixCrewChecks {
         return "a crew member that dies mind controlled is cloned free"
     }
 
-    /** HS105 as the player met it: the enemy's mind system takes a crew member of the player's, it dies and is cloned. */
+    /** In play: the enemy's mind system takes a crew member of the player's, it dies and is cloned. */
     private fun mindSystemCrewDiesCloned(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container, "PLAYER_SHIP_MANTIS_3")
         val bay = state.player.clonebay ?: return "enemy mind system and the clone bay: no clone bay under these blueprints"
@@ -186,7 +186,7 @@ internal object GameplayParityFixCrewChecks {
         return "the enemy's mind-controlled victim is cloned free"
     }
 
-    /** 107/110: every door but a locked-down one lets a mind-controlled crew member through, on either ship. */
+    /** Every door but a locked-down one lets a mind-controlled crew member through, on either ship. */
     private fun mindControlledDoors(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
         state.debugSpawnShip(state.eventManager.getShip("PIRATE"), Difficulty.NORMAL, 0, 71)
@@ -272,7 +272,7 @@ internal object GameplayParityFixCrewChecks {
     }
 
     /**
-     * 107/110, the rest of Door::IsSealed (1.6.14 0x4705c0): a blast door broken down is forced open. Shut again at
+     * The rest of Door::IsSealed (1.6.14 0x4705c0): a blast door broken down is forced open. Shut again at
      * once (a hacked door is, in every loop), it lets the boarder through until forcedOpen has run out.
      */
     private fun forcedOpenDoor(main: MainGame, container: GameContainer): String {
@@ -311,7 +311,7 @@ internal object GameplayParityFixCrewChecks {
     }
 
     /**
-     * 109: a crew member shooting at two hostile crew in its room spreads its shots over both; one sharing its slot
+     * A crew member shooting at two hostile crew in its room spreads its shots over both; one sharing its slot
      * takes every punch.
      */
     private fun targetsSpread(main: MainGame, container: GameContainer): String {
@@ -375,7 +375,7 @@ internal object GameplayParityFixCrewChecks {
     }
 
     /**
-     * 111, the rule: on an enemy that stopped being hostile a boarder does not go on with the system it was breaking,
+     * The rule: on an enemy that stopped being hostile a boarder does not go on with the system it was breaking,
      * starts none in another room and fights nobody; on the player's ship boarders go on whatever the other ship is.
      */
     private fun boardersAfterTheFight(main: MainGame, container: GameContainer): String {
@@ -457,7 +457,7 @@ internal object GameplayParityFixCrewChecks {
     }
 
     /**
-     * 111 as the player met it: the last enemy crew member dies with the player's boarders in a system room; the
+     * The case as it comes up in play: the last enemy crew member dies with the player's boarders in a system room; the
      * system takes no more damage once the crew kill has ended the fight.
      */
     private fun crewKillStopsSabotage(main: MainGame, container: GameContainer): String {

@@ -46,7 +46,7 @@ async function benchmark(page){
  assert.equal(await page.locator('#benchmark-rows tr').count(),3);
 }
 for(const [name,type,options] of browsers){
- // Firefox derives its group quota from the job's 512 MiB tmpfs, resulting
+ // Firefox derives its group quota from the test container's 512 MiB tmpfs, resulting
  // in a quota below the prepared bundle size. Emulate a 1 GiB quota only
  // in the disposable packaged cache fixture; physical tmpfs limits still apply.
  // https://searchfox.org/firefox-main/source/dom/quota/ActorsParent.cpp
@@ -81,13 +81,13 @@ for(const [name,type,options] of browsers){
   await run(page,'audio');await benchmark(page);await run(page,'mechanics');await run(page,'audio');
   assert.equal(requests.get('/api/assets/boot'),1);assert.ok([...requests.keys()].some(path=>path.includes('/audio/')));
   assert.ok([...requests.values()].every(count=>count===1),JSON.stringify([...requests]));
-  pass(skipPerformance?'Suites and repeated runs share one boot download and lazy audio; benchmarks deferred':'Suites, repeated runs and the three-phase benchmark share one boot download and lazy audio');
+  pass(skipPerformance?'Suites and repeated runs share one boot download and lazy audio; benchmarks skipped':'Suites, repeated runs and the three-phase benchmark share one boot download and lazy audio');
   await page.reload();await page.waitForFunction(()=>!document.getElementById('run-tests').disabled);
   await page.locator('#individual-tests').evaluate(element=>element.parentElement.open=true);
   await run(page,'mechanics');await run(page,'audio');await benchmark(page);
   assert.equal(requests.get('/api/assets/boot'),1);assert.ok([...requests.values()].every(count=>count===1),JSON.stringify([...requests]));
   assert.ok(manifests>=(skipPerformance?7:9),'Every run must fetch a fresh manifest');pass('Page reload preserves the cache with fresh authorization on every run');
-  assert.deepEqual(await page.evaluate(async()=>(await(await fetch('/api/saves')).json()).saves),before);pass(skipPerformance?'Cached tests preserve cloud progress; benchmarks deferred':'Cached tests and benchmarks preserve cloud progress');
+  assert.deepEqual(await page.evaluate(async()=>(await(await fetch('/api/saves')).json()).saves),before);pass(skipPerformance?'Cached tests preserve cloud progress; benchmarks skipped':'Cached tests and benchmarks preserve cloud progress');
   if(perfOnly){assert.deepEqual(errors,[]);evidence.push({browser:name,bootRequests:requests.get('/api/assets/boot'),audioRequests:[...requests].filter(([path])=>path.includes('/audio/')).length,manifestRequests:manifests});continue;}
   // A corrupted copy in Cache Storage (same length, garbled scrap/missile/drone icons) and a download that stalls
   // and stops half way are both caught and replaced, and the game draws the true icons.

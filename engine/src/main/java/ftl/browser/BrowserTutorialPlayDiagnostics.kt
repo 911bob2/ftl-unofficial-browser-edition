@@ -11,8 +11,7 @@ import xyz.znix.xftl.weapons.BeamBlueprint
 
 /** Time-stepped action traversal using normal ship mechanics and input paths.
  * No controller observations, direct rewards, hull changes, charge grants,
- * invulnerability or enemy-fire suppression. This is automated acceptance;
- * it does not replace human play or native visual/timing comparisons. */
+ * invulnerability or enemy-fire suppression. It does not check visuals or timing. */
 object BrowserTutorialPlayDiagnostics {
     fun run(main: MainGame, container: GameContainer, graphics: Graphics) {
         val profile = main.profile

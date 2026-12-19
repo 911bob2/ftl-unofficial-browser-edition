@@ -1,5 +1,5 @@
 import {hangMs} from './lib/hang.mjs';
-// Hyperspace ships check (ships workstream): boot the real launch path to the main menu with a modded asset set, then
+// Hyperspace ships check: boot the real launch path to the main menu with a modded asset set, then
 //  1. compare the engine's parsed ship definitions (hsShipsProbe('defs')) with this file's own reading of the merged XML
 //     by Hyperspace 1.23.2's rules (CustomShipSelect.cpp ParseShipsNode/ParseCustomShipNode, ParseVanillaShipNode);
 //  2. start every PLAYER_SHIP_* blueprint (hsShipsProbe('start <ship> 1')): no failure, a save/load round trip, and
@@ -162,7 +162,7 @@ function checkStores(r,S){
    }});
   if(pr.length)bad.push(s.id+': '+pr.join('; '));}
  if(r.ui){const u=r.ui;if(u.disabled||!u.bought||u.paid!==u.cost||u.purchased!==1||u.page!==1)bad.push('buy page '+JSON.stringify(u));}else bad.push('buy page: no store with two pages');
- // Sold boxes (player report MV102): a bought crew member or augment is drawn as an empty box, also from the store's save.
+ // Sold boxes (Multiverse): a bought crew member or augment is drawn as an empty box, also from the store's save.
  const sold=r.sold||[];
  for(const c of [2,3])if(!sold.some(x=>x.category===c))bad.push('sold boxes: no box of category '+c+' was bought and drawn');
  if(!sold.some(x=>x.category===3&&x.clicked))bad.push('sold boxes: the crew box was not bought with a click '+JSON.stringify(sold));
@@ -239,7 +239,7 @@ try{
   if(d.startingScrap!==-1&&s.scrap!==d.startingScrap)problems.push('scrap '+s.scrap+' != '+d.startingScrap);
   if(d.startingFuel!==-1&&s.fuel!==d.startingFuel)problems.push('fuel '+s.fuel+' != '+d.startingFuel);
   if(d.forceAutomated!==null&&s.automated!==d.forceAutomated)problems.push('automated '+s.automated);
-  // Report 201: two seconds after the start boxes are answered the run goes on; a ship with no living crew of its own is automated.
+  // Two seconds after the start boxes are answered the run goes on; a ship with no living crew of its own is automated.
   if(s.over!==null)problems.push('the run is over two seconds after its start ('+s.over+')');
   if(s.ownCrewAlive===0&&!s.automatedAfter)problems.push('no living crew and not automated');
   if(bp){const sys=els(els(bp).find(n=>n.name==='systemList')??{children:[]});const starts=n=>sys.some(x=>x.name===n&&x.attrs.get('start')!=='false');
@@ -252,9 +252,9 @@ try{
   if(problems.length)bad.push(ship+': '+problems.join('; '));
  }
  if(ships.length)await writeFile(join(out,'hs-ships-starts.json'),JSON.stringify(results,null,1));
- // 2b. the oracle: the original game with HS + MV started each hangar ship (ship_full at the run's init, tools/hs-oracle ships).
+ // 2b. each hangar ship's full start state, compared with recorded runs of the original (HS + MV).
  // Compared: crew species and rooms (multisets), weapons, drones, augments (with hidden ones), systems and levels, reactor,
- // hull, missiles and drone parts. Fuel and scrap are not set yet at that point of the original's start.
+ // hull, missiles and drone parts. Fuel and scrap are left out: the original sets them later in the start.
  const oracleDir=process.env.HS_ORACLE;
  if(oracleDir&&ships.length){
   let files=[];try{files=(await readdir(oracleDir)).filter(f=>f.endsWith('.json')&&f!=='index.json');}catch(e){}
@@ -308,9 +308,9 @@ try{
    if(pr.length)od.push(o.bp+': '+pr.join('; '));
    if(rn.length)rnd.push(o.bp+': '+rn.join(', '));
   }
-  console.log((od.length?'FAILED':'PASS')+' oracle starts: '+compared+' of '+files.length+' original starts compared, '+od.length+' differ'+(od.length?'\n  '+od.join('\n  '):''));
-  console.log('NOTE oracle starts with random parts (checked against their lists, not equal draws): '+rnd.length+'\n  '+rnd.join('\n  '));
-  if(sysNote.length)console.log('NOTE HS custom systems not in the engine yet (systems workstream): '+sysNote.length+'\n  '+sysNote.join('\n  '));
+  console.log((od.length?'FAILED':'PASS')+' original starts: '+compared+' of '+files.length+' original starts compared, '+od.length+' differ'+(od.length?'\n  '+od.join('\n  '):''));
+  console.log('NOTE original starts with random parts (checked against their lists, not equal draws): '+rnd.length+'\n  '+rnd.join('\n  '));
+  if(sysNote.length)console.log('NOTE HS custom systems the engine does not have: '+sysNote.length+'\n  '+sysNote.join('\n  '));
   if(od.length)failed=true;
  }
  console.log((bad.length?'FAILED':'PASS')+' starts: '+ships.length+' ships ('+ships.filter(x=>reachable.has(x)).length+' in the hangar, '+results.filter(x=>x.ownCrewAlive===0).length+' without living crew), '+bad.length+' with problems'+(bad.length?'\n  '+bad.join('\n  '):''));

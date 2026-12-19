@@ -39,7 +39,7 @@ export async function loadGame({canvas,manifest,fetchBoot,fetchEngine=null,fetch
   // The frame is 1280x720, or in flight under Settings > Layout's Wide and Custom the canvas box's own shape (web/layout-setting.mjs).
   const position=e=>{const r=canvas.getBoundingClientRect(),fw=canvas.width,fh=canvas.height,scale=Math.min(r.width/fw,r.height/fh),left=r.left+(r.width-fw*scale)/2,top=r.top+(r.height-fh*scale)/2;return [Math.round((e.clientX-left)/scale),Math.round((e.clientY-top)/scale)];};
   listen(canvas,'contextmenu',e=>e.preventDefault());
-  // Pinch to zoom (web/zoom.mjs): null while the setting is off, and then every pointer goes as it always did. On, it
+  // Pinch to zoom (web/zoom.mjs): null while the setting is off, and then every pointer goes straight to the game. On, it
   // sees a touch pointer first and may hold it back; toGame then gives the game what these listeners would have.
   let zoom=null;
   const toGame=(kind,e,[x,y])=>{

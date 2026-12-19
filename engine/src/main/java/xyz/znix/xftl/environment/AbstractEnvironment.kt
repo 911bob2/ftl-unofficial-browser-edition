@@ -33,13 +33,13 @@ abstract class AbstractEnvironment(val game: InGameState, val beacon: Beacon) {
 
     /** SetPlanetaryDefense's first draw (TimerHelper::Start, `random32() % 5000` over 20000..25000) for an ASB. */
     protected var pdsTimerDraw = 0
-    /** The planet's place, drawn size (the texture's, as SwitchPlanet) and turn, for the parity checks. */
+    /** The planet's place, drawn size (the texture's, as SwitchPlanet) and turn, for diagnostics. */
     val diagnosticPlanet: List<Int>? get() = planetImage?.let { planet ->
         val img = planet.getImg(game)
         listOf(planetX, planetY, img.width, img.height, if (planetTurned) 1 else 0)
     }
     val diagnosticPlanetImage: EnvironmentImage? get() = planetImage
-    /** Whether the scene shows the rebel or Federation fleet in the background, for the parity checks. */
+    /** Whether the scene shows the rebel or Federation fleet in the background, for diagnostics. */
     val diagnosticHasFleet: Boolean get() = backgroundShips.isNotEmpty()
     /** The planet's centre on screen, or null without a planet. */
     protected val planetCentre: ConstPoint? get() = diagnosticPlanet?.let { (x, y, w, h) -> ConstPoint(x + w / 2, y + h / 2) }
@@ -255,7 +255,7 @@ abstract class AbstractEnvironment(val game: InGameState, val beacon: Beacon) {
     fun hsRemoveHazardsFrom(old: AbstractEnvironment) {
         hsKeepScene(old)
         // SetPulsarLevel (1.6.9 0x417440) also sets the backdrop (+0xb8) to stars/bg_dullstars.png, whatever its argument:
-        // the oracle's frame after a removeHazards on a plain beacon shows the dull starfield and the planet swap below.
+        // the original's frame after a removeHazards on a plain beacon shows the dull starfield and the planet swap below.
         keptBackdrop = game.getImg("img/stars/bg_dullstars.png")
         keptDull = true
         val rand = ftl.browser.NativeRandom
@@ -529,7 +529,7 @@ abstract class AbstractEnvironment(val game: InGameState, val beacon: Beacon) {
     private class BackgroundShip(val image: Image, val x: Int, val y: Int)
 
     companion object {
-        /** Diagnostics (GameplayParityPsW5Checks): while set, what the scene renders draw: backdrop, planet, sun, fleet... */
+        /** Diagnostics: while set, what the scene renders draw: backdrop, planet, sun, fleet... */
         @JvmField var browserDrawLog: MutableList<Pair<String, Any?>>? = null
     }
 }

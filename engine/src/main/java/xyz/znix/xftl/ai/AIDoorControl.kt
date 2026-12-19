@@ -20,7 +20,7 @@ internal object AIDoorControl {
      *
      * That fire check is a native quirk and is ported literally: it passes the index of the door in the room's
      * airlock list to ShipManager::GetFireCount as if it were a room id, rather than the id of the room the airlock
-     * belongs to. A room without that many rooms has no fires.
+     * belongs to. A ship without that many rooms has no fires there.
      */
     fun closeAirlocks(ship: Ship) {
         if (!ship.areDoorsOperable)
@@ -89,7 +89,7 @@ internal object AIDoorControl {
                 return false
         }
 
-        // FUN_0049f470 is the room's oxygen as a percentage.
+        // The function at 0x0049f470 returns the room's oxygen as a percentage.
         if (room.oxygen * 100f < 10f)
             return false
 

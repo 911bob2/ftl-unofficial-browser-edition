@@ -7,8 +7,8 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.weapons.FlakBlueprint
 
 /**
- * WP4 projectiles: the browser half of the native 1.6.14 flak capture (.build/wp4-proj/native-flak): a real Adv. Flak
- * (SHOTGUN_PLAYER) volley. The gameplay stream is set to the capture's state before the factory's first draw, the
+ * Projectiles: a real Adv. Flak (SHOTGUN_PLAYER) volley, run in the browser engine and compared with a recorded
+ * 1.6.14 run of the original. The gameplay stream is set to a given state before the factory's first draw, the
  * weapon fires one volley, and the result is every draw the volley took (in order) and per piece its target offset
  * from the room centre and its stopped frame. Argument: "<weapon> <stream state>".
  */

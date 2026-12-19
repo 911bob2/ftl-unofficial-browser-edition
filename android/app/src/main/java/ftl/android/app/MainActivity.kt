@@ -444,8 +444,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        /** keepMine: the answer to "changed in two places", applied once this device has the lock. */
-        /** hsAsked: the "Hyperspace mod without Hyperspace" warning was answered in this start (it asks once per start). */
+        /**
+         * [keepMine] is the answer to "changed in two places", applied once this device has the lock. [hsAsked]: the
+         * "Hyperspace mod without Hyperspace" warning was answered in this start (it asks once per start).
+         */
         fun play(id: String, override: Boolean = false, keepMine: Boolean? = null, memoryAnswered: Boolean = false, hsAsked: Boolean = false) {
             busy = id
             scope.launch {

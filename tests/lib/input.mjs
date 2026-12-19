@@ -21,8 +21,8 @@ export const steppedClock = context => context.addInitScript(() => {
 });
 
 /**
- * A pause of [seconds] of stepped game time (needs steppedClock): the scenario's "wait N s" (the oracle session waited N
- * seconds while the original ran at full speed), the same amount of game on a slow page.
+ * A pause of [seconds] of stepped game time (needs steppedClock): the scenario's "wait N s",
+ * the same amount of game on a slow page.
  */
 export const gameWait = async (page, seconds) => {
   const from = await page.evaluate(() => window.__ftlSteppedMs);

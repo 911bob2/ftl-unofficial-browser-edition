@@ -68,8 +68,8 @@ object BrowserTutorialAdapterDiagnostics {
                     BrowserEngine.key(49, '1'.code, false); BrowserEngine.step(0f)
                 }
             }
-            // CommandGui::KeyDown: in the tutorial Escape over the ship window opens the menu as well (native capture ps-u5
-            // u5-full s27e); a second Escape closes the menu.
+            // CommandGui::KeyDown: in the tutorial Escape over the ship window opens the menu as well (as in the
+            // original); a second Escape closes the menu.
             fun escapeShip() {
                 check(state.shipUI.tutorialShipWindow != null) { "No ship window for Escape" }
                 state.cancelMenu()
@@ -171,8 +171,8 @@ object BrowserTutorialAdapterDiagnostics {
                         room.fires[0] = FireInstance(room, 0)
                         refused()
                         // CrewControl::MouseMove selects no door while crew is selected (the crew selected at
-                        // DAMAGE_SYSTEM_2 still is): a click on the airlock only drops the selection (native capture
-                        // ps-u5 u5-x4; the next click, with no crew selected, opens it there).
+                        // DAMAGE_SYSTEM_2 still is): a click on the airlock only drops the selection (as in
+                        // the original; the next click, with no crew selected, opens it there).
                         check(state.shipUI.tutorialSelectedCrewCount > 0) { "Tutorial crew selection was lost before the airlock" }
                         val at = state.playerShipRenderToScreen(airlock.pixelCentre.x, airlock.pixelCentre.y)
                         BrowserEngine.mouse(at.x, at.y, 0, 0); main.update(container, 0f)
@@ -333,7 +333,7 @@ object BrowserTutorialAdapterDiagnostics {
             check(main.profile === profile && BrowserXml.write(profile.snapshot()) == profileXml) { "BrowserTutorialAdapterDiagnostics.kt:297" }
             check(BrowserRandom.snapshot() == rng && main.gameContent.enableAdvancedEdition == mode) { "BrowserTutorialAdapterDiagnostics.kt:298" }
             // CommandGui::CheckGameover (0x52c900): a loss in the tutorial reads gameover_tutorial whatever its cause
-            // (native capture ps-u5 u5-go: the hull destroyed in the first lesson), and the ordinary run stays.
+            // (as in the original: the hull destroyed in the first lesson), and the ordinary run stays.
             state = main.startTutorialSession()
             dismiss()
             check(!state.shipUI.isWindowOpen) { "Tutorial start dialogue did not close" }

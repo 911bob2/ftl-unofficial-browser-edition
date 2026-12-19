@@ -21,20 +21,19 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Round 33 (a player's report on 2.3.4, Hyperspace on an Android phone, touch layout):
+ * System box marks and Zoltan bars:
  *
  * A. The hacking laptop over a hacked system's bars. ShipSystem::RenderPowerBoxes (1.6.14 0x63c310) stacks the marks
  *    from the top bar's top: the lock box k = gap / 2 + 2 around the bars (the desktop's gap 2, the touch boxes' 4) and
  *    up k, the padlock at (20, -24) unless a hack pulse runs and up 21, the laptop at (16, -27) while a powered probe is
- *    attached and up 22, the sabotage fist at (15, -29) and up 24, the fire at (15, -27). The touch layout drew the laptop
- *    only in a pulse, over the system icon (the enemy box's place), and none of the lock box, padlock or stacking.
+ *    attached and up 22, the sabotage fist at (15, -29) and up 24, the fire at (15, -27).
  *    Every mode, mouse (1280 x 720, 21:9 Custom) and touch (4:3, 2000 x 900 Original, Wide, Custom with the systems
  *    moved): each mark's drawn pixels against those offsets, for one, two, three and eight bars, the shields' pairs, the
  *    raised weapons box and a subsystem.
  * B. Zoltan bars after a repair. ShipSystem::GetEffectivePower (0x63b750) is iBonusPower + powerState.first +
  *    iBatteryPower, so the Zoltans' bars count again as soon as the bars they stand on are repaired; Shields::OnLoop
- *    raises layers up to half of it. The report: two Zoltans in the shields, damaged to nothing and repaired, and no
- *    layer came back until the player added power.
+ *    raises layers up to half of it. Checked: two Zoltans in the shields, damaged to nothing and repaired: the layers
+ *    come back without the player adding power.
  */
 internal object GameplayParityR33SysChecks {
     private val graphics: Graphics get() = BrowserEngine.diagnosticGraphics()
@@ -118,7 +117,7 @@ internal object GameplayParityR33SysChecks {
     }
 
     /**
-     * Evidence probe (`hsRuntimeProbe("r33-sys-shots")`): the marks' cases unchecked, one JSON line per layout and case
+     * Screenshot probe (`hsRuntimeProbe("r33-sys-shots")`): the marks' cases unchecked, one JSON line per layout and case
      * with the frame as a PNG data URL.
      */
     fun shots(main: MainGame, container: GameContainer): String {
@@ -347,7 +346,8 @@ internal object GameplayParityR33SysChecks {
     private class Scenario(val state: InGameState, val sys: MainSystem, val zoltans: List<LivingCrew>, val rows: ArrayList<String>)
 
     /**
-     * [sys] (from [pick]) at [level] with [reactor] reactor bars and [zoltans] Zoltans in its room, settled for a second.
+     * The system [pick] chooses, at [level] with [reactor] reactor bars and [zoltans] Zoltans in its room, settled for a
+     * second.
      */
     private fun scenario(main: MainGame, container: GameContainer, level: Int, reactor: Int, zoltans: Int,
                          pick: (xyz.znix.xftl.Ship) -> MainSystem?, install: String? = null): Scenario? {
@@ -399,7 +399,7 @@ internal object GameplayParityR33SysChecks {
         val inRoom = xyz.znix.xftl.crew.ZoltanEnergySource.getSystemPower(s.sys)
         val want = minOf(zoltans, inRoom, s.sys.energyLevels)
         if (want == 0) {
-            // Multiverse's Kestrel: the crew placed in a full room walk on (the HS oracle's MV runs keep one Zoltan of
+            // Multiverse's Kestrel: the crew placed in a full room walk on (recorded HS runs of MV keep one Zoltan of
             // two in the shields room, sometimes none here): nothing to count.
             s.rows += "no Zoltan stays in the room on this ship"
             return

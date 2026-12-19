@@ -17,10 +17,9 @@ import kotlin.math.floor
  * `weapon_cooldown_negative` text for a negative cooldown), the boosted damage of a damage-chain weapon, and the
  * shots left under a `<shotLimit>`. Scripts may rewrite or suppress them through WEAPON_RENDERBOX.
  *
- * Placement: HS prints at `(location.x - hotKey*98 + 132, location.y - 34)`, the next lines 10 px higher. On the
- * oracle's MV screenshot (mv-seed-12345, 10-fight.png) the text of slots 0 and 2 is centred on x 300 and 492
- * (96 px per slot, the boxes are 97 apart) and its glyphs span y 607-612 with the weapon buttons at y 623: the
- * line is printed 18 px above the button origin, 2 + slot px left of the button centre.
+ * Placement: HS prints at `(location.x - hotKey*98 + 132, location.y - 34)`, the next lines 10 px higher. The
+ * original prints the line 18 px above the button origin, 2 + slot px left of the button centre (96 px per slot, the
+ * boxes are 97 apart).
  */
 object HsCooldownNumbers {
     private val TARGETED_AUTO = Colour(255, 255, 50)
@@ -66,7 +65,7 @@ object HsCooldownNumbers {
     /**
      * ProjectileFactory::cooldown as HS prints it, over 1 + AUTO_COOLDOWN. FTL scales the cooldown itself by the
      * modifier SetCooldownModifier gives it (1 - the weapons manning bonus; WEAPON_COOLDOWN_MOD's value with Lua):
-     * the oracle shows a 9 s Defense Laser as 8.1 when manned. The engine charges faster instead, so both numbers
+     * the original shows a 9 s Defense Laser as 8.1 when manned. The engine charges faster instead, so both numbers
      * are scaled by the modifier here.
      */
     @JvmStatic
@@ -98,9 +97,9 @@ object HsCooldownNumbers {
         if (HS.luaActive && !HsWeaponsLua.renderBox(weapon, l)) return
         val f = font ?: NativeFonts.font(game::getFont, 51).also { font = it }
         // HS: location.x - hotKey*98 + 132 inside the box's own translation, so the lines move 96 px per slot
-        // while the boxes move 97: 2 px left of the button centre in slot 0, one more per slot (oracle frame).
+        // while the boxes move 97: 2 px left of the button centre in slot 0, one more per slot (as in the original).
         // HS's x is a whole pixel (x + 42 - slot for the 87 px buttons): an odd-width line then starts on the half
-        // pixel and rounds right (oracle swl-mv, Japanese "0.0/12.0").
+        // pixel and rounds right (in the original, Japanese "0.0/12.0").
         val cx = (x + width / 2 - 1 - slot).toFloat()
         var top = y - 18
         for (line in arrayOf(l.first, l.second, l.third)) {

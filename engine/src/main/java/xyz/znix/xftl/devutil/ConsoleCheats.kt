@@ -67,7 +67,7 @@ object ConsoleCheats {
             console.input = "$command ${kind.word} "
             return
         }
-        // the brief's first spelling: unlock ship all = unlock ship *
+        // "unlock ship all" is the same as "unlock ship *"
         if (kind == Kind.UNLOCK_SHIP && (rest == "*" || rest.equals("all", true))) return unlockAll(console)
         val wild = ConsoleItems.wildcardAllowed(kind)
         if (!wild && '*' in rest) {

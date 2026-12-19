@@ -1,9 +1,9 @@
 import {hangMs} from './lib/hang.mjs';
 import {gameWait,steppedClock} from './lib/input.mjs';
-// WP6 map check (Hyperspace): the oracle's sessions/wp6-map.json replayed through the real UI (hangar seed box typed,
-// start chain answered with its keys, the beacon map opened and clicked) with the oracle's own Lua driver
-// (tools/hs-oracle/tracer/data/hs_oracle/wp6-map.lua, mounted at /app/tests/wp6-map.lua) read through hsWp6MapProbe.
-// HS6_PART=main (Lua members, all connections, ForceWaitMessage), env (space status, sessions/wp6-map2.json) or inf
+// Hyperspace map check: the session's fixed script played through the real UI
+// (hangar seed box typed, start chain answered with its keys, the beacon map opened and clicked) with the session's Lua
+// driver read through hsWp6MapProbe; the lines are compared with recorded runs of the original.
+// HS6_PART=main (Lua members, all connections, ForceWaitMessage), env (space status, a second session) or inf
 // (infinite + splitAllNodeView).
 // Output: /out/<part>.jsonl (the driver's lines) and /out/<part>-*.png. Test-only.
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ while(!await fetch(origin+'/health/ready').then(r=>r.ok).catch(()=>false)){if(se
 const initial=new Map((await readFile(data+'/bootstrap-credentials.txt','utf8')).trim().split(/\r?\n/).map(l=>l.split('\t')));
 const driver=await readFile('/app/tests/wp6-map.lua','utf8'),driver2=await readFile('/app/tests/wp6-left.lua','utf8');
 const browser=withOnboarding(await chromium.launch({headless:true,args:['--disable-dev-shm-usage']}),origin),context=await browser.newContext({viewport:{width:1280,height:720}}),page=await context.newPage();
-// The oracle session's pauses and its "no box for 3 s" are game time (lib/input.mjs): the original ran at full speed.
+// The session's pauses and its "no box for 3 s" are game time (lib/input.mjs).
 await steppedClock(context);
 const errors=[],logs=[];page.setDefaultTimeout(120000);
 page.on('pageerror',e=>errors.push('PAGE '+e.message));page.on('crash',()=>{errors.push('PAGE CRASHED');console.log('PAGE CRASHED');});
@@ -51,14 +51,14 @@ try{
  const ok=async c=>{const r=await probe(c);assert.ok(!r.startsWith('FAILED'),c.slice(0,80)+': '+r);return r;};
  const state=async()=>JSON.parse(await ok('state'));
  const lua=async c=>{const r=await ok('lua:'+c);const [head,...lines]=r.split('\n');assert.equal(head,'PASS',c+': '+head);rows.push(...lines);return lines;};
- // oracle ["pick", EVENT, key]: wait until EVENT's box is the open one, then press the key.
+ // a session's ["pick", EVENT, key]: wait until EVENT's box is the open one, then press the key.
  const pick=async(ev,k,s=30)=>{const end=Date.now()+hangMs(s*1000);let b;while((b=await probe('box'))!==ev){if(Date.now()>end)throw Error('pick '+ev+': open box '+b);await wait(200);}
   await wait(400);await key(String(k));await wait(300);};
- // oracle ["answer", 3]: the autoplay policy until no box is open for 3 s.
+ // a session's ["answer", 3]: the autoplay policy until no box is open for 3 s.
  const openMap=async()=>{await click(572,48);await wait(1500);await move(640,700);await wait(700);};
  const openMap0=openMap;
  const chooseAll=async()=>{let quiet=await stepped();for(let i=0;i<60;i++){await wait(400);const r=await ok('answer');if(r){console.log('answer '+r);quiet=await stepped();await wait(800);}else if(await stepped()-quiet>3000)break;}
-  assert.equal(await probe('box'),'','the answers leave no box open (the oracle answers until none is open for 3 s)');};
+  assert.equal(await probe('box'),'','the answers leave no box open (the policy answers until none is open for 3 s)');};
  await wait(2000);
  if(part!=='rock'&&part!=='rock2')console.log(await ok('driver:'+driver));
  if(part==='inf')console.log(await ok('options:infinite,splitAllNodeView'));
@@ -72,7 +72,7 @@ try{
   await wait(250);}
  await page.waitForFunction(()=>JSON.parse(window.ftlEngine.debugSnapshot()).state==='SelectShipState');
  await wait(1500);await move(640,700);await wait(500);
- // K8: the seed typed into the hangar's seed box, as the oracle does.
+ // the seed typed into the hangar's seed box.
  await click(1150,81);await wait(300);await page.keyboard.type(String(seed),{delay:60});await wait(300);
  await click(640,450);await wait(300);await move(1150,40);await wait(500);await shot('00-hangar-seed');
  console.log('hangar ship '+(await snapshot()).ship);
@@ -80,9 +80,9 @@ try{
  await page.waitForFunction(()=>JSON.parse(window.ftlEngine.debugSnapshot()).state==='InGameState',{},{timeout:60000});
  };
  if(part==='rock'||part==='rock2'){
-  // X29 on Hyperspace's own data (F2: vanilla sectors): the first seed whose tree has ROCK_HOME, a crystal crew member
-  // named Ruwen (ShipManager::AddCrewMember sets the "ruwen" flag), then the sectors on the way there (console EXIT and
-  // the next sector's key, as sessions/wp6-map-rock.json does), the Rock homeworld's map with its quest label.
+  // The Rock homeworld on Hyperspace's own data (Hyperspace alone: vanilla sectors): the first seed whose tree has ROCK_HOME, a crystal crew member
+  // named Ruwen (ShipManager::AddCrewMemberFromBlueprint sets the "ruwen" flag), then the sectors on the way there (console EXIT and
+  // the next sector's key), the Rock homeworld's map with its quest label.
   let seed=0,path=null;
   for(const s of (process.env.HS6_SEEDS||'12345,101,202,303,404,505,606,707,808,909').split(',')){
    await newGame(s);await wait(1500);
@@ -134,10 +134,10 @@ try{
   await key('Escape');await wait(700);
   await lua("WP6M.dump('forcewait')");await lua('WP6M.wait(false)');
   await openMap();await shot('05-map-unwait');await key('Escape');await wait(700);
-  // (the oracle's WP6M_* tracer events are not in the port's data: space status is part env)
+  // (those events are not in the game data; the space status is checked in part `env`)
   await openMap();await move(577,385);await wait(1500);await lua("WP6M.dump('hover-open')");await shot('10-map-open-dump');
  }else if(part==='left'){
-  // sessions/wp6-left.json: WorldManager:AddBoarders / ClearLocation, killedCrew over a jump (WP6 leftovers driver).
+  // WorldManager:AddBoarders / ClearLocation, killedCrew over a jump.
   const st=async(c,t)=>{await lua(c);await wait(300);};
   await lua("WP6L.state('s0')");
   await lua("WP6L.board('b1','mantis',3,false)");await wait(2000);await lua("WP6L.state('s1')");
@@ -153,7 +153,7 @@ try{
   await lua("WP6L.state('s7')");
   await lua("WP6L.clear('c1')");await wait(2000);await lua("WP6L.state('s8')");
  }else if(part==='env'){
-  // sessions/wp6-map2.json wp6-map-env: Multiverse's own hazard events through CustomEventsParser:LoadEvent.
+  // Multiverse's own hazard events through CustomEventsParser:LoadEvent.
   await lua("WP6M.load('OSMIAN_ARRIVAL')");await wait(1500);await shot('e00-box');await key('1');await wait(1500);
   await move(640,700);await wait(700);await shot('e01-pds-allies');await move(690,100);await wait(2000);await shot('e02-tip');await move(640,700);
   await lua("WP6M.dump('e-pds')");
@@ -173,7 +173,7 @@ try{
   await click(360,566);await move(640,700);await wait(700);await shot('i03-grid-on');await key('Escape');await wait(700);
   for(let n=1;n<=10;n++){
    const before=await state();
-   // The oracle's console EXIT: StarMap bOpen + bChoosingNewSector (the sector map), then its key 1.
+   // The original's console EXIT: StarMap bOpen + bChoosingNewSector (the sector map), then its key 1.
    await lua('Hyperspace.App.world.starMap.bChoosingNewSector = true');await wait(1000);
    if([1,3,4,8,9,10].includes(n)){await move(640,700);await wait(700);await shot('i'+String(n+10).padStart(2,'0')+'-sectors-'+n);}
    console.log('sector '+n+' '+await ok('sector'));

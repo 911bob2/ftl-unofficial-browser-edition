@@ -8,7 +8,7 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Playtest C5 (enemies charging their FTL too often): the stalemate that makes any ship escape needs the player's
+ * Enemies charging their FTL: the stalemate that makes any ship escape needs the player's
  * engines or piloting to have no power cap (ShipSystem::GetPowerCap 0x63b790: the level or an event limit) or no
  * fuel, so damage and ion never start it (WorldManager::OnLoop 0x61b930). A ship whose event has no escape never
  * flees on its hull; a jumping ship shows no surrender event; a ship that got away counts as defeated (0x61c7c1).
@@ -45,7 +45,7 @@ internal object GameplayParityEscape7Checks {
         val engines = player.engines!!
         val piloting = player.piloting!!
 
-        // The playtest game: a one-bar cockpit knocked out, an ionised cockpit, wrecked engines. The player can still jump
+        // A game: a one-bar cockpit knocked out, an ionised cockpit, wrecked engines. The player can still jump
         // once they are repaired, so the original sees no stalemate.
         piloting.dealDamage(piloting.energyLevels, 0)
         engines.dealDamage(engines.energyLevels, 0)

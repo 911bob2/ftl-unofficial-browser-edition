@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Operator/developer tool: put the pinned catalogue files (web/mods/catalogue.json) into a server's mods directory
-// (FTL_MODS_DIR, outside Git and the image), from their official sources, and verify every file's size and SHA-256.
+// (FTL_MODS_DIR, not part of the image), from their official sources, and verify every file's size and SHA-256.
 //   node tools/mods/fetch-mods.mjs <mods-dir> [--only id,id] [--from <dir>] [--catalogue <file>] [--check]
 // Hyperspace: the release zip from GitHub (its own SHA-256 checked), Hyperspace.ftl extracted from it.
 // Multiverse: the official MEGA links, decrypted with web/mods/mega.mjs. --from copies matching files (any name) from a

@@ -9,17 +9,17 @@ import xyz.znix.xftl.crew.LivingCrew
 import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 
 /**
- * Parity sweep follow-up FU6 (crew and combat leftovers). Every mode (vanilla, F2, F3):
+ * Crew and combat rules, in every mode:
  * - the enemy AI's volley keeps its aim as ProjectileFactory::lastTargets: Fire copies the aim, reversed, into
  *   lastTargets and CombatAI never calls ClearAiming, so after the volley the Burst Laser II still holds its three points
- *   (one per shot); they go when the weapon loses its power (ProjectileFactory::Update, HS CustomWeapons.cpp). HS oracle
- *   ps-m1 `lt` rows: 1 and 3 points after the Basic Laser's and the Burst Laser II's volleys.
+ *   (one per shot); they go when the weapon loses its power (ProjectileFactory::Update, HS CustomWeapons.cpp): 1 point
+ *   after the Basic Laser's volley, 3 after the Burst Laser II's.
  * - CREW_STUCK (WorldManager::OnLoop) brings home a boarder in its death hold too (it is not bDead) and it dies at home;
- *   ShipManager::CountCrew counts it until bDead. HS oracle ps-fu6-stuck: boarder B at health 0 is in the cockpit on the
- *   first loop after the deadCrew box, bDead 1.5 s later.
+ *   ShipManager::CountCrew counts it until bDead. A boarder at health 0 is home on the first loop after the deadCrew
+ *   box and dies there when its death hold ends (= Hyperspace).
  * - CrewAI::CheckForProblems (1.6.14 0x628900) counts a room's boarders with 0x49b930, which skips a mind-controlled
  *   crew member (+0x53d) that is not fighting (+0x99): the enemy's own pilot taken over at its station makes no combat
- *   task (HS oracle ps-fu6-mc: the second crew member sets off only when the pilot starts fighting).
+ *   task (in HS the second crew member sets off only when the pilot starts fighting).
  * - CrewMember::SetMindControl (1.6.9 0x4728c0, 1.6.14 0x480c80): taken over or let go, a crew member leaves its slot and
  *   walks to the first free slot of its room for its new side (FindSlot(iRoomId, -1, true), MoveToRoom).
  * - CrewAI::UpdateCrewMember (1.6.9 0x603410): a fight (task 7) whose slot's room has no boarders left turns idle at
@@ -223,7 +223,7 @@ internal object GameplayParityPsFu6Checks {
     }
 
     // ShipManager::UpdateCrewmembers (0x49ee10) counts a mind-controlled crew member as an intruder by GetIntruder
-    // (0x46c3e0), fighting or not, so a fight in its room goes on (HS oracle ps-c6-en mc: the resisting Zoltan stays).
+    // (0x46c3e0), fighting or not, so a fight in its room goes on (in HS the resisting Zoltan stays).
     private fun combatKeptForMindControlled(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
         state.debugSpawnShip(state.eventManager.getShip("PIRATE"), Difficulty.NORMAL, 2, 71)

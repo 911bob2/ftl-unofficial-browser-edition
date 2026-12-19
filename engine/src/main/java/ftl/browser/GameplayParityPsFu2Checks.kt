@@ -9,14 +9,14 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep follow-up FU2 (crew and enemy AI): rule checks for what it fixed.
+ * Crew and enemy AI rule checks.
  * - ShipSystem::BlockedBoosted (1.6.14 0x63b8a0) holds while bOccupied (ShipManager::OnLoop 0x4abd40: intruders in the
  *   room), and the power-bar render (0x63c310) then draws no crew-slot icon at all.
  * - CompleteShip::OnLoop's arriving party (0x409ee0) keeps CrewMember::iShipId: an enemy-side boarder that an enemy
- *   ship brings home is that ship's crew there (oracle ps-fu2-rc).
- * - Hyperspace: CrewMember::Functional is !bDead, so a dying crew member stays functional until it is gone (oracle
- *   ps-fu2-zf: a Zoltan's bonus power lasts through its death hold).
- * - A Slug aboard the player's ship lights the rooms that share a wall with its own, door or not (oracle ps-fu2-sl).
+ *   ship brings home is that ship's crew there (as in the original).
+ * - Hyperspace: CrewMember::Functional is !bDead, so a dying crew member stays functional until it is gone (in HS
+ *   a Zoltan's bonus power lasts through its death hold).
+ * - A Slug aboard the player's ship lights the rooms that share a wall with its own, door or not (as in the original).
  */
 internal object GameplayParityPsFu2Checks {
     private const val DT = 0.05f

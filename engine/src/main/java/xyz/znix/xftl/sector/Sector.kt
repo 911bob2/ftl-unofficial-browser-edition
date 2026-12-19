@@ -40,7 +40,7 @@ class Sector {
     val finishBeacon: Beacon
 
     // The position of the centre of the danger zone circle.
-    // See doc/sector-map (heading 'Rebel fleet advance') for more
+    // See upstream xftl's doc/sector-map (heading 'Rebel fleet advance') for more
     // information about this.
     val dangerZoneCentre: Point
 
@@ -160,7 +160,7 @@ class Sector {
             // A jump: StarMap::GetNewLocation (1.6.14 0x5f5680, 1.6.9 0x5d1310) runs UpdateDangerZone's direct branch
             // (the wait animation is not running): the centre moves by GetNextDangerMove while it is under 60 and is
             // then held at 60, the pursuit modifier steps towards zero, and one pass over the beacons in list order
-            // takes every one inside the zone (not the order the edge reaches them; native capture w1-ovj).
+            // takes every one inside the zone (not the order the edge reaches them; as in native 1.6.14).
             dangerZoneCentre.x = if (start < 60) minOf(start + getFleetAdvanceFor(current), 60) else 60
             if (fleetAdvanceModifier < 0)
                 fleetAdvanceModifier++
@@ -189,7 +189,7 @@ class Sector {
      * StarMap::RenderLabels' warning marks (1.6.9 0x5c9070), run each frame the beacon map is drawn outside the last
      * stand: a beacon not yet taken that lies inside the zone the next move reaches ([next], the centre plus
      * GetNextDangerMove while the centre is under 60) gets Location::fleetChanging ([Beacon.browserFleetThreatened]).
-     * The mark stays until the fleet takes the beacon (OvertakeLocation clears it), even when the reach shrinks again
+     * The mark stays until the fleet takes the beacon (the takeover clears it), even when the reach shrinks again
      * (a pursuit modifier running out). Not while the wait animation runs.
      */
     fun markFleetChanging(next: IPoint) {
@@ -230,7 +230,7 @@ class Sector {
     }
 
     /**
-     * StarMap::OvertakeLocation (0x5f4ca0): the fleet takes the beacon. It is marked overtaken, its warning mark
+     * The fleet takeover (StarMap 0x5f4ca0): the fleet takes the beacon. It is marked overtaken, its warning mark
      * goes, and its event is replaced by a fresh fleet encounter created now, from the global stream:
      * FLEET_EASY_NEBULA in a nebula, FLEET_EASY[_DLC] otherwise (the last stand's exit never gets here),
      * or FLEET_EASY_BEACON[_DLC unless easy] for the exit beacon, which also becomes a fleet beacon (and a
@@ -244,7 +244,7 @@ class Sector {
         beacon.isOvertaken = true
         beacon.browserFleetThreatened = false
         beacon.clearEnvironment()
-        // OvertakeLocation clears the old event (ClearEvent 0x6119f0 empties its status effects); the fleet event's own
+        // The takeover clears the old event (ClearEvent 0x6119f0 empties its status effects); the fleet event's own
         // statuses apply when the ship arrives.
         beacon.powerLimitEffects.clear()
         beacon.powerLossEffects.clear()
@@ -252,8 +252,8 @@ class Sector {
         val creator = game.eventCreator
         if (xyz.znix.xftl.hs.HS.active && game.eventManager.hs != null) {
             // The fleet's fresh event was never cleared: a beacon the player left earlier (eventCleared) must not
-            // also open Hyperspace's revisit dialogue on the next arrival, which replaced the fleet event's box
-            // (seed 12345 sector 3, 177,293: the oracle fights the elite there, ours lost the box).
+            // also open Hyperspace's revisit dialogue on the next arrival, which would replace the fleet event's box
+            // (in the original, the fleet's event at a beacon the player left earlier still opens its fight).
             beacon.eventCleared = false
             beacon.hasQuest = false // the replacement hook removes the quest marker from an overtaken beacon
             val (created, nebulaExit) = xyz.znix.xftl.hs.sector.HsGeneration.fleetEvent(game, creator, info, beacon.isExit,
@@ -556,16 +556,15 @@ class Sector {
         /** Diagnostics: each quest placement (event, the suitable beacons in order, the chosen one). */
         @JvmField var questTrace: ((String, List<Beacon>, Beacon) -> Unit)? = null
 
-        /** Diagnostics: every beacon's placement tests at each quest placement (r7b). */
+        /** Diagnostics: every beacon's placement tests at each quest placement. */
         @JvmField var questDebug: ((String) -> Unit)? = null
 
         /**
          * The order the fleet takes beacons while its centre (integer x, as the original truncates it) moves from
          * [start] to [end] along [centreY]. The original steps the centre with the jump animation and, every
          * frame, tests all beacons in list order (distance strictly under 767, float, not yet taken), so two
-         * beacons that fall inside on the same step go in list order. Captured natively (events2-ov1, nff1): from
-         * -710 the fleet took beacons (56,275), (50,51), (91,169) and then (77,386), though (77,386) is reached
-         * 0.1 px earlier. Returns indices into the arrays.
+         * beacons that fall inside on the same step go in list order, even when
+         * the edge reaches a later one a fraction of a pixel earlier. Returns indices into the arrays.
          */
         fun overtakeOrder(xs: IntArray, ys: IntArray, taken: BooleanArray, centreY: Int, start: Int, end: Int): List<Int> {
             val order = ArrayList<Int>()

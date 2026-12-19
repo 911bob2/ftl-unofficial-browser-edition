@@ -120,7 +120,7 @@ object HsShipGeneratorLua {
     }
 
     /**
-     * UpgradeSystem(ship, maxes, id) (1.6.9 0x5f92b0; the engine's enemy generator has the 1.6.14 twin): artillery picks
+     * UpgradeSystem(ship, maxes, id) (1.6.9 0x5f92b0; the engine's enemy generator has the 1.6.14 counterpart): artillery picks
      * one of its systems below maxes[11] with `random32() % n` (installing one first when it has none); a missing
      * system is installed through AddSystem and a reactor system's level is added to the reactor; an installed one
      * gets a reactor bar (reactor systems) and ShipSystem::UpgradeSystem(1). Always true.
@@ -159,8 +159,8 @@ object HsShipGeneratorLua {
      * artillery entry takes the next artillery room (the computed room when none is left), and a member beyond the
      * list a random room (`random32() % room count`, drawn first). Each one is ShipManager::AddCrewMemberFromBlueprint
      * (0x49c4f0) with slot i and init: the slot-th own non-drone crew member (iShipId 0) of vCrewList is replaced in
-     * place (CrewEmptySlot, SetOutOfGame), so the list only grows when there is no such member (oracle wp5-ship
-     * AddInitialCrew: two members on the player ship, none added).
+     * place (CrewEmptySlot, SetOutOfGame), so the list only grows when there is no such member (as in the original's
+     * AddInitialCrew).
      */
     fun addInitialCrew(ship: Ship, races: List<String>) {
         val game = ship.sys

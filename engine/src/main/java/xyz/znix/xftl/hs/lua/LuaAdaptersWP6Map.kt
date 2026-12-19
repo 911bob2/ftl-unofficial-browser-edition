@@ -16,7 +16,7 @@ import xyz.znix.xftl.hs.lua.LuaArgs as arg
 import xyz.znix.xftl.hs.lua.LuaPush as ret
 
 /**
- * WP6 map and sectors: the StarMap, Location, Sector / SectorDescription, SpaceManager and WorldManager members HS
+ * Map and sectors: the StarMap, Location, Sector / SectorDescription, SpaceManager and WorldManager members HS
  * 1.23.2 exposes that other adapters leave out (installed last, so a getter replaced here wins).
  * - StarMap: Lua's StarMap is [HsEventsLua.StarMapRef]; state lives on the current [Sector] (pursuitDelay =
  *   fleetAdvanceModifier, dangerZone = dangerZoneCentre, bMapRevealed) and the open map window (hoverLoc,
@@ -120,7 +120,7 @@ object LuaAdaptersWP6Map {
         LuaReg.num(A.A_Location_visited, NumGet { b(it).hsVisits.toDouble() }, NumSet { o, v ->
             b(o).hsVisits = v.toInt(); if (v.toInt() == 0) b(o).visited = false else if (!b(o).visited) b(o).visited = true
         })
-        // Location::dangerZone: the fleet holds the beacon (StarMap::OvertakeLocation).
+        // Location::dangerZone: the fleet holds the beacon (StarMap 0x5f4ca0).
         LuaReg.bool(A.A_Location_dangerZone, { b(it).isOvertaken }, { o, v -> b(o).isOvertaken = v })
         // Location::nebula: inside a map nebula cloud (GenerateNebulas).
         LuaReg.bool(A.A_Location_nebula, { b(it).inNebula }, { o, v -> b(o).inNebula = v })
@@ -130,7 +130,7 @@ object LuaAdaptersWP6Map {
         LuaReg.bool(A.A_Location_fleetChanging, { b(it).browserFleetThreatened }, { o, v -> b(o).browserFleetThreatened = v })
         // Location::spaceImage / planetImage / planet / space: "NONE" and empty until WorldManager::CreateLocation
         // stores the arrival's scene ([Beacon.hsScene]: the backdrop's image list, the planet); a changeBackground
-        // replaces spaceImage, later events leave the rest (oracle wp6-map-env, wp6-map-inf).
+        // replaces spaceImage, later events leave the rest (as in the original).
         fun scene(o: Any?) = b(o).takeIf { it.visited }?.hsScene
         LuaReg.str(A.A_Location_spaceImage, StrGet { o -> b(o).hsSpaceImage ?: scene(o)?.list ?: "NONE" }, StrSet { o, v -> b(o).hsSpaceImage = v })
         LuaReg.str(A.A_Location_planetImage, StrGet { o -> scene(o)?.planet?.first ?: "NONE" })

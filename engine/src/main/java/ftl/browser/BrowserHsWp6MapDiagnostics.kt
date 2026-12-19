@@ -10,16 +10,16 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * WP6 map probe (`BrowserEngine.hsWp6MapProbe`), Hyperspace sessions only. The run is started and played through
- * the real UI by tests/hs-wp6map.mjs (hangar seed box, beacon clicks, key presses, as the oracle's sessions/wp6-map.json
- * does); this only loads the oracle's own driver and reads state. Commands `name:arg`:
- * - `driver:<lua>`: run tools/hs-oracle/tracer/data/hs_oracle/wp6-map.lua; its `{"k":"wp6m_..."}` log lines are kept.
- * - `options:<name,name..>`: hyperspace.xml with `<name enabled="true"/>` appended (the oracle's hs_options), parsed
+ * Map probe (`BrowserEngine.hsWp6MapProbe`), Hyperspace sessions only. The run is started and played through
+ * the real UI by tests/hs-wp6map.mjs (hangar seed box, beacon clicks, key presses); this loads the scenario's Lua
+ * and reads state. Commands `name:arg`:
+ * - `driver:<lua>`: run that driver script; its `{"k":"wp6m_..."}` log lines are kept.
+ * - `options:<name,name..>`: hyperspace.xml with `<name enabled="true"/>` appended (the run's options), parsed
  *   again; an empty list restores the session's config. Applies to runs started afterwards.
  * - `lua:<code>`: run Lua; the result is the error or "PASS", then the driver lines written since the last call.
  * - `box`: the event of the open choice box, or "". `state`: JSON (state, window, beacon, fuel, waiting, sector).
- * - `sector[:k]`: the beacon map, the sector map, then the k-th next sector from the top (the oracle: console EXIT,
- *   key k; default 1).
+ * - `sector[:k]`: the beacon map, the sector map, then the k-th next sector from the top (console EXIT,
+ *   then key k; default 1).
  * - `savereload`: the run saved and loaded again (MainGame.loadSavedGame).
  * - `tree`: the sector tree (level, index, type, next sectors by index), one line per sector.
  */
@@ -51,7 +51,7 @@ object BrowserHsWp6MapDiagnostics {
                 "sector" -> sector(main, container, graphics, arg.toIntOrNull() ?: 1)
                 "answer" -> answer(main)
                 "menu" -> { main.switchToMainMenu(); "PASS" }
-                // ShipManager::AddCrewMemberFromString("Ruwen", "crystal", ...) (F2 sessions run no Lua).
+                // ShipManager::AddCrewMemberFromString("Ruwen", "crystal", ...) (for runs without Lua).
                 // A crystal under a given name through the Lua API (no blueprint join: the "ruwen" flag stays unset).
                 "crystal" -> { val g = main.currentState as InGameState; xyz.znix.xftl.hs.crew.HsCrew.addCrewMemberFromString(g.player, arg, "crystal", false, 0, true, true); "PASS crew=" + g.player.crew.size }
                 "ruwen" -> {
@@ -59,7 +59,7 @@ object BrowserHsWp6MapDiagnostics {
                     xyz.znix.xftl.hs.crew.HsCrew.addCrewMemberFromString(g.player, g.translator["name_Ruwen"], "crystal", false, 0, true, true)
                     "PASS crew=" + g.player.crew.size
                 }
-                // F2 runs no Lua: ShipObject:AddAugmentation(name) / CustomEventsParser:LoadEvent(world, name, true, -1).
+                // Without Lua: ShipObject:AddAugmentation(name) / CustomEventsParser:LoadEvent(world, name, true, -1).
                 "aug" -> { val g = main.currentState as InGameState; "PASS " + g.player.addBlueprint(g.blueprintManager[arg] as xyz.znix.xftl.Blueprint, true) }
                 "load" -> { val g = main.currentState as InGameState; xyz.znix.xftl.hs.events.HsFlow.loadEvent(g, g.shipUI.hsHost, arg, true, -1, null); "PASS" }
                 // The open box's choices as HsFlow made them: text|type per line.
@@ -86,7 +86,7 @@ object BrowserHsWp6MapDiagnostics {
     private val MENU_RX = Regex("^(Do something onboard|Perform a task|Do some last minute)", RegexOption.IGNORE_CASE)
 
     /**
-     * The oracle autoplay's policy (oracle.py `policy`): the first enabled choice (type != 1) whose text does not open
+     * The autoplay policy: the first enabled choice (type != 1) whose text does not open
      * Multiverse's ship-management menus, else the first enabled one. Returns the event and the key, or "" with no box.
      */
     private fun answer(main: MainGame): String {

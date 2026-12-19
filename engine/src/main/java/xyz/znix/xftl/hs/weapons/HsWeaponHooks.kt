@@ -1,5 +1,5 @@
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 lua/InternalEvents.cpp and
-// src/game/Gameplay/CustomDamage.cpp. Keep each callback at the native operation it wraps.
+// src/game/Gameplay/CustomDamage.cpp. Each callback sits at the native operation it wraps.
 package xyz.znix.xftl.hs.weapons
 
 import xyz.znix.xftl.AbstractSystem

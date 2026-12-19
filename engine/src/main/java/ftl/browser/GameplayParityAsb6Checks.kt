@@ -13,12 +13,12 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
 
 /**
- * Round 6 (F4, F6): the rebel zone's ambience (the background fleet and the ASB) and the ASB shot's look.
+ * The rebel zone's ambience (the background fleet and the ASB) and the ASB shot's look.
  *
  * The scene of a location is decided when the ship arrives (WorldManager::CreateLocation 0x6183a0 -> SetDangerZone
  * 0x41a560 with the event's fleet type, then ModifyEnvironment 0x613640), and is destroyed when the jump-out ends
  * (ClearLocation 0x614d00). The click's StarMap::UpdateDangerZone (0x5f5280) overtakes the beacons the map flashed
- * (OvertakeLocation 0x5f4ca0 swaps their event for the fleet's) but never touches the scene the ship is in, so a
+ * (the fleet takeover, 0x5f4ca0, swaps their event for the fleet's) but never touches the scene the ship is in, so a
  * beacon that is only taken on the next jump has the ordinary scene, and the one being left keeps its own through
  * the whole jump-out, even when this very jump hands it to the fleet. PDSFire's render (0x458be0) draws its quad with
  * the original's nearest-neighbour filtering and a half size cut to whole pixels.
@@ -205,7 +205,7 @@ internal object GameplayParityAsb6Checks {
      * pixels) up and left of the shot; drawing it doesn't touch the flight, the scale or the damage.
      */
     private fun volleyVisuals(main: MainGame, container: GameContainer): String {
-        // Native c6 frames: scale 1.032 -> 44.4 x 25.8 at (-22, -12); scale 8 -> 344 x 200 at (-172, -100).
+        // The original: scale 1.032 -> 44.4 x 25.8 at (-22, -12); scale 8 -> 344 x 200 at (-172, -100).
         val small = AsbProjectile.drawBox(43, 25, 1.032f)
         check(small[0] == -22f && small[1] == -12f && small[2] == 43 * 1.032f && small[3] == 25 * 1.032f) { "Box at 1.032 ${small.toList()}" }
         val eight = AsbProjectile.drawBox(43, 25, 8f)

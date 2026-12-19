@@ -1,4 +1,4 @@
-// "Ask before running" (sweep M1b): before a mod set whose scripts use io, os, debug or package first runs, the player
+// "Ask before running": before a mod set whose scripts use io, os, debug or package first runs, the player
 // says Run or Don't run. The answer "Run" is kept per mod version (archive SHA-256) and account in this browser and can
 // be taken back under Mods. In the browser every script runs in the sandbox (docs/HS_LUA.md); the page has no way to
 // give a script real files or programs, and no script can reach this module (it runs in the page, the scripts in wasm).

@@ -8,10 +8,10 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * WP7 UI probe (`BrowserEngine.hsWp7UiProbe`), Hyperspace sessions only, played through the real UI by tests/hs-wp7ui.mjs next
- * to the oracle's `wp7-ui.lua`. Commands `name:arg`; the ones not listed here go to [BrowserHsWp6EventsDiagnostics]
+ * UI probe (`BrowserEngine.hsWp7UiProbe`), Hyperspace sessions only, played through the real UI by tests/hs-wp7ui.mjs.
+ * Commands `name:arg`; the ones not listed here go to [BrowserHsWp6EventsDiagnostics]
  * (driver, shim, append, lua, options, box, state, ...).
- * - `xml:<nodes>`: authored hyperspace.xml nodes (the oracle's `hs_options.append`) added to the loaded config.
+ * - `xml:<nodes>`: authored hyperspace.xml nodes added to the loaded config.
  * - `console`: the debug console's state (open, text, cursor) as one line.
  */
 object BrowserHsWp7UiDiagnostics {
@@ -54,7 +54,7 @@ object BrowserHsWp7UiDiagnostics {
                 }
                 "textstyle" -> "cfg=${HS.cfg().customTextStyle} flag=${xyz.znix.xftl.hs.render.HsTextStyle.hasFlag(arg)} runs=" +
                     xyz.znix.xftl.hs.render.HsTextStyle.parse(arg).joinToString("|") { "${it.text}/${it.flag}" }
-                // round 14: jump out to the current beacon's first neighbour (the jump zoom's SHIP_JUMP / LAYER_FRONT calls)
+                // Jump out to the current beacon's first neighbour (the jump zoom's SHIP_JUMP / LAYER_FRONT calls)
                 "jump" -> {
                     val st = main.currentState as InGameState
                     st.player.ftlChargeProgress = 1f
@@ -77,7 +77,7 @@ object BrowserHsWp7UiDiagnostics {
                     st.shipUI.mouseClick(0, x, y, xyz.znix.xftl.math.ConstPoint.ZERO)
                     st.shipUI.diagnosticWindows
                 }
-                // round 14: a BrowserHsRenderDiagnostics command (flagship:<stage>, unpause, ...)
+                // A BrowserHsRenderDiagnostics command (flagship:<stage>, unpause, ...)
                 "render" -> BrowserHsRenderDiagnostics.run(main, container, arg)
                 // the enemy wreck: tracker time, jump-out, gone
                 "wreck" -> (main.currentState as InGameState).enemy?.let {

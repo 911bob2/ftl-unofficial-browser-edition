@@ -143,7 +143,7 @@ class OptionsWindow(
     private fun rowX(row: Row) = 35 + row.column * 400
     /**
      * A row's top: the choices stack by font 13's line height plus 12, from 65 plus one line height (87 + 34 * i in
-     * English, Japanese and Chinese; Hyperspace's Korean font override has a 23 px line, oracle swl-ko: 88 + 35 * i).
+     * English, Japanese and Chinese; Hyperspace's Korean font override has a 23 px line: 88 + 35 * i).
      */
     private fun rowY(row: Row): Int {
         val lh = choiceFont.lineHeight
@@ -299,7 +299,7 @@ class OptionsWindow(
 
     override fun onTextInput(key: Int, c: Char): Boolean {
         notice?.let { return it.onTextInput(key, c) }
-        // Escape still reaches escapePressed, which closes the open LanguageChooser (the HS oracle's swl-mv frames)
+        // Escape still reaches escapePressed, which closes the open LanguageChooser (as in Hyperspace)
         if (languages != null) return key != Input.KEY_ESCAPE
         if (key == Input.KEY_TAB) {
             val reverse = context.input.isKeyDown(Input.KEY_LSHIFT) || context.input.isKeyDown(Input.KEY_RSHIFT)

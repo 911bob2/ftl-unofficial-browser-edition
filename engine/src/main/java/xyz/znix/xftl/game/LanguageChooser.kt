@@ -61,7 +61,7 @@ class LanguageChooser(
         }
         // LanguageChooser::OnRender switches each button's language for its label's glyphs, but the
         // label's line height and offset stay what TextButton::OnInit measured when the buttons were made, in the
-        // language the game started in (native ja-chooser against ch2-ja).
+        // language the game started in (as in native 1.6.14).
         try {
             Languages.select(Languages.atStart)
             val lineHeight = font.lineHeight
@@ -108,8 +108,8 @@ object LanguageSwitch {
  * it on black under "choose_language" (font 12, centred on 640 at 165); once a language is picked CApp::OnLoop
  * runs OnLanguageChange and MainMenu::Open.
  *
- * Automated runs (navigator.webdriver, and the Tests page's temporary runs) stand for the reference captures' setup,
- * whose settings.ini already has `language=en`, so they start at the main menu as before.
+ * Automated runs (navigator.webdriver, and the Tests page's temporary runs) count as having a language
+ * chosen, as a settings.ini with `language=en` does, so they start at the main menu.
  */
 class LanguageSelectState(private val main: MainGame) : MainGame.GameState(), TouchRouter.LiftTargets {
     private lateinit var context: SettingsContext

@@ -83,12 +83,12 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     private SILFontLoader pauseFont;
     private static final float PAUSE_PULSE_MAX = 0.75f;
     private float pauseBannerTimer;
-    // Shared like the original's static pulse direction (_DAT_00873fe0).
+    // Shared like the original's static pulse direction (the global at 0x00873fe0).
     private static float pauseBannerDirection = 1f;
 
     private Image missingImage;
 
-    /** Every image path [getImg] found no file for (diagnostics: the ability sweep fails on new ones). */
+    /** Every image path [getImg] found no file for (diagnostics: a check of the abilities fails on new ones). */
     public static final java.util.Set<String> MISSING_IMAGES = new java.util.LinkedHashSet<>();
 
     private final Point tempPoint = new Point(0, 0);
@@ -330,10 +330,9 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // not cleared across a reload and the sector's music keeps playing.
         //
         // Only carrying on when it's THIS sector's tracks (rather than any
-        // music at all) matters since the main menu exists (issue #28):
-        // continuing a run from it leaves the title theme playing, which
-        // then never got replaced as the tracklist still only had the
-        // title track in it.
+        // music at all) matters because of the main menu: continuing a run
+        // from it leaves the title theme playing, which would stay, as the
+        // tracklist then holds only the title track.
         if (getSounds() instanceof RealSoundManager real) {
             List<MusicSpec> sectorTracks = getSectorTracks(currentBeacon.getSector().getType());
             if (!sectorTracks.contains(real.getCurrentMusic())) {
@@ -422,19 +421,14 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // serialised ship XML with the vanilla save's values and reload it
         // through the regular deserialiser. This guarantees the element
         // structure matches exactly what the engine knows how to load.
-        // The regenerated geometry doesn't match vanilla's, so the save's
-        // current-beacon index would land the player at an arbitrary map
-        // position (reported: mid-sector on import). The intended workflow
-        // is transferring runs at a sector boundary, so always arrive at
-        // the regenerated sector's entry beacon and mark it visited, like
-        // an in-engine jump would.
         //
-        // This block MUST stay before createNewPlayerShip: its update pass
-        // reaches Sensors.getBlocked -> getCurrentBeacon(), which NPE'd
-        // while currentBeacon was still null.
+        // The run starts at the sector's start beacon unless the save's beacon
+        // is used below. Set before createNewPlayerShip, whose update reads the
+        // current beacon (Sensors.blocked).
         currentBeacon = sector.getStartBeacon();
-        // Parity captures compare the beacon the original saved at (store, event).
-        // The save has no environment, and parity runs only use hazard-free beacons.
+        // An imported run whose map has the save's beacon count continues at the
+        // beacon the original saved at (store, event). BrowserDebug.paritySavedBeacon
+        // does the same for any save, with a plain environment: the save holds none.
         if (imported && data.getBeacons().size() == sector.getBeacons().size() && data.getCurrentBeaconId() < sector.getBeacons().size()) {
             // The original's own generator, so the same map: the run goes on where it was saved.
             currentBeacon = sector.getBeacons().get(data.getCurrentBeaconId());
@@ -468,8 +462,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         int dataBeaconId = Math.min(beaconId, data.getBeacons().size() - 1);
         VanillaSaveData.VanillaBeacon dataBeacon = data.getBeacons().get(dataBeaconId);
         if (data.getEnemyShip() != null) {
-            // A ship at the beacon: the save's tail holds it as a full section, hostile or not (native-capture
-            // st-van-a1: a fight, the beacon also names its event; st-van-c1: a neutral ship the beacon does not name).
+            // A ship at the beacon: the save's tail holds it as a full section, hostile or not (native saves:
+            // a fight, the beacon also names its event; a neutral ship the beacon does not name).
             spawnVanillaNearbyShip(data, data.getEnemyShip());
         } else if (dataBeacon.getEnemyPresent()) {
             spawnVanillaEnemy(dataBeacon.getShipEventId(), dataBeacon.getShipEventSeed());
@@ -573,10 +567,6 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
     }
 
-    /**
-     * Patches the freshly-serialised player ship XML with the vanilla save's
-     * values and reloads it through the regular deserialiser.
-     */
     /**
      * Patch [target]'s freshly serialised XML with a vanilla ship section and reload
      * it. [ownCrewIsPlayer] picks the crew that belong to it: the player's ship keeps
@@ -807,8 +797,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             xml.addContent(augElem);
         }
 
-        // Shields::shields.power.super as saved: first, and second (0 until the ship had a super shield, oracle
-        // ps-b2-ss a0); Shields::OnLoop (1.6.14 0x6342b0) fills it only while second is 0.
+        // Shields::shields.power.super as saved: first, and second (0 until the ship had a super shield, as in
+        // the original); Shields::OnLoop (1.6.14 0x6342b0) fills it only while second is 0.
         xml.removeChildren("superShield");
         xml.removeChildren("maxSuperShield");
         xml.removeChildren("superShieldSet");
@@ -955,7 +945,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
 
         updateHotkeyBindings();
 
-        // Issue #4: the beacon-arrival flare (glowing star that sweeps along
+        // Pocket Wormhole issue #4: the beacon-arrival flare (glowing star that sweeps along
         // the hull as the ship scales up).
         jumpFlare = getImg("img/effects/glowing_star.png");
     }
@@ -1222,7 +1212,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
 
         // Tick the beacon-arrival animation; the deferred arrival dialogues
-        // only show once it's done (issue #4).
+        // only show once it's done (Pocket Wormhole issue #4).
         if (playerFlyIn > 0) {
             playerFlyIn = Math.max(0f, playerFlyIn - delta / ARRIVAL_TIME);
         }
@@ -1577,7 +1567,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
         playerShipOffset.setY(170);
         // CommandGui::AddEnemyShip (0x5326b0) / ClearLocation (0x532940) add the player layout's HORIZONTAL /
-        // VERTICAL shift, vanilla layouts included (Federation B 27 / -17: native capture vf-run).
+        // VERTICAL shift, vanilla layouts included (Federation B 27 / -17 in native 1.6.14).
         playerShipOffset.setX(playerShipOffset.getX() + player.getType().getLayoutShift().getX());
         playerShipOffset.setY(170 + player.getType().getLayoutShift().getY());
         // Settings > Screen's layout: the ship keeps the middle of the room the groups at the sides leave.
@@ -1616,7 +1606,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
 
         // CommandGui::RenderStatic (1.6.9 0x520a70, 1.6.14 0x535070) draws CombatControl::OnRenderCombat, which holds
         // the enemy's target window, before the crew, the systems, the weapons and ShipStatus: what a Hyperspace script
-        // draws in the SHIP_STATUS event lies over the target window (oracle ps-u5-mvt, Multiverse's tutorial boxes).
+        // draws in the SHIP_STATUS event lies over the target window (as in the original, Multiverse's tutorial boxes).
         if (enemy != null) {
             // If the enemy ship is neutral but we still have crew inside,
             // allow the user to control and recover them.
@@ -1829,7 +1819,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
     }
 
-    /** The HUD's current shake offset, for the parity checks. */
+    /** The HUD's current shake offset, for diagnostics. */
     public float[] getScreenShakeOffset() {
         return new float[]{shakeX, shakeY, shakeMagnitude};
     }
@@ -1866,8 +1856,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
 
         checkForGameOver();
 
-        // The destroyed enemy's CompleteShip keeps looping while the player stays at its beacon (native 1.6.14
-        // drone-order probe: 760+ frames after the kill, its unpowered drones still in SpaceManager's loop).
+        // The destroyed enemy's CompleteShip keeps looping while the player stays at its beacon (its unpowered drones
+        // stay in SpaceManager's loop after the kill).
         Ship browserRetained = getBrowserRetainedEnemy();
         if (enemy == null && browserRetained != null) browserRetained.update(dt);
 
@@ -1896,7 +1886,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             }
 
             // The player's DroneSystem (ShipManager loop, before the enemy's) sees the destruction done on the frame
-            // after the enemy's last explosion loop: native recall at +181 frames, one after Ship.DESTRUCTION_TIME.
+            // after the enemy's last explosion loop: the recall comes one frame after Ship.DESTRUCTION_TIME.
             boolean browserGoneNow = enemy.isGone() && browserEnemyGoneSeen;
             if (enemy.isGone()) browserEnemyGoneSeen = true;
             if (browserGoneNow) {
@@ -1936,7 +1926,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             if (escapeTimer != null && escapeTimer <= 0f && enemyJumpOut <= 0) {
                 // Play the jump-away animation; the update() enemyJumpOut
                 // machine removes the ship (and shows the got-away event)
-                // once it finishes (issue #4).
+                // once it finishes (Pocket Wormhole issue #4).
                 hostileShipUI.startFlyOut();
                 enemyJumpEvent = enemy.getSpec() == null ? null : enemy.getSpec().getGotaway();
                 enemyJumpOut = 1f;
@@ -1965,7 +1955,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
     }
 
-    // Issue #4: when arriving at a beacon the game pauses while the ship
+    // Pocket Wormhole issue #4: when arriving at a beacon the game pauses while the ship
     // materialises: a glowing star sweeps from bow to stern as the ship
     // fades in, then it smoothly scales up to full size. playerFlyIn goes
     // from 1 (just arrived) to 0 (done).
@@ -1986,10 +1976,10 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     /** Hyperspace: arriving at a beacon whose event is cleared runs CreateLocation's revisit path. */
     private boolean hsRevisitPending = false;
     private Event arrivalEliteEvent;
-    public Image jumpFlare;   // issue #4: shared by the arrival and jump-away animations
+    public Image jumpFlare;   // Pocket Wormhole issue #4: shared by the arrival and jump-away animations
     private static final float ARRIVAL_TIME = 2.0f;
 
-    // The reverse animation when the player jumps away (issue #4): the ship
+    // The reverse animation when the player jumps away (Pocket Wormhole issue #4): the ship
     // scales down while the star sweeps back (stern -> bow) and it fades
     // out. When it finishes, the beacon actually changes.
     private float playerJumpOut = 0f;
@@ -1999,7 +1989,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     /** Milliseconds of each frame that go to loading images ahead of time (see ImagePrefetcher). */
     private static final double IMAGE_PREFETCH_MS = 3.0;
 
-    /** ShipManager's jump AnimationTracker length (set in ShipManager::OnInit 0x4a09f0), out and back. */
+    /** ShipManager's jump AnimationTracker length (set in ShipManager::OnInit), out and back. */
     public static final float JUMP_TRACKER_TIME = 2.0f;
 
     /** CommandGui::RenderStatic (0x535070): the player's ship is drawn at 1 - 0.75 zoom while the jump tracker runs. */
@@ -2141,7 +2131,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             // StarMap::pursuitDelay (+0x498) is the map's, not the sector's: only ModifyPursuit, the danger zone's
             // step and LoadGame write it (1.6.14 0x5edbe0/0x5f5280/0x5fb9a0; GenerateMap 0x5f8ca0 and
             // AdvanceWorldLevel 0x5edec0 leave it; Hyperspace zeroes it only in NewGame), so the new sector starts
-            // with what the old one had left (oracle ps-w1-ops: pursuit 2 across the secret sector warp).
+            // with what the old one had left (a pursuit delay carries across the secret sector warp too).
             if (this.currentBeacon != null && !isCurrentlyLoadingSave) {
                 newSector.setFleetAdvanceModifier(this.currentBeacon.getSector().getFleetAdvanceModifier());
             }
@@ -2183,19 +2173,19 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             shipUI.updateButtons();
 
             // Cancel pending weapon targeting - the fight it belonged to
-            // doesn't survive the jump (GitHub issue #55).
+            // doesn't survive the jump.
             if (shipUI != null) {
                 shipUI.onJump();
             }
 
             player.resetAfterJump();
             if (currentBeacon.getState() == Beacon.State.UNVISITED) {
-                // Deferred until the arrival animation finishes (issue #4).
+                // Deferred until the arrival animation finishes (Pocket Wormhole issue #4).
                 arrivalShowBeaconEvent = true;
             } else if (eventManager.getHs() != null && beaconChanged && currentBeacon.getEventCleared()) {
                 hsRevisitPending = true;
                 // Hyperspace: arriving again runs the beacon's event resources once more, and a system upgrade in it
-                // is applied again unless upgradeRevisitFix is on (oracle hg-upg-off: shields 3 -> 4 on the revisit).
+                // is applied again unless upgradeRevisitFix is on (in the original: shields 3 -> 4 on the revisit).
                 if (!xyz.znix.xftl.hs.HS.cfg().getUpgradeRevisitFix())
                     applyEventUpgrades(currentBeacon.getCreatedEvent().getTemplate().getSystemUpgrades());
             }
@@ -2207,7 +2197,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             arrivalShowBeaconEvent = true;
         } else if (currentBeacon.getState() == Beacon.State.OVERTAKEN) {
             // Overtaken in an older save: build the encounter now.
-            // See doc/sector-map for information on these events
+            // See upstream xftl's doc/sector-map for information on these events
 
             String eventName;
 
@@ -2282,7 +2272,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             arrivalBoxHidden = false;
 
             // WorldManager::CreateLocation loads the beacon's event at the location switch, its effects and script
-            // callbacks included (oracle sw4-arrive: PRE_CREATE_CHOICEBOX on the switch frame, before the fly-in); the box
+            // callbacks included (Hyperspace raises PRE_CREATE_CHOICEBOX on the switch frame, before the fly-in); the box
             // stays hidden and the game paused until the fly-in is over (PlayerShipUI.arrivalHidden).
             if (arrivalEventsPending && shipUI != null && !isCurrentlyLoadingSave) {
                 if (arrivalShowBeaconEvent) {
@@ -2300,7 +2290,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     }
 
     /**
-     * Play the jump-out animation (issue #4), then switch to the target
+     * Play the jump-out animation (Pocket Wormhole issue #4), then switch to the target
      * beacon - where the arrival animation plays. Used when the player
      * jumps to a beacon from the star map.
      */
@@ -2333,7 +2323,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         content.getPrefetcher().requestAll(xyz.znix.xftl.environment.EnvironmentAssets.INSTANCE.paths(this, target), true);
         content.getPrefetcher().requestAll(xyz.znix.xftl.environment.EnvironmentAssets.INSTANCE.warmPaths(), false);
 
-        // The jump-away whoosh (issue #16).
+        // The jump-away whoosh (Pocket Wormhole issue #16).
         FTLSound leave = getSounds().getSampleOrWarn("jumpLeave");
         if (leave != null) {
             leave.play();
@@ -2438,7 +2428,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
      * Load the ship a created event names. The event's ship seed seeds the
      * ship's generation (CreateShip's srand, 0x624bb0); zero means none.
      * Arriving does not reseed first: the ShipAI constructor draws before
-     * CreateShip come from the global stream (measured on 6 native arrivals;
+     * CreateShip come from the global stream (as in the original;
      * the srand at 0x613f5c belongs to the pre-scan 0x613ed0, not arrival).
      */
     public void loadEventShip(CreatedEvent created) {
@@ -2479,8 +2469,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             setEnemyIsHostile(hostileState);
 
             // A battle just started at this beacon - save now so a process
-            // kill mid-fight resumes with the enemy present (GitHub issue
-            // #43). Vanilla saves at least this often.
+            // kill mid-fight resumes with the enemy present.
+            // Vanilla saves at least this often.
             if (hostileState && mainGame != null) {
                 mainGame.writeRunSave();
             }
@@ -2650,7 +2640,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
 
     public boolean isInDanger() {
         // WorldManager::HostileEnvironment (1.6.9 0x5ee1f0) asks SpaceManager::DangerousEnvironment first, so Hyperspace's
-        // DANGEROUS_ENVIRONMENT chain runs every frame, a hostile ship or not (oracle ps-m1-ev ev|escape)
+        // DANGEROUS_ENVIRONMENT chain runs every frame, a hostile ship or not (as in the original)
         if (xyz.znix.xftl.hs.HS.luaActive
                 && xyz.znix.xftl.hs.lua.LuaAdaptersWP1.dangerousEnvironment(currentBeacon.isEnvironmentDangerous()))
             return true;
@@ -2750,7 +2740,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // crew or automated (a guard drone), or a crew-killed one - is saved here, so a reload still shows it, neutral,
         // with its target panel. WorldManager::SaveGame (1.6.14 0x61a3a0) writes the ship at the beacon whenever there
         // is one, hostile or not, crew or none, unless it is destroyed (ShipManager::bDestroyed and
-        // Ship::DestroyedDone); the crewless neutral ones used to be dropped by a reload.
+        // Ship::DestroyedDone), so a crewless neutral ship survives a reload too.
         boolean saveDefeatedEnemy = enemy != null && !enemyIsHostile && !refs.isRegistered(enemy) && !enemy.isDead();
         if (saveDefeatedEnemy) {
             refs.register(enemy, "defeatedEnemy");
@@ -3123,7 +3113,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
 
     /**
      * The enemy destroyed at this beacon. WorldManager keeps its CompleteShip (bDestroyed, still looping) until the
-     * next location (native 1.6.14 drone-order probe: 15 s after the kill; HS oracle wp4-drone-fight), while the
+     * next location (native 1.6.14: 15 s after the kill; Hyperspace the same), while the
      * engine drops it from play once its explosion is over. Hyperspace's ShipManager lookup reads it.
      */
     private Ship browserDestroyedEnemy;
@@ -3143,8 +3133,10 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         return blueprintManager;
     }
 
-    /** The arrival's event box is open (hidden) during the fly-in: the game is paused (CFPS RunningTime stops). */
-    /** The arrival's box opened at the location switch and waits, hidden, for the fly-in to end. */
+    /**
+     * The arrival's event box opened at the location switch and waits, hidden, for the fly-in to end; the game is
+     * paused meanwhile (CFPS RunningTime stops).
+     */
     public boolean isArrivalHold() { return arrivalEventsPending && arrivalBoxHidden; }
 
     public boolean isPaused() {
@@ -3168,9 +3160,9 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
      * CommandGui +0x2f6c, which only SetPaused and SpaceBar set). Focus windows (the event ChoiceBox, store, upgrades
      * and its crew/equipment tabs, star map, pause menu, options, confirmations) pause the game through the focus
      * window flag +0x2f6e instead (CommandGui::OnLoop 0x536ad6), so they never add the x0.4 shade; a full-focus one
-     * only dims the whole scene by 0.15 ({@link PlayerShipUI#getSceneTint}). Native captures vn-slug, vn-win, vn-win2:
+     * only dims the whole scene by 0.15 ({@link PlayerShipUI#getSceneTint}). Native 1.6.14:
      * event box x1, store/upgrades/crew/equipment/map/menu/options/restart x0.15, Space x0.4, Space + upgrades x0.06;
-     * HS oracle r2-beacon 08b, 14-pause, ships-rng-101 store/pause-menu, mv-seed-12345 maps x0.15.
+     * Hyperspace: beacon, pause, store and pause menu, maps x0.15.
      */
     public boolean isShadePaused() {
         return focusPaused || paused || debugConsoleVisible ||
@@ -3207,7 +3199,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     }
 
     /**
-     * Called when the app loses focus (GitHub issue #96): open the pause
+     * Called when the app loses focus: open the pause
      * menu so returning to the app never resumes an unpaused battlefield.
      * One-way: it never closes or navigates anything - if any window is
      * already up (dialogue, game over, pause) the game is frozen and this
@@ -3500,7 +3492,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     }
 
     @NotNull
-    /** Diagnostics only: the parity generation hook runs maps at a requested difficulty. */
+    /** Diagnostics only: the generation hook runs maps at a requested difficulty. */
     public void setDifficulty(Difficulty difficulty) {
         this.difficulty = difficulty;
     }
@@ -3525,7 +3517,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         renderingDeltaTime = delta;
     }
 
-    /** Was the enemy interior drawn last frame (ShipManager::OnRender 0x4a3c00)? For the parity checks. */
+    /** Was the enemy interior drawn last frame (ShipManager::OnRender 0x4a3c00)? For diagnostics. */
     public boolean isEnemyInteriorVisible() {
         return enemyInteriorVisible;
     }
@@ -3572,6 +3564,9 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         return content.windowRenderer;
     }
 
+    /** Hyperspace CustomEvents.cpp blockScrapCollected / blockScrapAugments: set while an event with disableScrapScore / disableScrapAugments is applied. */
+    public boolean hsBlockScrapCollected, hsBlockScrapAugments;
+
     /**
      * ShipManager::ModifyScrapCount (0x49ba70), reached with the income flag only from the
      * event reward application (0x615930): the SCRAP_COLLECTOR value (stackable, +0.10 each)
@@ -3579,9 +3574,6 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
      * fraction, and the result is truncated once. Store sales, repairs and purchases never
      * carry the flag, so they are not modified.
      */
-    /** Hyperspace CustomEvents.cpp blockScrapCollected / blockScrapAugments: set while an event with disableScrapScore / disableScrapAugments is applied. */
-    public boolean hsBlockScrapCollected, hsBlockScrapAugments;
-
     private int applyScrapModifiers(int scrap) {
         if (scrap <= 0 || hsBlockScrapAugments)
             return scrap;
@@ -3593,19 +3585,19 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         return (int) ((double) bonus * (double) scrap + (double) scrap);
     }
 
-    /** ShipManager +0x4d8 for the player ship: from the start of the jump-out until the arrival animation ends. */
     /** The enemy ship's AI (CombatAI), or null without a hostile ship. */
     public ShipAI getEnemyAI() {
         return enemyAI;
     }
 
+    /** ShipManager +0x4d8 for the player ship: from the start of the jump-out until the arrival animation ends. */
     public boolean isPlayerJumping() {
         return playerJumpOut > 0 || playerFlyIn > 0;
     }
 
     /**
      * ShipManager bJumping: set by JumpLeave, cleared by ShipManager::OnRender once the arrival after that jump is done.
-     * The fly-in of a new or loaded run is not a jump's arrival (no evidence that the original holds keys there).
+     * The fly-in of a new or loaded run is not a jump's arrival: keys are not held there.
      */
     public boolean isShipJumping() {
         return playerJumpOut > 0 || (jumpArrival && playerFlyIn > 0);
@@ -3681,8 +3673,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // Apply the hull damage. Vanilla plays its eventDamage explosion
         // (a large explosion sample) once for the damage an event deals.
         // Negative amounts are hull REPAIRS - vanilla plays nothing for
-        // those, and playing the damage boom for a repair was GitHub
-        // issue #80.
+        // those, so a repair plays no damage boom.
         boolean anyDamage = resources.getDamage().stream()
                 .anyMatch(damage -> damage.getAmount() > 0);
         if (anyDamage) {
@@ -3852,9 +3843,12 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         getDebugConsole().onFailedSaveRestore();
     }
 
-    /**
-     * Update the list of player-owned crew, to account for crew being added or removed.
-     */
+    /** Hyperspace GameOver::OpenText: a queued death event loads instead of the game over screen. */
+    private boolean hsDeathEvent() {
+        return eventManager.getHs() != null
+                && xyz.znix.xftl.hs.events.HsFlow.INSTANCE.onGameOver(this, shipUI.getHsHost(), false);
+    }
+
     /**
      * Show the game-over screen when the player has lost: either their ship
      * has been destroyed (shown once its explosion animation has finished)
@@ -3866,15 +3860,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
      *
      * The defeat is final: the run save is deleted as the screen appears,
      * so the main menu's Continue can't resurrect a dead run (vanilla
-     * semantics). Winning keeps the save - the flagship fight isn't
-     * implemented yet, so this only covers the loss outcomes in practice.
+     * semantics). A win deletes the run save too (PlayerShipUI.showGameOverScreen).
      */
-    /** Hyperspace GameOver::OpenText: a queued death event loads instead of the game over screen. */
-    private boolean hsDeathEvent() {
-        return eventManager.getHs() != null
-                && xyz.znix.xftl.hs.events.HsFlow.INSTANCE.onGameOver(this, shipUI.getHsHost(), false);
-    }
-
     private void checkForGameOver() {
         // CommandGui::OnLoop (0x536770) calls CheckGameover (0x52c900) every frame, paused or not, unless the player
         // is jumping or a focus window is open (menu_pause, +0x2f6e). It tests the crew first (gameover_crew); the
@@ -3960,6 +3947,9 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         return count;
     }
 
+    /**
+     * Update the list of player-owned crew, to account for crew being added or removed.
+     */
     public void updatePlayerCrew() {
         // Ignore calls during deserialisation
         if (isCurrentlyLoadingSave)
@@ -4341,8 +4331,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             setEnemy(null);
             currentBeacon.setShip(null);
         }
-        // The scene and the location's background objects stay (oracle sw2-switch: the start beacon's station after
-        // SWITCH); only the ship there goes.
+        // The scene and the location's background objects stay (the start beacon's station stays after SWITCH); only
+        // the ship there goes.
         Ship old = player;
         if (crew == null) {
             hsStartEquipment = xyz.znix.xftl.hs.ship.HsShipStart.resolve(blueprintManager.getShip(blueprintName), blueprintManager);
@@ -4355,8 +4345,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             createNewPlayerShip(blueprintName, null, crew);
         }
         // ShipManager::Restart leaves scrap and fuel at 0 (a run start sets them in StarMap::NewGame); the Hyperspace
-        // definition's startingScrap / startingFuel still apply (ShipManager_Extend::Initialize(restarting)). Oracle
-        // sw2-switch: Kestrel 20 scrap 12 fuel -> MU_FED_BATTLESHIP 0 / 0, its 12 missiles and 7 reactor bars.
+        // definition's startingScrap / startingFuel still apply (ShipManager_Extend::Initialize(restarting)). So SWITCH
+        // keeps none of the old ship's scrap and fuel: MU_FED_BATTLESHIP starts with 0 / 0, its 12 missiles and 7 reactor bars.
         player.setScrap(0);
         player.setFuelCount(0);
         xyz.znix.xftl.hs.ship.HsShipState.applyStartingResources(player);
@@ -4368,8 +4358,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     /**
      * CommandGui::ClearLocation (1.6.14 0x532940): its crew-control step (0x503110, also on a restart) empties the selected
      * and hovered crew lists. It runs from WorldManager::OnLoop once the enemy is destroyed or has escaped, and from
-     * WorldManager::ClearLocation (0x614d00) when that does its work: the console's LOAD drops the selection (native
-     * capture ps-fu4-van fu4-sel s-load-open), a jump does not (s-jumped).
+     * WorldManager::ClearLocation (0x614d00) when that does its work: the console's LOAD drops the selection (as
+     * in native 1.6.14), a jump does not.
      */
     public void commandGuiClearLocation() {
         if (shipUI != null) shipUI.clearCrewSelection();
@@ -4378,7 +4368,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     /**
      * The out-of-fuel wait takes the new-location path of a jump (WorldManager::CheckForNewLocation 0x619fc0 ->
      * ClearLocation 0x614d00), so the ship at the beacon, never hostile then, is not saved into the event and goes, with
-     * the player's boarders aboard it (KillEveryone(true)) and its systems' ShipDestroyed. Oracle r24-nofuel: the
+     * the player's boarders aboard it (KillEveryone(true)) and its systems' ShipDestroyed. In the original, the
      * crew-killed ship is gone when the wait's event opens. The wait's own event and hazard are JumpWindow's.
      */
     public void waitClearsShip() {

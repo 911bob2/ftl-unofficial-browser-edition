@@ -1,5 +1,5 @@
 # The JNI classes keep their names through android/engine/src/main/jni/jni-keep.pro.
-# Stack traces in player reports stay readable: names are shrunk, line numbers kept.
+# Stack traces in bug reports stay readable: names are shrunk, line numbers kept.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 

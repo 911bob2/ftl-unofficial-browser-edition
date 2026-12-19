@@ -46,8 +46,6 @@ abstract class LuaTimerView : LuaTyped {
     abstract var running: Boolean
 }
 
-/** A pointer of a type SWIG has no wrapper for (no members or methods). */
-
 /** A `std::string` object (SWIG's std_string userdata): AugmentSuperShield::shieldTexture points at the first one. */
 class LuaStdString(private val get: () -> String, private val set: ((String) -> Unit)?) : LuaTyped {
     override val luaType get() = A.T_string
@@ -56,7 +54,7 @@ class LuaStdString(private val get: () -> String, private val set: ((String) -> 
     fun assign(v: String?) { value = v ?: "" }
 }
 
-/** Per Shields object: the native Shields fields the engine has no state for (1.6.9 Shields::constructor values). */
+/** Per Shields object: the native Shields fields as scripts see them (1.6.9 Shields::constructor values); the hole and super-shield points, superShieldDown and the trackers are copied to and from the engine's Shields (LuaAdaptersWritesPictures.shieldsIn / shieldsOut). */
 class LuaShieldsState(@JvmField val sys: Shields) {
     @JvmField var iHighlightedSide = -1
     @JvmField var shieldsShutdown = false
@@ -156,11 +154,11 @@ object LuaAdaptersWP5Systems {
      */
     private fun manned(s: AbstractSystem): Boolean {
         if (s.manningCrew != null) return true
-        // ShipManager::OnLoop starts every system's bManned from the ship's automated flag (oracle fix-201: bManned 1
-        // at the crewless Auto-Cruiser's piloting and engines, and at the default ship's once bAutomated is set)
+        // ShipManager::OnLoop starts every system's bManned from the ship's automated flag (as in the original:
+        // the crewless Auto-Cruiser's piloting and engines count as manned, and the default ship's once it is automated)
         if (shipOf(s)?.let { it.isAutomated || it.isAutoScout } == true) return true
         // a Lua-defined system: any crew member of the ship standing in its room, at a console or not, bBoostable or not
-        // (oracle sweep-world-y1 y-man: sw_slotless manned by crew at slot 0 of a room without a console)
+        // (as in the original, also in a room without a console)
         if (s.info is xyz.znix.xftl.hs.systems.HsCustomSystemInfo)
             return s.room?.crew?.any { it.mode == AbstractCrew.SlotType.CREW && it.canManSystem && it.pathingTarget == null } == true
         val cp = s.configuration.computerPoint ?: return false
@@ -529,7 +527,7 @@ object LuaAdaptersWP5Systems {
         })
 
         // the interior primitives: the floor image (when the layout has one) and, for the systems with a computer
-        // glow (ShipSystem::SetFloorImage), the three glow primitives. The engine draws no glow: they render nothing.
+        // glow (ShipSystem::SetFloorImage), the three glow primitives, textureless: they render nothing, and the engine draws the glow itself (ConsoleGlow, Room).
         // A system the layout gives no image (ShipManager::AddSystem after the ship was built) loads its
         // interiorImageName under ship/interior/ (ShipSystem::SetFloorImage), as ShipManager names it room_<name>.
         fun interiorPath(s: AbstractSystem): String? = s.configuration.spec.interiorImage?.removePrefix("img/")
@@ -592,13 +590,14 @@ object LuaAdaptersWP5Systems {
         m(A.M_ShipSystem_GetLocked) { s -> val l = lockCount(s); ret.bool(l == -1 || l > 0 || hackEffect(s) > 1) }
         m(A.M_ShipSystem_StopHacking) { s -> st(s).underAttack = false; s.hsHackLevel = 0; 0 }
         // ShipSystem::UpgradeSystem returns what its CompletelyDestroyed check said before the
-        // upgrade (oracle sweep-world-ys1 y-upgrade: false for a working system)
+        // upgrade (in the original: false for a working system)
         m(A.M_ShipSystem_UpgradeSystem) { ret.bool(upgrade(it, arg.int(2))) }
         // static ShipSystem.IsSubsystem(systemId) (HS's hook for custom ids)
         LuaReg.method(A.M_ShipSystem_IsSubsystem, LuaMethod { ret.bool(xyz.znix.xftl.hs.systems.HsSystems.isSubsystemId(arg.int(1))) })
         // static ShipSystem.GetLevelDescription(systemId, level, tooltip)
-        // the static goes through HS's GetLevelDescription hook too: GET_LEVEL_DESCRIPTION's string replaces the text (oracle
-        // sweep-world-ex1 ex-desc: the example absorber's callback answers ShipSystem.GetLevelDescription(21, level, tooltip))
+        // the static goes through HS's GetLevelDescription hook too: GET_LEVEL_DESCRIPTION's string replaces the text (in
+        // the original too: Hyperspace's example absorber answers ShipSystem.GetLevelDescription(21, level, tooltip)
+        // from its callback)
         LuaReg.method(A.M_ShipSystem_GetLevelDescription, LuaMethod {
             val id = arg.int(1); val level = arg.int(2); val tooltip = arg.bool(3)
             ret.str(LuaShipEvents.levelDescription(id, level, tooltip) { levelDescription(id, level, tooltip) })
@@ -775,7 +774,7 @@ object LuaAdaptersWP5Systems {
             val s = sh(arg.obj(1)); val ship = s.room!!.ship
             val off = LuaAdaptersWritesPictures.luaOffset(s)
             ship.attackShields(LuaAdaptersWritableDamage.of(arg.obj(4)), xyz.znix.xftl.math.ConstPoint(arg.float(2).toInt() + off.first, arg.float(3).toInt() + off.second))
-            // collision_type 2: the shot met the shields (oracle hw-f-h).
+            // collision_type 2: the shot met the shields (as in the original).
             val hit = LuaStructs.create(A.T_CollisionResponse)
             hit.values[A.A_CollisionResponse_collision_type] = 2.0
             ret.obj(hit, A.T_CollisionResponse)
@@ -893,7 +892,7 @@ object LuaAdaptersWP5Systems {
         LuaReg.bool(A.A_ArtillerySystem_bCloaked, { o -> (o as Artillery).room?.ship?.cloaking?.active == true })
         LuaReg.obj(A.A_ArtillerySystem_target, ObjGet { o ->
             val a = o as Artillery; val ship = a.room?.ship ?: return@ObjGet null
-            // A system added during a fight has no target until the next ship is set (oracle hw-g-ar).
+            // A system added during a fight has no target until the next ship is set (as in the original).
             ship.sys.getEnemyOf(ship)?.takeIf { it !== a.hsAddedAgainst }
         })
     }
@@ -903,7 +902,7 @@ object LuaAdaptersWP5Systems {
     private fun superShield() {
         fun def(o: Any?): HsSuperShield.LuaDef = when (o) {
             is HsSuperShield.LuaDef -> o
-            // slice C's AugmentDefinition.superShield view (an opaque member of its AugmentDefinition)
+            // the AugmentDefinition.superShield view (an opaque member of its AugmentDefinition)
             is LuaOpaque -> HsSuperShield.luaDef((o.owner as? xyz.znix.xftl.hs.ship.HsAugments.AugmentDefinition
                 ?: throw LuaError("expected AugmentSuperShield")).name)
             else -> throw LuaError("expected AugmentSuperShield")

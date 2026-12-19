@@ -153,7 +153,7 @@ class StartGameButton(val state: SelectShipState) {
 
     companion object {
         // Native desktop FTL 1.6.14 layout (0x004f1dd0)
-        // box_start.png: 1249 - (difficulty growth + 286), y 0, located against the original.
+        // box_start.png: 1249 - (difficulty growth + 286), y 0, as in the original.
         private const val FRAME_X = 963
         private const val FRAME_Y = 0
         private const val START_FONT = 64

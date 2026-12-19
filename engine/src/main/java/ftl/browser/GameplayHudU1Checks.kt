@@ -8,8 +8,7 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
 
 /**
- * Parity sweep U1, the in-flight HUD with the mouse: the rules behind the frame pairs of
- * tools/native-capture/sessions/ps-u1-hud.json (native FTLGame 1.6.14 against the port, docs/parity/README.md).
+ * The in-flight HUD with the mouse: the rules behind the original 1.6.14's frames, compared with the port's.
  */
 internal object GameplayHudU1Checks {
     fun run(main: MainGame, container: GameContainer, graphics: Graphics): String {
@@ -58,8 +57,8 @@ internal object GameplayHudU1Checks {
 
     /**
      * CommandGui::RButtonDown (1.6.14 0x5334f0): a right press that drops an armed weapon (CombatControl::MouseRClick,
-     * 0x581520, returned true) reaches neither SystemControl nor CrewControl. Frame pair u1v-a a-shields-down: the
-     * Kestrel's shields keep their power under that press; the next right press takes a bar.
+     * 0x581520, returned true) reaches neither SystemControl nor CrewControl: the Kestrel's shields keep their power
+     * under that press, and the next right press takes a bar.
      */
     private fun rightClickDisarms(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val state = paused(main, container, graphics)
@@ -78,7 +77,7 @@ internal object GameplayHudU1Checks {
         check(state.clickEvent != null) { "weapon $slot did not arm" }
         val before = shields.powerSupplied
         check(before > 0) { "shields unpowered" }
-        // The Kestrel's shields box (native frame a-h-sys-shields)
+        // The Kestrel's shields box (the original's frame)
         press(main, container, 89, 683, Input.MOUSE_RIGHT_BUTTON)
         check(state.clickEvent == null) { "the right press left the weapon armed" }
         check(shields.powerSupplied == before) { "the disarming press changed the shields' power: $before -> ${shields.powerSupplied}" }
@@ -88,8 +87,8 @@ internal object GameplayHudU1Checks {
     }
 
     /**
-     * Crew who join while paused have working boxes at once (native frame pair u1v-d d-h-crew5: the console's new crew
-     * show their skills panel under the mouse before the game runs again).
+     * Crew who join while paused have working boxes at once (as in the original: crew added while paused show their
+     * skills panel under the mouse before the game runs again).
      */
     private fun pausedCrewHover(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val state = paused(main, container, graphics)
@@ -101,7 +100,7 @@ internal object GameplayHudU1Checks {
         val newest = added.last()
         val index = state.shipUI.touchBoxCrew.indexOfFirst { it === newest }
         check(index >= 0) { "the new crew member has no box" }
-        // CrewBox spacing 30 from y 155 (native frame d-h-crew8)
+        // CrewBox spacing 30 from y 155 (the original's frame)
         BrowserEngine.mouse(50, 168 + 30 * index, 0, 0); main.update(container, 0f)
         check(state.isPaused) { "the game ran" }
         check(state.shipUI.touchPotential.any { it === newest }) { "box $index of a crew member added while paused takes no hover" }
@@ -110,7 +109,7 @@ internal object GameplayHudU1Checks {
 
     /**
      * DroneBox's tooltip (1.6.14 0x56d960): the description, " \n\n" and the drone's state, then the hotkey and the
-     * rearrange line (native frame c-h-x1).
+     * rearrange line (the original's frame).
      */
     private fun droneTooltip(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val state = paused(main, container, graphics)
@@ -129,7 +128,7 @@ internal object GameplayHudU1Checks {
 
     /**
      * The system tooltip (0x4df760) joins its parts with " \n\n" and ends each bullet with " \n", so the box is measured
-     * with those spaces (native frame a-h-sub-doors: 6 px wider than without).
+     * with those spaces (the original's doors tooltip: 6 px wider than without).
      */
     private fun systemTooltipSpaces(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -143,8 +142,8 @@ internal object GameplayHudU1Checks {
 
     /**
      * CommandGui::MouseMove (HS 1.6.9 0x5217c0) gives the mouse to CombatControl and then SystemControl, so a subsystem
-     * box under a drone box keeps its hover and its tooltip wins (oracle ps-u1-d5 d5-h4). Ten systems put the Kestrel's
-     * drone box over its piloting and sensors boxes (native frame u1v-b b-all).
+     * box under a drone box keeps its hover and its tooltip wins (as in the original). Ten systems put the Kestrel's
+     * drone box over its piloting and sensors boxes (as the original's recording shows).
      */
     private fun subsystemTooltipWins(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val state = paused(main, container, graphics)
@@ -166,7 +165,7 @@ internal object GameplayHudU1Checks {
 
     /**
      * One hull WarningMessage (ShipStatus::OnInit, 6 s): a second fall within its time changes the text and keeps the
-     * timer (WarningMessage::Start does nothing while it runs; native frame pair u1v-e e-hull10); below a quarter it
+     * timer (WarningMessage::Start does nothing while it runs, as the original's recording shows); below a quarter it
      * loops, and a repair above a quarter stops it.
      */
     private fun hullWarningOnce(main: MainGame, container: GameContainer, graphics: Graphics): String {
@@ -201,8 +200,8 @@ internal object GameplayHudU1Checks {
 
     /**
      * SystemBox::MouseMove (1.6.14 0x4e2d20): the Kestrel's shields box takes the hover (hover cursor) only in its icon
-     * square, x 80..99 and y 673..692, and shows its tooltip there and over the bars' column, x 83..96 (native frame
-     * pairs u1v-h and u1v-i).
+     * square, x 80..99 and y 673..692, and shows its tooltip there and over the bars' column, x 83..96 (as the
+     * original's recording shows).
      */
     private fun systemBoxHitAreas(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val state = paused(main, container, graphics)
@@ -227,7 +226,7 @@ internal object GameplayHudU1Checks {
 
     /**
      * SystemControl::MouseMove (HS 1.6.9 0x4b87d0): the SUBSYSTEMS label shows the "subsystems" tooltip over x 1023..1171,
-     * y 678..716 on the Kestrel, over the sensors box's own (native frame pairs u1v-h h-se-y680/y690, u1v-j).
+     * y 678..716 on the Kestrel, over the sensors box's own (as the original's recording shows).
      */
     private fun subsystemsLabelTooltip(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val state = paused(main, container, graphics)
@@ -248,7 +247,7 @@ internal object GameplayHudU1Checks {
         return "subsystems label"
     }
 
-    /** GOD while paused: the reactor bars show the new free power at once (native frame u1v-b b-god). */
+    /** GOD while paused: the reactor bars show the new free power at once, as in the original. */
     private fun godReactor(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
         if (!state.isPaused) state.toggleQuickPause()

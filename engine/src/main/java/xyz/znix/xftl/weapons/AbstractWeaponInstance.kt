@@ -161,7 +161,7 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
 
     /**
      * A script set the cooldown to full: the bar is full but the charge level only rises when Update reaches the goal,
-     * so the weapon doesn't count as charged (oracle hw-fr).
+     * so the weapon doesn't count as charged (as in the original).
      */
     @JvmField var hsFullByScript = false
 
@@ -216,10 +216,10 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
     }
 
 
-    /** WeaponAnimation::mountPoint moved by a script: the weapon draws around the written point. */
     /** Hyperspace Lua: WeaponAnimation::fireLocation moved by a script. */
     @JvmField var hsFireShiftX = 0
     @JvmField var hsFireShiftY = 0
+    /** WeaponAnimation::mountPoint moved by a script: the weapon draws around the written point. */
     @JvmField var hsMountShiftX = 0
     @JvmField var hsMountShiftY = 0
 
@@ -317,7 +317,7 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
             if (replicator <= ftl.browser.BrowserRandom.nextFloat()) {
                 ship.missilesCount = max(0, ship.missilesCount - type.missilesUsed)
             } else {
-                // Vanilla-verified: a proc flashes a '0' by the missile
+                // As in vanilla: a proc flashes a '0' by the missile
                 // counter, where a consumed volley flashes '-N'.
                 ship.replicatorProcPopups++
             }
@@ -394,14 +394,14 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
         val tr = ship.sys.translator
         // Hyperspace WeaponBox::GenerateTooltip (RedesignedTooltips.cpp): <tooltipOverride> replaces the tooltip.
         // With redesignedWeaponTooltips the stat list replaces it (HsTooltips.weaponBoxTooltip).
-        // The hotkey and rearrange lines stay below it after a blank line (oracle r2-beacon 07/07b; the stat list
+        // The hotkey and rearrange lines stay below it after a blank line (as in the original; the stat list
         // ends trimmed, also after MV's WEAPON_STATBOX additions), so they come after WeaponBox::GenerateTooltip.
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsTooltips.weaponBoxTooltip(type, tr)?.let { text ->
             return slotTooltip(text + "\n\n" + tr["hotkey"] + "\n" + tr["rearrange"])
         }
         val sb = StringBuilder()
 
-        // Thus function is very heavily based off vanilla's WeaponBlueprint::GetDescription, whose tooltip
+        // This function is very heavily based off vanilla's WeaponBlueprint::GetDescription, whose tooltip
         // form ends every line, the type effects included, with " \n": the space widens a line's measure, so the
         // tooltip box is as wide as the original's where such a line is the widest (English "Possible Effect: ...").
 

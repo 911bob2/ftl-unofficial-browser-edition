@@ -12,8 +12,8 @@ import xyz.znix.xftl.savegame.RefLoader
 import java.util.*
 
 abstract class AbstractWeaponBlueprint(xml: Element) : Blueprint(xml) {
-    // Native WeaponBlueprint ctor 1.6.9 72de30 /1.6.14 763dd0: raw RGB227,39,39, alpha1.
-    // ProcessWeaponBlueprint5e41d0 only reads integer r/g/b children; absent components under <color> are zero.
+    // Native WeaponBlueprint ctor 1.6.9 0x72de30 / 1.6.14 0x763dd0: raw RGB 227,39,39, alpha 1.
+    // ProcessWeaponBlueprint (1.6.9 0x5e41d0) only reads integer r/g/b children; absent components under <color> are zero.
     private val colorNode = xml.getChild("color")
     @JvmField val nativeColor = xyz.znix.xftl.hs.lua.GlColorValue(
         if (colorNode == null) 227f else colorNode.nativeInt("r")?.toFloat() ?: 0f,
@@ -34,7 +34,7 @@ abstract class AbstractWeaponBlueprint(xml: Element) : Blueprint(xml) {
     var shots = xml.nativeInt("shots") ?: 1
     /**
      * WeaponBlueprint::shots as the original keeps it (Lua `shots`): ProcessWeaponBlueprint (1.6.14 0x607df0, 1.6.9
-     * 0x5e41d0) leaves the constructor's 0 without `<shots>` and sets every BEAM to 2 after the loop (HS oracle ps-b3).
+     * 0x5e41d0) leaves the constructor's 0 without `<shots>` and sets every BEAM to 2 after the loop (as in Hyperspace).
      * [shots] stays the engine's volley count.
      */
     @JvmField var nativeShots: Int = if (xml.getChildTextTrim("type") == "BEAM") 2 else xml.nativeInt("shots") ?: 0
@@ -78,12 +78,12 @@ abstract class AbstractWeaponBlueprint(xml: Element) : Blueprint(xml) {
     val accuracyModifier: Int = hs?.damage?.accuracyMod ?: 0
 
     // WeaponBlueprint::power: ProcessWeaponBlueprint (1.6.14 0x607df0, 1.6.9 0x5e41d0) keeps the constructor's 0
-    // (0x763dd0 / 0x72de30, +0x114) without `<power>`, as on drone, artillery and barrage weapons (HS oracle ps-b3).
+    // (0x763dd0 / 0x72de30, +0x114) without `<power>`, as on drone, artillery and barrage weapons (as in Hyperspace).
     var power = xml.nativeInt("power") ?: 0
     /** WeaponBlueprint::damage once a script has touched it: every hit built from this blueprint reads it. */
     @JvmField var hsLuaDamage: Damage? = null
     /** WeaponBlueprint::cooldown; var: Hyperspace scripts write it (Lua `blueprint.cooldown`). */
-    // The constructor's 0 without `<cooldown>` (1.6.14 0x763dd0 +0x110; HS oracle ps-b3: MV's drone and barrage weapons).
+    // The constructor's 0 without `<cooldown>` (1.6.14 0x763dd0 +0x110; in Hyperspace MV's drone and barrage weapons).
     var chargeTime: Float = xml.nativeFloat("cooldown") ?: 0f
     private val xmlCost: Int = xml.nativeInt("cost") ?: 0
     override val cost: Int get() = hsCost ?: xmlCost
@@ -187,7 +187,7 @@ abstract class AbstractWeaponBlueprint(xml: Element) : Blueprint(xml) {
     }
 
     class SoundList(elem: Element) {
-        /** Hyperspace: the list a script wrote; [hsContent] is the game it was loaded for. */
+        /** Hyperspace: the list a script wrote; [content] is the game it was loaded for. */
         constructor(names: List<String>, content: GameContent) : this(Element("sounds").also { e -> names.forEach { e.addContent(Element("sound").setText(it)) } }) { load(content) }
 
         private val names: List<String> = elem.getChildren("sound").map { it.textTrim }
@@ -208,8 +208,10 @@ abstract class AbstractWeaponBlueprint(xml: Element) : Blueprint(xml) {
             soundsInternal = names.map { content.sounds.getSampleOrWarn(it) }
         }
 
-        /** One sound name, as Projectile::Initialize stores it in hitSolidSound/hitShieldSound/missSound. */
-        /** 1.6.14 0x602cb0: random32() % size (no draw for an empty list, which gives ""). */
+        /**
+         * One sound name, as Projectile::Initialize stores it in hitSolidSound/hitShieldSound/missSound. 1.6.14
+         * 0x602cb0: random32() % size (no draw for an empty list, which gives "").
+         */
         fun randomName(): String = if (names.isEmpty()) "" else names[ftl.browser.BrowserRandom.nextBits(31) % names.size]
 
         fun get(): FTLSound? {

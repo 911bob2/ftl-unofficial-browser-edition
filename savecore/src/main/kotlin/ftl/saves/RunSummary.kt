@@ -2,7 +2,7 @@ package ftl.saves
 
 /**
  * The summary the save list shows, read from the engine's run XML (`xftlSaveGame`): the player ship's name (else its
- * blueprint), hull and scrap, and the sector number (visitedSectors/sectorInfo, as web/save-summary.mjs counts it).
+ * blueprint), hull and scrap, and the sector number (visitedSectors/sectorInfo).
  * Play time is not in the run; the device adds it to the metadata while the game runs. A run imported from the original
  * game and not converted yet carries its summary on the root (NativeSave.wrapRun).
  */

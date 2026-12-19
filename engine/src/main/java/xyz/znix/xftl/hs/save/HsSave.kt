@@ -5,9 +5,9 @@ import xyz.znix.xftl.hs.HS
 import xyz.znix.xftl.hs.HsConfig
 
 /**
- * Hyperspace/mod state in run and profile saves (PLAN.md I3, engine side). Only when [HS.modded] does a save get a
+ * Hyperspace/mod state in run and profile saves (engine side). Only when [HS.modded] does a save get a
  * `<hyperspace modSet="<hash>" hs="1.23.2">` child (hs omitted for content-only mod sets) holding one
- * `<data key="...">` element per registered key; vanilla saves are written exactly as before.
+ * `<data key="...">` element per registered key; vanilla saves get no such child.
  *
  * A run belongs to one mod set: [verify] refuses a modded run in another set or in vanilla play, and a vanilla run
  * in a modded session, with [Mismatch]. (The loader keeps modded saves apart per set, so this is a second line.) A

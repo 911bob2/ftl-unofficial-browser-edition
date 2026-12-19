@@ -4,7 +4,7 @@ import xyz.znix.xftl.game.InGameState
 import kotlin.random.Random
 
 /**
- * Diagnostics-only helpers for parity captures against the original game.
+ * Diagnostics-only helpers for screenshot comparisons against the original game.
  * Nothing here is reachable from player input.
  */
 object BrowserParity {
@@ -22,7 +22,7 @@ object BrowserParity {
 
     /**
      * Open the named event's dialogue with the first seed whose resolved text
-     * contains [needle], so a capture shows the same text the original chose.
+     * contains [needle], so the port shows the same text the original chose.
      */
     fun showEvent(game: InGameState, name: String, needle: String): Boolean {
         // Event lists resolve to a random member, so retry until one can match.

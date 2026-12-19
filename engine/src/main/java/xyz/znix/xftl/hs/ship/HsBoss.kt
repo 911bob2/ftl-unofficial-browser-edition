@@ -171,13 +171,13 @@ object HsBoss {
         return def
     }
 
+    /** The last step of [prepareSuperDrones] (diagnostics). */
+    @JvmField var diagnosticStep = ""
+
     /**
      * The pool (built from the definition when the ship has none) is launched at the ship's enemy: every drone
      * powered, deployed and good for two passes ([CombatDrone.browserPassesLeft], as the vanilla surge).
      */
-    /** The last step of [prepareSuperDrones] (probe diagnostics). */
-    @JvmField var diagnosticStep = ""
-
     fun prepareSuperDrones(game: InGameState, ship: Ship, def: Def) {
         diagnosticStep = "pool"
         val pool = pools.getOrPut(ship) { ArrayList() }

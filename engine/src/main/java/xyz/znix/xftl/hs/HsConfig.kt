@@ -18,7 +18,7 @@ import xyz.znix.xftl.hs.stat.HsParse
  * [mainStop]); the raw [nodes] and [passRoot] leave out what HS did not read.
  *
  * The settings of feature families (ships, crew, events, augments, ...) are kept as their raw [Element]s in
- * [nodes] for the workstream that implements them; see docs/HYPERSPACE.md.
+ * [nodes] for the code that implements them; see docs/HYPERSPACE.md.
  */
 class HsConfig private constructor() {
     // ---- Version (Resources.cpp PreInitializeResources) ----
@@ -171,7 +171,7 @@ class HsConfig private constructor() {
     private var earlyPath: IntArray? = null
     private var mainPath: IntArray? = null
 
-    /** `<scripts><script>` paths in order (lua workstream runs them). */
+    /** `<scripts><script>` paths in order (the Lua runtime runs them). */
     val scripts = ArrayList<String>()
 
     /** Raw nodes of feature families by top-level name, in file order (e.g. two `<store>` in MV). */
@@ -256,7 +256,7 @@ class HsConfig private constructor() {
             return copy
         }
 
-        /** Top-level nodes whose content a feature workstream parses (kept raw in [nodes]). */
+        /** Top-level nodes whose content feature code parses (kept raw in [nodes]). */
         private val RAW: Set<String> = hashSetOf(
             "colors", "ships", "languages", "customCredits", "events", "customSystems", "customChoiceColors",
             "hullNumbers", "hullBars", "targetableArtillery", "alternateOxygenRendering", "customTabs", "victories",
@@ -564,7 +564,7 @@ class HsConfig private constructor() {
             "choiceRequiresCrew" -> defaultChoiceRequiresCrew = bool(c.value())
             "beaconType_hideVanillaLabel" -> defaultBeaconTypeHideVanillaLabel = bool(c.value())
             "instantEscape_removeShipBox" -> defaultInstantEscapeRemoveShipBox = bool(c.value())
-            // ErosionEffect::ParseErosionEffect reads the effect itself (weapons workstream, from nodes["defaults"]);
+            // ErosionEffect::ParseErosionEffect reads the effect itself (weapon code, from nodes["defaults"]);
             // here only its casts, which come first and end the pass on a bad number.
             "erosion" -> {
                 for (e in c.children) when (e.name) {
@@ -578,7 +578,7 @@ class HsConfig private constructor() {
                     "canDilate" -> erosionCanDilate = bool(e.value())
                 }
             }
-            // CustomLockdownDefinition::ParseNode (ship workstream, HsLockdowns, from nodes["defaults"]): its casts.
+            // CustomLockdownDefinition::ParseNode (HsLockdowns, from nodes["defaults"]): its casts.
             "customLockdown" -> for (e in c.children) when (e.name) {
                 "duration" -> float(e, e.value())
                 "health" -> int(e, e.value())

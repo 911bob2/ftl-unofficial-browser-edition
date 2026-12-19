@@ -1,16 +1,17 @@
 # Android app
 
-Status: in development. A native app, not a WebView: the same engine sources as the
+A native app, not a WebView: the same engine sources as the
 website, the same accounts and cloud saves, and fully playable offline. Saves follow [SAVES.md](SAVES.md).
 
 ## Build
 
 `android/` is its own Gradle build (Gradle 9.7, AGP 9.3.3, Kotlin 2.4.21, JDK 17, compile/target SDK 36, min SDK 26,
-NDK 28.2). It resolves from the local Gradle cache: `cd android && ./gradlew --offline :app:assembleDebug`.
+NDK 28.2). Build: `cd android && ./gradlew :app:assembleDebug` (`--offline` works once the Gradle cache is filled).
 
 | Module | What |
 | --- | --- |
 | `:savecore` | `../savecore` (shared save and sync rules, also compiled to `savecore.js` for the website) |
+| `:mods` | `android/mods`: the website's mod merge in Kotlin (appends, ftlman Lua patch scripts, the script scan, the MEGA reader, ZIP and metadata) |
 | `:engine` | `../engine/src/main/java` copied **without** the TeaVM host files, plus their Android twins in `android/engine/src/main/java` and the Hyperspace Lua runtime (`../hs-lua` + Lua 5.3.6) built with ndk-build |
 | `:app` | activity, GL surface, input, lifecycle, storage, sync, and the launcher UI in Compose |
 
@@ -20,17 +21,17 @@ The engine core is compiled unchanged. Only these browser host classes have twin
 `BrowserHeap`, `BrowserPixels`, `BrowserInflater`, `BrowserCheckpoints`, `BrowserMods`, `BrowserHsScan` (the same regex
 scan as the page), `BrowserJsStack`, and `xyz.znix.xftl.hs.lua.LuaJs` (JNI instead of wasm). `android.opengl.GLES30`
 and `android.util.Log` are the platform's own. Browser test probes (`*Diagnostics.kt`, `Gameplay*Checks.kt`,
-`LuaProbe.kt`) are left out. When the browser host API changes, the twin must follow; the build fails otherwise.
+`LuaProbe.kt`) are left out. The build fails when a twin does not match the browser host API.
 
 ## Release build
 
-`cd android && ./gradlew --offline :app:assembleRelease` (APK) or `:app:bundleRelease` (AAB). R8 and resource shrinking
+`cd android && ./gradlew :app:assembleRelease` (APK) or `:app:bundleRelease` (AAB). R8 and resource shrinking
 are on; `android/app/proguard-rules.pro` and `android/engine/src/main/jni/jni-keep.pro` hold the rules. ABIs: arm64-v8a
 and x86_64, native libraries with 16 KB page alignment. Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED` (for Random only, see App icon), `VIBRATE` (Haptics). Plain HTTP and
 the adb console command receiver exist only in debug builds (`app/src/debug`).
 
-Signing needs the owner's key, in `android/signing.properties` (ignored by Git; `storeFile`, `storePassword`, `keyAlias`,
-`keyPassword`). Without that file the release build comes out unsigned. Raise `versionCode` for each published build.
+Signing needs the release signing key, in `android/signing.properties` (ignored by Git; `storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`). Without that file the release build comes out unsigned. Each published build has a higher `versionCode`.
 
 ## Runtime
 
@@ -38,20 +39,20 @@ Signing needs the owner's key, in `android/signing.properties` (ignored by Git; 
   offscreen framebuffer scaled to the game view (or the touch layout's W×768, see Touch and Screen).
 - **Draw batching** (engine, both builds): `rendering/DrawQueue.kt` holds a frame's draws, uploads their vertices as one
   buffer, joins neighbours with the same state, and drains before any GL state change, texture change or pixel read
-  (`GL11` does that for every call that goes through it; code calling GLES directly drains itself). A debug `gfxcheck`
-  console command compares a batched and an unbatched frame pixel by pixel; `gfx` prints flushes, GL draws and uploads.
+  (`GL11` does that for every call that goes through it; code calling GLES directly drains itself). The `gfxcheck` command of
+  the debug build's adb receiver (`ConsoleReceiver`, [Testing](#testing)) compares a batched and an unbatched frame pixel by pixel; `gfx` prints flushes, GL draws and uploads.
 - **Loop**: the GL thread runs the browser loop: queued input, `step(dt ≤ 0.05)` per frame, render at the settings'
   frame limit.
 - **Audio**: `MixerCore` mirrors `web/audio.mjs` (sources, buffers, gain, pitch, loop, offsets) and holds every rule;
   `AudioMixer` gives it the decoder, the threads and one low-latency `AudioTrack`. Ogg sounds are decoded by the engine's
-  Java decoder, plain PCM WAV files by `PcmDecoder.decodeWav` (the platform's codec took 260 to 550 ms to set up for a
-  click on the emulator; the debug `pcmcheck <path>.wav` compares both, the same on all seven vanilla files) and anything
+  Java decoder, plain PCM WAV files by `PcmDecoder.decodeWav` (the platform codec's set-up delay is too long for short
+  clicks; the adb receiver's `pcmcheck <path>.wav` compares both decoders) and anything
   else by MediaCodec, music on a thread of its own, into direct buffers, which ART keeps in the Java heap. The mixer lives as long as the process: when a game ends it forgets its sounds and queued decodes, and
   keeps the sources, which the engine's `SoundStore` creates once per process.
   **No sound may become unplayable for the rest of a game**: the engine asks for a sound's buffer id once and keeps it
   (`RealSoundManager.loadRawSound`), so an id stays good for the game's life.
-  - Cache: decoded sounds beyond those playing are kept up to a quarter of the heap (192 MB at the very most; a vanilla
-    track decodes to 24 to 54 MB, an explore and battle pair to 48 to 88, all 34 to 1148). Over that, sounds nobody plays are freed, music first, then effects, least
+  - Cache: decoded sounds beyond those playing are kept up to a quarter of the heap (192 MiB at the very most; decoded
+    music sizes: [Memory](#memory)). Over that, sounds nobody plays are freed, music first, then effects, least
     recently heard first. A freed sound keeps its id and is decoded again when it is next played.
   - A decode that fails (out of memory, a codec error) is tried again when the sound is next played, not before 1 s,
     doubling up to a minute; out of memory first empties the cache and tries once more. Only a file the game does not
@@ -60,7 +61,7 @@ Signing needs the owner's key, in `android/signing.properties` (ignored by Git; 
     up, so a decode that hangs holds none of the engine's 61 effect voices.
   - The mixing thread allocates nothing per block and goes on whatever is thrown; a source that cannot be mixed ends
     alone. An `AudioTrack` that reports an error, or takes nothing for a second, is opened again.
-  Debug console: `audio` prints the counters (held, freed, decodedAgain, failed, givenUpWaiting, outputReopened),
+  Adb receiver (debug builds): `audio` prints the counters (held, freed, decodedAgain, failed, givenUpWaiting, outputReopened),
   `audiostate <path>` one sound's state, `audiocache <MB>` another cache size, `playsound <name>` plays an effect;
   `adb shell setprop log.tag.FTL-Audio DEBUG` logs each decoded sound.
 - **Audio focus**: the game holds the focus while resumed. Without it (a call, another app's sound) the game is silent and
@@ -72,7 +73,8 @@ Signing needs the owner's key, in `android/signing.properties` (ignored by Git; 
 - **Hyperspace Lua**: the same C sources as the wasm build (`hs-lua/hslua.c`, `gen/hs_api.c`, `linit.c`, Lua 5.3.6
   with `hsconf.h`) built as `libhslua.so`; `android/engine/src/main/jni/hslua_jni.c` answers the runtime's imports
   through the engine's bridge (`LuaBridge`, `Handles`, `LuaRng`). Lua runs natively here, outside the wasm sandbox,
-  so the sandbox rules matter more: no `io`, `os`, `package`, `debug`, `load`, `loadfile`, `dofile`; text chunks only;
+  so the sandbox rules matter more: `io`, `os`, `debug` and `package` work only on the private file system, with no shell
+  ([HS_LUA.md](HS_LUA.md#files-programs-and-the-sandbox)); `load`, `loadfile` and `dofile` are removed, as in Hyperspace; text chunks only;
   the per-callback instruction cap stays, and counts `__gc` handlers too (hooks are off there in stock Lua; `hs-lua/hslua-lvm.c`).
 - **Lua patch scripts** (`X.append.lua`, [MODS.md](MODS.md#lua-patch-scripts-ftlman-xappendlua)): `hs-lua/ftlman.c` and
   `ftlman-lvm.c` with the sources and defines of the wasm build, as `libftlmanlua.so`; `android/engine/src/main/jni/ftlman_jni.c`
@@ -102,16 +104,15 @@ Multiverse, x86_64 emulator, after a forced collection. The manifest asks for `l
 | The same with a late-run save and its two tracks | 210 to 225 |
 | Audio cache, in the Java heap | at most a quarter of the heap, 192 at most, plus the sounds in use |
 | Native heap (Lua included) | about 30 |
-| Live textures, 55-beacon run (measured in the browser, same loader) | 416 |
+| Live textures, 55-beacon run (the browser's figure, same loader) | 416 |
 
-A run of Multiverse fits a Java heap of 192 MB, not 128; all music decoded on a 384 MB heap lost no sound, on a 256 MB one
-10 of 23 decodes failed, though the game ran on. The debug console's `mem` prints these; `ballast <MB>` takes that much of the
-heap, to try a smaller limit. No real phone has been measured.
+A Multiverse run needs a Java heap of 192 MB (128 is too small). A vanilla track decodes to 24 to 54 MB, an explore and
+battle pair to 48 to 88 MB, all 34 tracks together to 1148 MB. All of Multiverse's music decoded fits a 384 MB heap; on a
+256 MB heap some music decodes fail and the game runs on without them. The adb receiver's `mem` (debug builds) prints these;
+`ballast <MB>` takes that much of the heap, to try a smaller limit. Not verified: phones.
 
-Vanilla and Hyperspace alone take about 190 and 230 MB in the process (80 of it Java heap), plus textures: 25 MB at the start
-of a run, about 90 at the end. Both left about 400 MB available on the 2 GB stand-in (below). Multiverse takes about 300 MB
-plus up to 416 of textures: on the stand-in a new run and eight Continues lived, with the emulator's 1.9 GB of swap used up and
-80 MB available, and 470 MB more got it killed. That is too close for a real run, so:
+Vanilla and Hyperspace alone fit easily; texture memory grows over a run. Multiverse, with its textures, takes close to
+what a 2 GB device leaves an app, so:
 
 - A save whose mod archives add up to 100 MB or more, on a device reporting under 2500 MB of RAM or with a Java heap limit
   under 192 MB, warns once before it starts (`MemoryNotice`). By size, not by mod name.
@@ -119,8 +120,7 @@ plus up to 416 of textures: on the stand-in a new run and eight Continues lived,
   start when another thread hit it or Android killed the game on screen (the exit reason, from Android 11; below that,
   any death on screen on a small phone). GL_OUT_OF_MEMORY, read every 64 frames, counts as running out.
 
-The debug console's `hold <MB>` takes that much RAM outside the Java heap. A 2 GB stand-in is this 2.5 GB emulator with 520 MB
-held, plus the textures, which live on the host with `-gpu host`.
+The adb receiver's `hold <MB>` (debug builds) takes that much RAM outside the Java heap.
 
 ## Launcher
 
@@ -140,7 +140,7 @@ its heading. Steps after the notice, each one screen:
    it is) always asks first, with the website's words (`SignOut.kt`, `web/sign-out.mjs`): Cancel or
    Sign out, and a stronger line when a save of the account has progress or a name the account does not have yet. Then
    it gives back the locks this game holds and signs out.
-2. **Game data**: Admin/User download the server's prepared assets once; External users and offline players import
+2. **Game data**: Admin and Normal accounts download the server's prepared assets once; External users and offline players import
    their own `ftl.dat` (Storage Access Framework). It is checked against the expected SHA-256 and never uploaded.
 3. **Saves**: the one list of [SAVES.md](SAVES.md), with **Mods**, **Import** and **New save** above it. Where the saves
    are is said once, under the heading ("On this device only", "Synced 12:30", "Offline: syncs when connected", or what
@@ -169,7 +169,7 @@ its heading. Steps after the notice, each one screen:
    ([MODS.md](MODS.md#hyperspace-mod-without-hyperspace)). A row names a Verified file by the catalogue's name and
    version, a Custom one by its `mod-appendix/metadata.xml` title and version, as the website's list does.
    Back returns to the saves; a file being added carries on, its progress shown on the saves list and again on coming back.
-   MEGA uses our own reader (`android/mods/.../Mega.kt`, the Kotlin twin of `web/mods/mega.mjs`): 16 MiB ranges
+   MEGA uses the app's own reader (`android/mods/.../Mega.kt`, the Kotlin twin of `web/mods/mega.mjs`): 16 MiB ranges
    decrypted on the device, resumable after the last whole range, accepted only when the catalogue's SHA-256 matches. It solves
    MEGA's proof of work (HTTP 402) as the website does ([MODS.md](MODS.md)), on up to 4 threads.
 
@@ -198,7 +198,7 @@ launcher's strings are plain English in the code: it has no translation system. 
 a mod script's question, missing content) are the platform's, in the launcher's colours (`Theme.Ftl.Dialog`).
 
 **Language** writes the same `language` value the game's own list writes into `settings.xml` (`GameLanguage`); the game reads it
-at its next start and no longer asks at the first. Options in the game still changes it, and its choice shows here. A language a
+at its next start and skips the first-start question. Options in the game still changes it, and its choice shows here. A language a
 mod adds is chosen in the game and is kept here as it stands. The launcher itself stays in English.
 
 ### Haptics
@@ -207,7 +207,7 @@ Settings > **Haptics** (`game/Haptics.kt`, its own preferences file, never synce
 on iPad nor on Windows has haptics, so there is no native setting to follow.
 
 - **Strength**: Off, Light, Medium (the default) or Strong, the overall strength. Off turns everything off.
-- **What vibrates**, a preset: **Touch controls only** (the default, and what the app did before there were game moments),
+- **What vibrates**, a preset: **Touch controls only** (the default: no game moments),
   **Key moments** (the touch ticks and the moments that matter most, gently; saved as `light`, and named apart from
   the strength Light), **Combat** (everything in a fight, no touch ticks, no
   travel), **Everything**. A preset is a set of strengths with every moment's own kind of vibration; any other set of
@@ -224,7 +224,7 @@ on iPad nor on Windows has haptics, so there is no native setting to follow.
   upright a moment is three lines (name; kind, Reset, Try; strength), on a wider screen one, and the list of kinds has two
   or three columns there.
 
-**Moments** (`Haptics.Moment`, 57): Touch controls (System power: a tick for each power step a system box actually gains or
+**Moments** (`Haptics.Moment`, 58): Touch controls (System power: a tick for each power step a system box actually gains or
 loses, nothing when the game refuses the step; Magnifier: a tick when the magnifier comes up); Your ship (hull hit, shot
 stopped by the shields, shield layer lost and back, system damaged, destroyed, repaired, ionised, breach, fire, the hull and
 oxygen warnings, your ship destroyed); Your weapons (laser, ion, missile, beam, bomb and flak fired, weapon charged, your
@@ -244,18 +244,17 @@ pass the hooks.
 **Kinds of vibration** (`Haptics.Pattern`, 16; each has the name it is saved under, which never changes): Tick, Double
 click, Triple click, Soft tap, Rising double (two clicks, the second firmer), Knock, Double knock, Hard knock (rings off),
 Heartbeat (two beats, twice), Flutter, Short buzz (0.12 s), Long vibration (0.4 s), Low rumble, Quick rise, Fade-out, Slow
-rise and fall (0.64 s, the longest). Nine of them are the ones the moments had in 2.2.0 and are unchanged; every moment's
-own kind (`Moment.pattern`) is still one of those, so nothing plays differently until the player picks a kind. Four need
+rise and fall (0.64 s, the longest). Nine of them are the moments' own kinds: every moment's
+own kind (`Moment.pattern`) is one of those, and a moment plays it until the player picks another. Four need
 amplitudes to be themselves and play as the nearest kind on a motor that is only on or off (`Pattern.finer`): Soft tap
 as Tick, Rising double as Double click, Quick rise and Fade-out as Short buzz; the other twelve have an on/off rhythm of
 their own there. A count goes only to a kind it means something to: power steps are ticks (a moment that is a tick of its
 own plays that many, any other kind picked for it plays once), hull points make every other kind a little firmer (and the
 knock longer), and a tick picked for a hull hit is one tick. What reaches the vibrator is the overall strength's share (0.35, 0.65, 1) times the moment's own
 (0.5, 0.75, 1): clicks are click primitives at that scale (Android 11 and later, where the vibrator has them), everything
-else an amplitude waveform (a tick: a 10 to 20 ms pulse; the touch ticks at the three overall strengths play exactly what
-they always did: scale 0.35, 0.65, 1, or 10, 15, 20 ms at amplitude 90, 170, 255). A vibrator without amplitudes plays each
-kind's on/off rhythm, and the setting offers Off and On; without a vibrator it says "This device cannot vibrate". More
-hull points make the hull knock a little firmer and longer.
+else an amplitude waveform (a tick: a 10 to 20 ms pulse; the touch ticks at the three overall strengths play
+scale 0.35, 0.65, 1, or 10, 15, 20 ms at amplitude 90, 170, 255). A vibrator without amplitudes plays each
+kind's on/off rhythm, and the setting offers Off and On; without a vibrator it says "This device cannot vibrate".
 
 **Together**: one moment at a time and never late (`Haptics.Gate`). While one plays, and for 60 ms after it, only a heavier
 one (the moment that matters more, then the stronger setting; what happens to your own ship counts two steps heavier, to
@@ -267,14 +266,14 @@ ending 5), never the kind picked for it, and which moments wait is fixed the sam
 is cut at once by a heavier moment (a hull hit does not wait behind a long vibration picked for "Laser fired"), holds
 lighter and equal ones off while it plays, and a warning behind it waits for it to end when that is within the half
 second; when the picked kind lasts longer, the warning takes its turn when the moment's own kind would have ended, and
-cuts the rest. With every moment's own kind all of this is what 2.2.0 did. A touch tick always plays and is not cut off. Game moments reach the vibrator from a thread of their
+cuts the rest. A touch tick always plays and is not cut off. Game moments reach the vibrator from a thread of their
 own and are dropped if that took over 150 ms; none plays while the app is in the background. Several power steps at once
 (a flick) play that many ticks, 45 ms apart, at most 16. Touch ticks are touch feedback (`USAGE_TOUCH`), game moments media
 vibration (`USAGE_MEDIA`; before Android 13 the game usage), so Android's Touch feedback and Media vibration settings apply
 on top.
 
 **Stored** (preferences `haptics`): `strength`, `model` = 2, `level-<moment>` each, and `kind-<moment>` = the kind's name
-only for a moment that does not play its own (the name is removed when the moment is put back). A file from before has
+only for a moment that does not play its own (the name is removed when the moment is put back). A file without `model` has
 only `strength` and `action-power` / `action-magnifier`: it reads as Touch controls only, less what was switched off. A
 2.2.0 file has no kinds and reads as it did, every moment its own kind; a kind that does not read (a later version's) is
 the moment's own. An older build given this build's file reads its strengths as they are and never asks for the kinds: it
@@ -291,7 +290,7 @@ hides it. `GameRenderer` copies it from the frame it shows (a framebuffer blit),
 
 It only looks: the engine gets every finger event exactly as without it (`Input` hands the same events to both), so the power
 drags, the beam, crew selection, doors and the held finger's hover all stay as they are, and a slide then lift does what it
-always did. That is a press where the touch HUD already takes a finger sliding onto something: the HUD buttons, a system box
+does unzoomed. That is a press where the touch HUD already takes a finger sliding onto something: the HUD buttons, a system box
 (it opens), doors in door control (a drag over them toggles them), a room. A window's or menu's button acts only when the
 finger went down on it, so the magnifier does not help to slide onto one. A crew box
 does not take a finger that slides onto it (box selection starts instead), so the magnifier does not help there. It
@@ -320,12 +319,12 @@ the game's frame and the screen. The website has the same rules and numbers (`we
   keyboard the zoom goes back to 1x (the keyboard's place is worked out at 1x).
 - **Minimap**, while zoomed: the whole frame, small (the view's shape; Small, Medium, Large = 22, 30, 38 % of the view's
   height), with the part in view in an amber frame, beside a bar with grip lines and a **1x** button (below the picture in the screen's top half, above it in the bottom half,
-so dragging it never starts at the screen's edge, where the system takes a swipe; it changes side when a drag ends). A finger on the
+  so dragging it never starts at the screen's edge, where the system takes a swipe; it changes side when a drag ends). A finger on the
   picture puts the view's centre there (and follows the finger); one on the bar drags the minimap (its place, as
   fractions of the room it can take, is kept for the next game); the 1x button goes back to 1x. Its fingers never reach
   the game. First place: the top right corner.
 - With the setting off there is no `Zoom` at all (`Zoom.forGame`): fingers, the copy and the release of fingers when the
-  app goes away take exactly the paths they took before.
+  app goes away take the same paths as without zoom.
 
 ### App icon
 
@@ -335,17 +334,17 @@ foreground cuts its letters. No monochrome layer: Android 13 to 16 show no theme
 
 - Android has no call to set an app's icon. Each icon is an `activity-alias` (`AppIcon02`, ...) of the launcher entry, each
   with its own icon and the same label, and exactly one is enabled (`AppIcons`, `setComponentEnabledSettings` from Android 13,
-  two calls below it, new one first). What Android has enabled is the truth; each start repairs an interrupted switch. Never
-  rename or remove an alias: Android keeps the choice by name, through updates and even through clearing the app's data.
+  two calls below it, new one first). What Android has enabled is the truth; each start repairs an interrupted switch. Aliases
+  are never renamed or removed: Android keeps the choice by name, through updates and even through clearing the app's data.
 - Every alias opens `LaunchActivity`, which starts `MainActivity` in its own task and ends. Android closes a task whose root
-  entry gets disabled, with whatever is in it. So nothing of ours is rooted in an alias, and a switch closes nothing, a running
+  entry gets disabled, with whatever is in it. So nothing of the app's is rooted in an alias, and a switch closes nothing, a running
   game included.
 - **Random** changes the icon when the player leaves the launcher (Home, Recents, Back; never for the game or a file picker opening
   over it) with no game open, and after a reboot (`RandomIconReceiver`, disabled unless Random is on; the boot count tells a real
   reboot from the broadcast Android 15 sends when a stopped app is next opened).
-- What a launcher does is up to the launcher, and an app cannot ask it. Pixel Launcher (Android 16, tried on the emulator) keeps
+- What a launcher does is up to the launcher, and an app cannot ask it. Pixel Launcher keeps
   icons placed on the home screen through a change, also with the launcher stopped during it, and shows the new image within two
-  seconds. Other launchers may drop a placed icon. On any home app other than those tried (`IconRules.homeTested`) the first
+  seconds. Other launchers may drop a placed icon. On any home app not in `IconRules.homeTested` the first
   change asks first, once.
 - The section is hidden, and the default stays, where there is no ordinary home screen (TV, watch, car) or Android refused a
   switch once. This is not by Android version: every version the app runs on has the calls.
@@ -360,7 +359,7 @@ the saves list's **Import** (Save file), both through the system's file picker, 
 - Export writes the save as the device has it (the account's copy if the device lacks it, as on the website), without
   `meta.playedOn`, which holds the device id.
 - A file is untrusted. At most 41 MiB read, strict UTF-8, JSON nesting at most 16, run and profile checked by `XmlShape` to the
-  server's limits (`SaveValidation`: 16 and 4 million characters, nesting 64, no DTD, elements and attributes of a profile), the
+  server's limits (`SaveValidation`: 16 Mi and 4 Mi characters, nesting 64, no DTD, elements and attributes of a profile), the
   mod list to the server's rules. Refused with a plain message; nothing is stored. The setup key, Verified marks and metadata are
   worked out here, never taken from the file, and settings in an old profile are dropped. A run must also have what any loadable run has (`RunShape`: a valid difficulty, the player
   ship, map, sector and visited sectors). Beyond that its content is the engine's to judge: a run that fails to load
@@ -398,7 +397,7 @@ own, so only its square takes touches. The commands and the gating rule: [CONSOL
 
 ### Updates
 
-The app asks GitHub itself whether a newer release is out, never our server (`update/UpdateCheck.kt`, `update/Updates.kt`):
+The app asks GitHub itself whether a newer release is out, never the project's server (`update/UpdateCheck.kt`, `update/Updates.kt`):
 `GET https://api.github.com/repos/911bob2/ftl-unofficial-browser-edition/releases/latest`, the public repo's latest
 release, which is never a draft or a pre-release.
 
@@ -419,9 +418,9 @@ release, which is never a draft or a pre-release.
   permission). Not now hides that version until a newer release appears, through restarts. Up to date: nothing.
 - **Settings > App**: **Check for updates** shows this version, asks at once (whatever the switch and the day), then
   "Version X is the latest", "Version Y is available" with Download (Not now does not hide this), or why it failed.
-  **Check automatically**: on by default, a device setting (preferences `updates`); off, no request is made but
-  Check for updates'. The banner still shows a release already seen.
-- Debug builds take a stand-in for GitHub (`tools/android-update/stub.py`): debug console `updateurl <url>|clear`,
+  **Check automatically**: on by default, a device setting (preferences `updates`); off, only Check for updates makes a
+  request. The banner still shows a release already seen.
+- Debug builds take a stand-in for GitHub (`tools/android-update/stub.py`): the adb receiver's `updateurl <url>|clear`,
   `updatereset` (forgets the last check, ETag, release and Not now), `updatestate` (logs them). A test server's pages may be
   plain `http`; the release build has no way to change the address.
 
@@ -432,7 +431,7 @@ hash). A running game keeps its shape; the next start reads the setting.
 
 The dialog is one list of five under a picture of the choice; the Settings row names the one chosen. Stored, a choice
 is a layout (`original`, `wide`, `custom`) and, for the original layout, a picture mode (`default`, `stretch`, `custom`
-with a shape), as before the list was one.
+with a shape).
 
 | Choice | Layout, picture | What it is | Canvas (height 768) |
 | --- | --- | --- | --- |
@@ -440,7 +439,7 @@ with a shape), as before the list was one.
 | Wide | wide | The whole screen (W from the screen's shape between 4:3 and 2.5:1), the controls sent to its edges and corners clear of the camera cutout (`HudLayout.safeLeft/Right`, from the display cutout), the ships moved apart ([HUD_LAYOUT.md](HUD_LAYOUT.md)). | W × 768 |
 | Custom | custom | Wide's screen with the controls where the player put them. | W × 768 |
 | Stretched | original, stretch | The Original picture pulled to the whole screen, unevenly. | 1365 or 1024 |
-| Other shape (experimental) | original, custom | A canvas of the chosen shape, in even scale, with borders if it differs from the screen. Phones (16:9 and wider) are offered 16:9, 18:9, 19.5:9, 20:9, 21:9, tablets 4:3, 3:2, 16:10, in both cases only those not wider than the screen, plus the screen's own shape if none matches. | 768 × shape, at least 1024 |
+| Other shape | original, custom | A canvas of the chosen shape, in even scale, with borders if it differs from the screen; mod screens can look wrong. Phones (16:9 and wider) are offered 16:9, 18:9, 19.5:9, 20:9, 21:9, tablets 4:3, 3:2, 16:10, in both cases only those not wider than the screen, plus the screen's own shape if none matches. | 768 × shape, at least 1024 |
 
 Custom adds the **Arrange in the next game** switch (the arranger opens on the ship screen) and, once a game was
 played, the setup whose arrangement is shown with **Reset** (back to Wide's places). Custom's places are kept per mod
@@ -459,16 +458,16 @@ art's and text's hard edges and costs four times the pixels. Nothing above doubl
 
 ## Touch controls
 
-The iPad version on phones and tablets (iOS has no separate iPhone layout): a 1024×768 HUD centred in a W×768 canvas
+The iPad version on phones and tablets (the iPad version has no separate phone layout): a 1024×768 HUD centred in a W×768 canvas
 (W from Screen above), so a phone gets the iPad layout scaled, with more space at the sides when the canvas is wide. All of it sits behind `TouchMode.enabled`
 in the engine (`game/TouchHud.kt`, `game/TouchRouter.kt`, the windows' touch branches); the website does not turn it
-on yet.
+on.
 
 - Crew: tap to select, tap a room to move, box select with the buttons by the list. Under Hyperspace a finger held
   still on a crew box for 0.5 s picks the crew member up and a slide moves them up or down the list: HS's right-drag
   reorder (CrewMemberFactory::MoveCrewMemberToSpot on the box under the finger), kept and saved as the desktop keeps it
   (`PlayerShipUI.hsCrewOrder`, [HS_UI.md](HS_UI.md)). The touch only becomes a reorder once the crew member reaches another box; held and
-  lifted on the same box it selects, and the box's tooltip shows while held, as before (`TouchHud.reorderTouch`).
+  lifted on the same box it selects, and the box's tooltip shows while held (`TouchHud.reorderTouch`).
   A finger that comes down on nothing (no ship, crew box or system box) and slides onto a ship or the crew list comes
   down there anew, as the iPad's does: lifted on a crew box it selects that crew member (`TouchHud.crewControlRedown`).
 - Status bar: the hull bar's colour is the desktop's (above 19 points green, above 9 yellow; under Hyperspace by the
@@ -486,7 +485,7 @@ on yet.
 - Weapons and drones: open the box for the column; tap a slot to arm, tap a room to aim (with auto-pause banners when
   the option is on), the power tab or a drag on the slot to power and reorder.
   A beam: press, drag, lift to fire. With exactly one more finger down anywhere, the black border included, moving the
-  first finger slides the whole line, kept inside the enemy ship. Other fingers do nothing, as on iOS: the first owns the
+  first finger slides the whole line, kept inside the enemy ship. Other fingers do nothing, as on the iPad: the first owns the
   gesture. A finger that begins on the border is not a game finger, so a hand holding the phone blocks nothing.
   If the system takes the fingers (Home), the line goes and the weapon stays armed.
   Each slot and AUTO FIRE has its own info drawer.
@@ -522,8 +521,7 @@ on yet.
   The finger shows the button lit while it is on it. Where a finger drags or slides instead (the volume bars, items in
   the equipment and sell tabs, crew boxes picked up in the crew tab, the map's beacons, the event box's scroll bar) it
   is the mouse from its press. A tap's click goes to the screen as a whole click at the lift, so a tap that closes or
-  replaces a window or screen never taps what is under it
-  ([ORIGINAL_BEHAVIOR.md](ORIGINAL_BEHAVIOR.md#one-click-one-receiver-2026-11-05)). Two-step store buying, map and
+  replaces a window or screen never taps what is under it. Two-step store buying, map and
   hangar as on the iPad. A mouse's left button acts on its press on these screens, as on the desktop.
 - Info boxes (`InfoStack`, `InfoPanel`): an item's description, its tip, the crew skills or a system's levels and the
   BUY / UPGRADE / SELL box (`TouchGetBox`) are one column that ends at the screen's edge (on the equipment screen: at
@@ -543,9 +541,9 @@ on yet.
   page tab drops the item; another store (beacon, new store, loaded game) keeps nothing. Boxes of fixed size and the control keep their size; the text boxes keep the
   original's heights while everything fits, else they share what is left (a box needing less than an even share keeps
   its height) and a box lower than its text scrolls: a finger's drag on the box, the wheel on the desktop layout (it
-  goes to the text first, as to Hyperspace's scrolling tooltip, and at the text's end does what it did before), with a
+  goes to the text first, as to Hyperspace's scrolling tooltip, and at the text's end does what it does without the box), with a
   bar and arrows at the box's right edge while more text waits. A window uses it by calling `infoPanel.frame()` once
-  per frame, setting `controlHeight` and `screenBottom`, and passing presses, moves and the wheel to
+  per frame, setting `screenBottom`, and passing presses, moves and the wheel to
   `scrollPress` / `scrollDrag` / `scrollRelease` / `scrollWheel`; the desktop layout uses the same rule, so a text that
   fits looks as in the original and one that would leave the screen scrolls instead. Boxes that are only there while a
   finger holds what they describe (the hangar's info boxes and its ship list's box, an event choice's reward box, a
@@ -557,7 +555,7 @@ on yet.
   half, where the iPad game puts it (30, 484); Hyperspace's box for the crew member past the limit (on the
   desktop at x 146 under that box) goes right of it, as below it would be off the screen, and its dismiss confirmation
   opens above it. The equipment screen's item and augment boxes stay in the info column under the info box, where the
-  iPad has them (its (600, 320) under its info box; ours follow our info box). The original and the iPad draw those two
+  iPad has them (its (600, 320) under its info box; the touch layout's follow its own info box). The original and the iPad draw those two
   boxes at one place, the augment box over the item box; on touch one shows at a time, with a pager of two arrows over
   the box (the iPad's `img/ipad/customizeUI/button_arrow`, the art Hyperspace's pager uses at desktop size), turning to
   the box that took an item last. Multiverse's multipleOverCapacity keeps Hyperspace's own pager. The desktop keeps the
@@ -580,8 +578,7 @@ on yet.
   Hyperspace's More Info button and triggered-event boxes. (SPACE_STATUS drawing follows the touch hazards spot.) Each is drawn by its own desktop code under a transform that
   puts it in its touch place; what it drew is measured (`rendering/DrawProbe`) and fitted there the next frame. The measure
   goes back through the piece's own transform, so a new one moves the piece only when it differs by more than float noise
-  (`TouchExtras.settle`): before, edges that came back as 529.9999 one frame and 530.0001 the next were floored and ceiled,
-  the piece moved, the next measure differed again, and Multiverse's speed control shook by up to 8 screen pixels. A tap is the
+  (`TouchExtras.settle`); edges that alternate around a whole pixel do not shake the piece. A tap is the
   desktop click at the matching desktop point: a button's own mouseDown, or for Lua drawing the mouse resting there for a
   drawn frame, then ON_MOUSE_L_BUTTON_DOWN and UP. A held finger shows the hover image and tooltip.
   Places: event buttons by their `<location>` in the top row, in Hyperspace's order (1 before the ship button, 2 after it,
@@ -589,8 +586,8 @@ on yet.
   (`<location>` 0, y 80 on the desktop) go on the shelf: the touch layout has the target box's top under the top row.
   Anything else by where the desktop draws it: top bar to the top row, status corner (Multiverse's jukebox, toggle and
   recall buttons, the addon icons) to a shelf under the touch status, the FTL_BUTTON drawing at the shelf's right end,
-  12 px short of the boss frame's left edge (x 461 of the block; before r31 the shelf ran to 506 and Multiverse's speed
-  control lay over the boss frame's HULL label), the crew corner under the station buttons (page arrows beside them), the rest (More Info, a
+  12 px short of the boss frame's left edge (x 461 of the block, so Multiverse's speed control stays off the boss
+  frame's HULL label), the crew corner under the station buttons (page arrows beside them), the rest (More Info, a
   mod's customLocation button) to a dock above Pause. A piece drawn in several far places, or larger than a button, keeps
   the desktop layout fitted to the canvas.
   The shelf keeps the desktop's sizes relative to each other: one scale for all its pieces (the tallest image fills the
@@ -601,14 +598,14 @@ on yet.
   images' transparent margins differ. The order is the desktop HUD's list (event buttons as Hyperspace keeps them, then the
   Lua drawing). The small grey ship with "TRC" is Multiverse's addon icon for The Renegade Collection, an add-on that is not
   installed (`ADDON_TRC_DISABLED` in `data/events_addon_icon.xml`, drawn by `addon-icon.lua`); a tap shows its info event.
-- **Tutorials** on touch. Vanilla plays the iPad lessons (`BrowserTutorialDefinition`, IPAD order and lines): like the iOS
+- **Tutorials** on touch. Vanilla plays the iPad lessons (`BrowserTutorialDefinition`, IPAD order and lines): like the iPad
   game it opens the engines box for IPAD_TOOLTIPS and the weapons box for COMBAT_1 and keeps them open (a finger elsewhere
   does not close them), opens the weapons box for INVENTORY_1 and COMBAT_5, closes the boxes at DAMAGE_SYSTEM_1 and after
   INVENTORY_2, and shows the hand only while a lesson waits for its action. The lesson panel is at least 212 high, as the
-  desktop's and the iOS game's. CANCEL on the tutorial's map does nothing, as on the iPad (its CANCEL takes no pointer
+  desktop's and the iPad game's. CANCEL on the tutorial's map does nothing, as on the iPad (its CANCEL takes no pointer
   there). The back gesture is Escape there too: it leaves the tutorial's map open and, over the ship window, opens the
-  pause menu (the desktop rules, [TUTORIAL.md](TUTORIAL.md#original-captures-parity-sweep-u5-2026-11-08)). Any text id `<name>` reads `<name>_TOUCH`
-  where the files have one (a mod's or our touch wording, for any touch layout), else `<name>_IPAD` (the original's own
+  pause menu (the desktop rules, [TUTORIAL.md](TUTORIAL.md#comparison-with-the-original-tutorial)). Any text id `<name>` reads `<name>_TOUCH`
+  where the files have one (a mod's or the port's touch wording, for any touch layout), else `<name>_IPAD` (the original's own
   iPad lines), unless the language translates `<name>` but not the touch line (`Translator.touchKey`). A script's pointers (`game/TouchPointers.kt`): a `Hyperspace.TutorialArrow` or
   `GL_DrawRectOutline` drawn by Lua HUD drawing over a desktop HUD element the touch HUD knows (crew boxes, top buttons,
   the player ship, the target box, the pieces above) is drawn at that element's touch place, an arrow's tip at most 10 px
@@ -616,9 +613,8 @@ on yet.
   desktop layout. Lua drawing with a `WindowFrame` (a script's text boxes) keeps the fitted desktop layout and takes
   fingers only on what it drew. `Hyperspace.Mouse.position` and the Lua mouse events give the desktop point of what is
   under the finger (a window's point where the desktop places it), so a script's hover and click areas work.
-  Mods whose lines name mouse or keys get our own wording as a merge layer over exactly the archive it was written for
-  (`mods/TouchPatches.kt`, `assets/touch-patches/`): Multiverse 5.5.1's tutorial, seven lines. Report and step tables:
-  `.build/hs/reports/touch-tutorial.md` (ignored).
+  Mods whose lines name mouse or keys get the port's own wording as a merge layer over exactly the archive it was written for
+  (`mods/TouchPatches.kt`, `assets/touch-patches/`): Multiverse 5.5.1's tutorial, seven lines.
 - Names are typed on the system keyboard, which sends single characters; the game slides up to keep the field in view
   (`TouchMode.keyboardFocusY`). The game's view is a text editor only while a name or the debug console takes text, so a
   key from a keyboard Android does not count as physical (adb's, some Bluetooth key pads) never brings the system
@@ -627,14 +623,13 @@ on yet.
 
 ## Testing
 
-- Mod scripts' libraries (sweep M1b): `LuaScanTest` (`:mods:test`) and, on the emulator with Hyperspace.ftl and a test mod
+- Mod scripts' libraries: `LuaScanTest` (`:mods:test`) and, on the emulator with Hyperspace.ftl and a test mod
   whose script uses `io.open` and `os.execute`: the question before the game starts (sandboxed and unsandboxed
   wording), Don't run back on the launcher, the file in `files/lua-files/<account>/` (`run-as`), a planted symbolic link
   there neither read nor overwritten, the setting's confirmation, real files and `os.execute()` true only for a mod
   allowed with it on, `LUA <a function of the mod's that calls os.exit>` (debug ConsoleReceiver, in flight) and its
-  message, Clear and Ask again (`.build/hs/reports/ps-m1b.md`).
-
-- `./gradlew --offline :savecore:test` (shared vectors), `:mods:test` (merge and MEGA against the website's
+  message, Clear and Ask again.
+- `./gradlew :savecore:test` (shared vectors), `:mods:test` (merge and MEGA against the website's
   fixtures; with `FTL_MODS_REAL=<folder>` also `RealModsTest`: the merge of real mod sets against the website's, from
   manifests `node tools/mods/merge-manifest.mjs` writes; sets with Lua patch scripts need the device runner below), `:engine:testDebugUnitTest`, `:app:testDebugUnitTest`.
 - Emulator: AVD on the android-36 x86_64 image; `adb` installs `app-debug.apk`.
@@ -667,22 +662,23 @@ on yet.
   APK=$(adb shell pm path dev.ftl911bob.unofficial | tr -d '\r' | sed s/package://)
   adb shell "CLASSPATH=$APK app_process / ftl.android.app.debug.LuaVectors /data/local/tmp/mod-vectors.json '$APK!/lib/x86_64/libftlmanlua.so' [cases|l1|parity|security|native|bombs|smallstack]"
   ```
-  It prints PASS/FAIL per case and a total. In git bash, `export MSYS_NO_PATHCONV=1` first.
+  It prints PASS/FAIL per case and a total.
 - Haptics: `HapticsTest` (when the power tick fires; every engine moment in the catalogue once; an old settings file and the
   default add no vibration; the settings round trip with kinds; the presets and Custom; the catalogue of kinds: each plays
   on every vibrator, feels different from the others with amplitudes, and has its rhythm or its fallback on an on/off
-  motor; with every moment's own kind the vibrator gets what 2.2.0's code sent and moments mix as through 2.2.0's gate
-  (copies of both are in the test); a moment's picked kind at its strength; the count rule; the group shortcuts; a 2.2.0
-  file, and this build's file as 2.2.0 reads and rewrites it; Off sends nothing; a volley is its knocks, the heavier
+  motor; with every moment's own kind the vibrator gets each moment's fixed waveform and moments mix by the gate's rules
+  (reference copies of both are in the test); a moment's picked kind at its strength; the count rule; the group shortcuts; a
+  settings file without kinds, and this build's file as a reader without kinds reads and rewrites it; Off sends nothing; a volley is its knocks, the heavier
   moment wins, the picked kind does not rank a moment, a long kind holds nothing heavier back and does not swallow the
   warning behind it) and, on the emulator, logcat's
   `FTL-Haptic` lines (debug builds log `play kind=<number> <moment> ... feel=<kind> <plan>`, `sample ...` for Settings,
-  `skip ...: off`, `wait ...`, `drop ...: a heavier one is playing`; `adb shell dumpsys vibrator_manager` lists what the vibrator played). Debug console: `haptic <number>
+  `skip ...: off`, `wait ...`, `drop ...: a heavier one is playing`; `adb shell dumpsys vibrator_manager` lists what the vibrator played). Adb receiver: `haptic <number>
   [amount]` reports a moment to the running game as the engine does, `hapticset strength <S>` / `preset
   touch|light|combat|full` / `level <moment> <S>` / `kind <moment> <kind>|own` set Settings > Haptics (from the next game started), `power` logs each
-  system's power and the free reactor power, `ion <system> <units>` ionises one, `hapticdevice
+  system's power and the free reactor power, `ion <system> <units>` ionises the named one (through adb this replaces the in-game
+  console's `ion <amount>`, which ionises a random system), `hapticdevice
   PRIMITIVES|AMPLITUDE|ON_OFF|NONE|auto` pretends a weaker vibrator for the setting's texts.
-- Sound that recovers (report 106): `AudioMixerTest` (a freed sound keeps its id and plays again; music is freed before
+- Sound that recovers: `AudioMixerTest` (a freed sound keeps its id and plays again; music is freed before
   effects and playing sounds never; a failed decode is tried again, with waits; out of memory empties the cache and tries
   once more; a missing file; music waits and retries by itself; a decode that never ends holds no voice; a dead output is
   opened again; paused holds and muted plays on; a source that cannot be mixed ends alone; a game's end), `WavTest` (the
@@ -697,8 +693,8 @@ on yet.
   `node tools/android-touch/moreinfo.mjs --serial <serial> --out <dir> [--shape phone|tablet]` in flight on a Hyperspace
   save without an enemy: the button's place and toggle, a held finger on an own crew member and on a boarder it adds
   (powers on and off), the weapon slots' drawer texts and the cooldown numbers (`touchstate`: `moreInfo`,
-  `moreInfoApplied`, `crewHold`, `crew`, `weaponTips`, `cooldownNumbers`). For the tablet shape run it after
-  `adb shell wm size 1536x2048` and a restart of the run.
+  `moreInfoApplied`, `crewHold`, `crew`, `weaponTips`, `cooldownNumbers`). The tablet shape needs
+  `adb shell wm size 1536x2048` and a restart of the run first.
 - Magnifier: `MagnifierTest` (when it shows: never for a quick tap, after the hold or a move, once per hold for its haptic;
   only the first finger; where it sits and what it shows; off by default and absent when off). On the emulator: debug
   builds log `FTL-Magnifier shown at ...` with the haptic's `FTL-Haptic` line; `adb shell input motionevent DOWN|MOVE|UP x y`
@@ -706,7 +702,7 @@ on yet.
 - Pinch to zoom: `ZoomTest` (off by default and absent when off; a tap, a hold and a drag reach the game with their own
   places and times, later fingers too; a second finger while the first is held back is a pinch the game never sees; the
   zoom's limits, snap and two-finger taps; the point under a finger and what is copied; the renderer's mapping equal to
-  the old one when off or at 1x; the minimap's place, sizes, map, bar, 1x and switch; cancels). On the emulator with
+  the unzoomed one when off or at 1x; the minimap's place, sizes, map, bar, 1x and switch; cancels). On the emulator with
   gRPC fingers: `node tools/android-touch/zoom.mjs --serial <serial> --grpc <port> --out <dir> [--off]` ([TESTS.md](TESTS.md#android-multi-touch-on-the-emulator)).
 - Tutorial pointers: `TouchPointersTest` (an arrow's element, its place and side; an outline over one element or several;
   the `_TOUCH` / `_IPAD` rule; the touch layers' archives) and, on the emulator in Multiverse's tutorial,
@@ -725,11 +721,11 @@ on yet.
 - Updates: `UpdateCheckTest` (versions: equal, newer, older, `v`, `2.0` against `2.0.0`, junk; once a day, failures
   included; Not now per version; the ETag and a 304; the setting off makes no request; only an APK with a GitHub page). On
   the emulator, against `tools/android-update/stub.py`: [TESTS.md](TESTS.md#android-update-check).
-- Settings on the emulator: icons, Random, files and the log are driven by the debug console too: `appicon NN`, `iconrandom on|off`, `iconhome <package>|clear` (pretend another home app), `iconrefused on|off`, `crash-main`, `crash-thread`, `crash-native`, `logspam N`. `am crash` works in release builds. Open the app with `monkey -p <package> -c android.intent.category.LAUNCHER 1`, as the launcher entry's name changes.
-- Debug console from adb (debug builds): `adb shell am broadcast -n dev.ftl911bob.unofficial/ftl.android.app.debug.ConsoleReceiver --es cmd "'STORE'"`; the same commands as the in-game console ([CONSOLE.md](CONSOLE.md)).
-  Debug-only extras for the weapon bars: `weaponpower <slot>`, `weaponcharge <slot> <fraction>`, `touchweapons` (opens the
+- Settings on the emulator: icons, Random, files and the log are driven by the adb receiver too: `appicon NN`, `iconrandom on|off`, `iconhome <package>|clear` (pretend another home app), `iconrefused on|off`, `crash-main`, `crash-thread`, `crash-native`, `logspam N`. `am crash` works in release builds. `monkey -p <package> -c android.intent.category.LAUNCHER 1` opens the app whatever the launcher entry's name.
+- Debug console from adb (debug builds): `adb shell am broadcast -n dev.ftl911bob.unofficial/ftl.android.app.debug.ConsoleReceiver --es cmd "'STORE'"`; the same commands as the in-game console ([CONSOLE.md](CONSOLE.md)), plus the receiver's own commands named
+  on this page, which take precedence. Its extras for the weapon bars: `weaponpower <slot>`, `weaponcharge <slot> <fraction>`, `touchweapons` (opens the
   touch weapon column); `reload` saves and loads the run as Continue does.
 - The in-game console (release builds too): Settings > Advanced, **Debug console** (off by default, from the next game started)
   puts a floating `>_` button over a run; a tap opens the console with the keyboard, a drag moves the button (kept for the next
-  start, clamped to the screen). `ConsoleTest` checks the place arithmetic; the emulator check is in [CONSOLE.md](CONSOLE.md).
+  start, clamped to the screen). `ConsoleTest` checks the place arithmetic; the emulator check is in [TESTS.md](TESTS.md#debug-console).
 - Hyperspace Lua bridge under ASan on the emulator: [tools/hs-lua-fuzz](../tools/hs-lua-fuzz/README.md).

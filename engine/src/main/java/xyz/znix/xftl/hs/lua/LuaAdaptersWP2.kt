@@ -32,9 +32,9 @@ class LuaShipButtonDefinition(@JvmField val def: ShipButtonDefinition) : LuaType
 class LuaShipButtonList(@JvmField val index: Int) : LuaTyped { override val luaType get() = A.T_ShipButtonList }
 
 /**
- * WP2 adapters (hangar and ship select, ship unlocks and achievements, the equipment screen, ship blueprints and the
- * settings). Members follow hyperspace.i; the hangar model is the engine's ([HsHangar]), so a list or button the engine
- * has no object for (ShipButton) is not available.
+ * Hangar adapters (hangar and ship select, ship unlocks and achievements, the equipment screen, ship blueprints and the
+ * settings). Members follow hyperspace.i; the hangar model is the engine's ([HsHangar]). ShipButton and its list are in
+ * LuaAdaptersWP5Ship.
  */
 object LuaAdaptersWP2 {
     private val vanillaShipNames = listOf(
@@ -243,7 +243,7 @@ object LuaAdaptersWP2 {
 
     private fun playerShip(): Ship? = LuaAdapters.inGame()?.player
 
-    /** Equipment::AddWeapon/AddDrone/AddAugment/AddToCargo: an item with no room goes to the over-capacity box and Equipment::Open shows it (oracle sw2-ship u0). */
+    /** Equipment::AddWeapon/AddDrone/AddAugment/AddToCargo: an item with no room goes to the over-capacity box and Equipment::Open shows it (as in the original). */
     private fun overflowOpen() { LuaAdapters.inGame()?.shipUI?.hsOpenEquipmentForOverflow() }
 
     private fun equipment() {
@@ -292,8 +292,8 @@ object LuaAdaptersWP2 {
         LuaReg.obj(A.A_ShipBlueprint_shipClass, ObjGet { o -> text(o, A.A_ShipBlueprint_shipClass) { it.shipClass } })
         LuaReg.obj(A.A_ShipBlueprint_unlock, ObjGet { o -> text(o, A.A_ShipBlueprint_unlock) { it.unlockHint } })
         fun child(o: Any?, tag: String) = b(o).sourceElement.getChildTextTrim(tag) ?: ""
-        // cloakFile / floorFile default to the ship's image name (as the cloak and floor image lookups do); the oracle
-        // reports mup_mvkestrel_a for both of MV's Kestrel, whose blueprint has neither tag
+        // cloakFile / floorFile default to the ship's image name (as the cloak and floor image lookups do), as in the original
+        // (MV's Kestrel, whose blueprint has neither tag, gets mup_mvkestrel_a for both)
         LuaReg.str(A.A_ShipBlueprint_cloakFile, StrGet { child(it, "cloakImage").ifEmpty { b(it).img } })
         LuaReg.str(A.A_ShipBlueprint_shieldFile, StrGet { child(it, "shieldImage").ifEmpty { b(it).img } })
         LuaReg.str(A.A_ShipBlueprint_floorFile, StrGet { child(it, "floorImage").ifEmpty { b(it).img } })
@@ -301,7 +301,7 @@ object LuaAdaptersWP2 {
         LuaReg.num(A.A_ShipBlueprint_maxPower, NumGet { b(it).startingReactorPower.toDouble() })
         LuaReg.num(A.A_ShipBlueprint_missiles, NumGet { b(it).initialMissiles.toDouble() })
         LuaReg.num(A.A_ShipBlueprint_drone_count, NumGet { b(it).initialDroneParts.toDouble() })
-        // Defaults from the oracle (BOSS_3 has neither tag): 4 weapon and 4 drone slots, sectors 0 .. INT_MAX
+        // Defaults for a blueprint without the tags (as in the original): 4 weapon and 4 drone slots, sectors 0 .. INT_MAX
         LuaReg.num(A.A_ShipBlueprint_weaponSlots, NumGet { (b(it).weaponSlots ?: 4).toDouble() })
         LuaReg.num(A.A_ShipBlueprint_droneSlots, NumGet { (b(it).droneSlots ?: 4).toDouble() })
         fun listCount(o: Any?, tag: String, fallback: Int) =

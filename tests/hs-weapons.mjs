@@ -1,5 +1,5 @@
 import {hangMs} from './lib/hang.mjs';
-// Hyperspace weapons check (weapons workstream): boot the real launch path with the Multiverse session, then run
+// Hyperspace weapons check: boot the real launch path with the Multiverse session, then run
 // hsWeaponsProbe's parts: units (tag data, pinpoint beam damage, shot limit, free missiles, fireTime, pre-ignited
 // chargers, icon replacements, Lua weapon events), weapons (every weapon blueprint fires) and drones (every drone
 // blueprint deploys). Test-only; needs window.ftlModSession from the loader's preload and the modded /assets.
@@ -42,7 +42,7 @@ try{
   console.log(probe+' ('+(Date.now()-t)+' ms)'+(errors.length?' [browser errors so far: '+errors.length+']':''));assert.ok(probe.startsWith('PASS'),probe);
   await page.waitForFunction(()=>JSON.parse(window.ftlEngine.debugSnapshot()).state==='MainMenuState');}
  if(parts.includes('units')){
-  // Cooldown numbers against the oracle frame (mv-seed-12345 10-fight.png): the (255,120,120) text of the two
+  // Cooldown numbers at reference positions (Multiverse, seed 12345, a fight): the (255,120,120) text of the two
   // targeted boxes spans x 281-319 and 476-508, y 607-612 in game pixels.
   const r=await page.evaluate(()=>window.hsWeaponsProbe('scene'));console.log(r);assert.ok(r.startsWith('PASS'),r);
   await page.evaluate(()=>new Promise(res=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(res)))));
@@ -56,7 +56,7 @@ try{
   console.log('cooldown numbers '+JSON.stringify(scan));
   await page.evaluate(()=>window.hsWeaponsProbe('menu'));
   assert.deepEqual({groups:scan.groups,y:scan.y},{groups:[[281,319],[476,508]],y:[607,612]},'cooldown numbers placement');
-  console.log('PASS cooldown numbers match the oracle frame');}
+  console.log("PASS cooldown numbers match the original's frame");}
  assert.deepEqual(errors,[],'browser errors');
  console.log('PASS hs-weapons '+session.hash.slice(0,12));
 }catch(e){failed=true;console.log('FAILED',e.stack||e);console.log('errors',JSON.stringify(errors.slice(0,40),null,1));console.log('logs',logs.slice(0,40).join('\n'));

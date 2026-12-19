@@ -1,7 +1,7 @@
 import {hangMs} from './lib/hang.mjs';
-// Hyperspace events check (events workstream): boot the real launch path (Launch FTL -> main menu) with a modded
-// session, then play a seeded run the way an oracle session does (hsEventsProbe: picks by event name, jumps by
-// beacon) and write one JSON line per choice box to HS_EVENTS_OUT for tools/hs-events/compare-oracle.py. Test-only;
+// Hyperspace events check: boot the real launch path (Launch FTL -> main menu) with a modded
+// session, then play a seeded run by a fixed script (hsEventsProbe: picks by event name, jumps by beacon) and
+// write one JSON line per choice box to HS_EVENTS_OUT for a box-by-box comparison. Test-only;
 // the session comes from the loader's preload (FTL_HS_MOD_SESSION) and the modded assets are /assets. Usage:
 //   FTL_HS_MOD_SESSION=/assets/mod-session.json NODE_OPTIONS=--import=<preload> HS_EVENTS_SCRIPT=<file>
 //   HS_EVENTS_OUT=/out/x.jsonl node /app/tests/hs-events.mjs
@@ -49,8 +49,7 @@ try{
  console.log(result.result+' boxes='+result.boxes+' in '+(Date.now()-t1)+' ms');
  assert.ok(result.result.startsWith('PASS'),result.result);
  // The probe fixes the simulation's random start: from two other page RNG states (window.diagnosticSeed) the fights,
- // and so every line, come out the same (fix-evf3: without it the pirate fight's damage, and rarely a game over,
- // followed the page's clock).
+ // and so every line, come out the same (without it the pirate fight's damage would follow the page's clock).
  for(const rng of ['7','4']){
   const again=await page.evaluate(({s,rng})=>{window.diagnosticSeed(rng);return window.hsEventsProbe(s);},{s:script,rng});
   if(again!==out){const a=out.split('\n'),b=again.split('\n'),i=a.findIndex((l,j)=>l!==b[j]);await writeFile(process.env.HS_EVENTS_OUT+'.rng-'+rng,again);

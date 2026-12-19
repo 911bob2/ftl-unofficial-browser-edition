@@ -7,7 +7,7 @@ import xyz.znix.xftl.hs.HS
 /**
  * `<disableDefaultTutorial>`: while the tutorial runs, TutorialManager::OnLoop only advances its open timer, OnRender only
  * updates the tracker, MouseMove and MouseClick do nothing, and AllowJumping / AllowUpgrades return
- * [CustomTutorialState]'s flags (both false) instead of the lesson's. So the tutorial ship stays at its first state: no
+ * `CustomTutorialState`'s flags (both false) instead of the lesson's. So the tutorial ship stays at its first state: no
  * instruction boxes or arrows, no lesson progress, and no jump map or ship window until a script allows them.
  */
 object HsTutorial {
@@ -15,7 +15,7 @@ object HsTutorial {
     @JvmStatic
     val disabled: Boolean get() = forced ?: (HS.active && HS.config?.disableDefaultTutorial == true)
 
-    /** Diagnostics only (hsRuntimeProbe "wp6-save-tutorial"): the option's value in place of the configuration's. */
+    /** Diagnostics only: the option's value in place of the configuration's. */
     @JvmField var forced: Boolean? = null
 
     /** CustomTutorialState::allowJumping / allowUpgrades (static in HS, false at start). */

@@ -24,7 +24,7 @@ import kotlin.math.hypot
  * at the bar's end, and the picture: a finger on it moves the view so that its centre is under the finger. Fingers on
  * the minimap never reach the game.
  *
- * With the setting off there is no Zoom at all ([forGame]), so nothing waits and the picture is copied as before.
+ * With the setting off there is no Zoom at all ([forGame]), so nothing waits and the picture is copied unchanged.
  * Called on the game thread only.
  */
 class Zoom(

@@ -67,8 +67,8 @@ object BrowserHsSystemsDiagnostics {
     }
 
     /**
-     * `ships:A,B,...`: each ship's systems right after the start of a new run (as the oracle's per-ship start dumps
-     * record them), one JSON line per ship: id, name, level, maxLevel, power (reactor), battery, bonus, health, room.
+     * `ships:A,B,...`: each ship's systems right after the start of a new run (compared with a recorded run of the
+     * original), one JSON line per ship: id, name, level, maxLevel, power (reactor), battery, bonus, health, room.
      */
     private fun ships(main: MainGame, container: GameContainer, names: List<String>): String {
         val sb = StringBuilder()
@@ -116,7 +116,7 @@ object BrowserHsSystemsDiagnostics {
     }
 
     /**
-     * `shot:SHIP:AUG:TEMPORAL`: a new run on SHIP (as the oracle session systems-render starts it), the start windows
+     * `shot:SHIP:AUG:TEMPORAL`: a new run on SHIP, the start windows
      * closed, augment AUG added ("-" for none), the temporal system powered by TEMPORAL; the run stays open for the
      * test's screenshot (then `menu`). Mouse moved off the bar.
      */
@@ -142,9 +142,9 @@ object BrowserHsSystemsDiagnostics {
     }
 
     /**
-     * `tai`: the oracle session systems-temporal-ai in the engine: MV Kestrel at the start beacon, SHIP_CONTINUITY_PROBE_EARLY
-     * (temporal 2) spawned hostile, 100 s of fight; one line per change of the rooms' dilations and the temporal
-     * system's power/lock (the oracle's temporal_ai lines).
+     * `tai`: a temporal-AI fight (MV Kestrel at the start beacon, SHIP_CONTINUITY_PROBE_EARLY (temporal 2) hostile,
+     * 100 s), compared with a recorded run of the original; one line per change of the rooms' dilations and the
+     * temporal system's power/lock (as a recorded run of the original lists them).
      */
     private fun temporalAi(main: MainGame, container: GameContainer): String {
         main.startDiagnosticGame("PLAYER_SHIP_MVKESTREL", Difficulty.NORMAL)
@@ -347,7 +347,7 @@ end)
 HSSYS_LOSS = 1
 """)
             // ShipManager::OnLoop (CustomCrew.cpp) runs CheckMaxPower before SHIP_LOOP: an addition alone only lowers
-            // GetMaxPower (HS oracle ps-c1-ex); with the script's own CheckMaxPower (Multiverse sys-limit.lua) it takes
+            // GetMaxPower (as in HS); with the script's own CheckMaxPower (Multiverse sys-limit.lua) it takes
             // the bar until the script stops.
             step(state, 3)
             val powered = engines.powerSupplied
@@ -427,7 +427,7 @@ HSSYS_LOSS = 1
 
         // ShipSystem::IncreasePower(1, true) adds one bar a call (PowerManager::IncreasePower takes the amount as it
         // is; HS CustomShips.cpp powers enemy shields over 10 levels one bar a call), shields included: an odd total
-        // stays. The engine used to round each odd shield demand down, so five calls in a frame left one extra bar.
+        // stays.
         if (HS.luaActive) run {
             // PLAYER_SHIP_CEL has no shield system: a Kestrel's fight for this one.
             val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
@@ -511,7 +511,7 @@ HSSYS_LOSS = 1
             out += "lockdown shards 12 s at x4 / x1, saved"
         }
 
-        // crew repair in a dilated room (the oracle session systems-dilation measures the same on the MV Kestrel)
+        // crew repair in a dilated room (a recorded run of the original shows the same on the MV Kestrel)
         run {
             val state = fight(main, container, "PLAYER_SHIP_MVKESTREL"); val player = state.player
             val w = player.weapons ?: error("no weapons")

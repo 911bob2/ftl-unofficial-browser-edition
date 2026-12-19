@@ -408,8 +408,8 @@ object BrowserTutorialEncounterDiagnostics {
 
             check(main.doSaveLoadGame()) { "BrowserTutorialEncounterDiagnostics.kt:407" }
             state = main.currentState as InGameState
-            // The crew-killed ship is still at the beacon after the restore, as before it: WorldManager::SaveGame (1.6.14
-            // 0x61a3a0) writes the beacon's ship unless it is destroyed, crew or none. It no longer gates the lesson.
+            // The crew-killed ship is still at the beacon after the restore: WorldManager::SaveGame (1.6.14
+            // 0x61a3a0) writes the beacon's ship unless it is destroyed, crew or none. It does not gate the lesson.
             check(state.enemy != null && !adapter2.observation(state).enemyPresent) {
                 "Defeated crew enemy was not restored as a defeated ship"
             }

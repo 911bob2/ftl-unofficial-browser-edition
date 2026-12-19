@@ -21,9 +21,9 @@ import xyz.znix.xftl.systems.MindControl
  * `<xftlSaveGame nativeImport="1">` (vanillasave.NativeImport) and is converted by MainGame.startImportedRun, which
  * never comes here.
  *
- * To add a migration: write one function below that repairs one named defect and returns one line saying what it
- * changed, add it to [ALL] with the next number, and raise [CURRENT] to that number. A migration changes only what
- * it names and may run twice on the same run without harm.
+ * Each migration is one function in [ALL] under the next number, [CURRENT] being the last; it repairs one named
+ * defect, returns one line saying what it changed, changes only what it names and may run twice on the same run
+ * without harm.
  */
 object SaveMigrations {
     /** The revision this build writes: the number of the last migration in [ALL]. */
@@ -91,7 +91,7 @@ object SaveMigrations {
      * ship's crew list after its own ship was destroyed or jumped away, until its next update; the autosave of the
      * destroyed (or escape) event's box came first, so the run gave the body an ID without writing it, and a crew
      * member fighting it named it as its fight target: loading stopped with "Missing object for ID" (Multiverse,
-     * Battle Mk II boarders of a destroyed ship). Fixed for new saves in Ship.saveToXML and AbstractCrew.saveToXML.
+     * Battle Mk II boarders of a destroyed ship). New saves avoid it in Ship.saveToXML and AbstractCrew.saveToXML.
      *
      * The loader itself drops such a target (RefLoader.asyncResolveIfSaved, in AbstractCrew.loadFromXML), as the
      * reference can only be read while the run is read: the crew member has no target and picks one in its next combat
@@ -107,14 +107,14 @@ object SaveMigrations {
         else "dropped ${dropped.size} fight target(s) the run named without writing them: " + dropped.joinToString(", ")
 
     /**
-     * Migration 1, repairs release 2.1.1 (report HS105). Under Hyperspace a crew member that died mind controlled kept
+     * Migration 1, repairs release 2.1.1. Under Hyperspace a crew member that died mind controlled kept
      * its flag: the clone bay brought it back on the enemy's side, no mind control system listed it, and the run was
-     * saved like that. Fixed for new deaths in LivingCrew.onFinishedDying; this frees the crew members such a run
+     * saved like that. A death clears the flag in LivingCrew.onFinishedDying; this frees the crew members such a run
      * still holds.
      *
      * Migration 2 runs the same repair on runs of release 2.2.3 (revision 1). There, under Hyperspace, a crew member of
      * the player's that the enemy's mind control system held kept the mark when that ship was destroyed or the player's
-     * ship left it behind: the system's own loop, which would let go, stopped with the ship. Fixed for new runs in
+     * ship left it behind: the system's own loop, which would let go, stopped with the ship. A new run releases it in
      * MindControl.shipDestroyed (MindSystem::ShipDestroyed, from ShipManager::OnLoop and WorldManager::ClearLocation).
      *
      * A crew member of [ships] (the player's ship and the ship at the beacon) that is marked as mind controlled while

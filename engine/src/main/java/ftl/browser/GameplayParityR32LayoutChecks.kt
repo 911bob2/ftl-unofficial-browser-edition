@@ -17,27 +17,26 @@ import xyz.znix.xftl.systems.Artillery
 import kotlin.math.abs
 
 /**
- * Round 32's hazard HUD and artillery box in Settings > Screen's Wide and Custom (docs/HUD_LAYOUT.md), where the game
+ * The hazard HUD and artillery box in Settings > Screen's Wide and Custom (docs/HUD_LAYOUT.md), where the game
  * has no original: SpaceStatus keeps its relation to the status bar wherever the bar stands.
  *
- * - The player's report came from a 2000 x 900 phone in Wide (its camera cutout keeps the left groups 82 canvas units
- *   in). There the hazard countdown stood where the 1024 x 768 block has it, 259 units right of the status bar it belongs
- *   under; it now stays centred 243 right of the bar's left edge, its top 124 down.
+ * - On a 2000 x 900 phone in Wide (its camera cutout keeps the left groups 82 canvas units
+ *   in) the hazard countdown stays centred 243 right of the status bar's left edge, its top 124 down, not where
+ *   the 1024 x 768 block has it.
  * - Custom: the hazard row (icons and DANGER!) stands in the status bar's strip, in the middle of the free stretch
  *   beside the top row: up to the options button or another group in that strip, else the screen's safe edge; on the
- *   bar's left when the right stretch is too narrow for the icons and the left one wider. It stood at the top of the
- *   screen whatever the bar's height, and with the options button left of the row (or below it) on the status bar itself.
+ *   bar's left when the right stretch is too narrow for the icons and the left one wider.
  *   The countdown and the flagship's power surge message stand under the bar, or over it when the screen has no room
- *   under it (a bar at the bottom put them off the screen). A finger held on an icon finds it where it is drawn, its
+ *   under it. A finger held on an icon finds it where it is drawn, its
  *   tooltip under the row and on the screen. The website's countdown moves with the status bar like the rest of
- *   SpaceStatus (it stayed at 825, 30 of the frame).
- * - The systems group's place now takes in a box's cooldown bar (it ended 4 units short of the last box's). Unchanged
- *   and covered: the flare's flash is centred on the Wide frame; the website's storm row moves with the bar; the
+ *   SpaceStatus.
+ * - The systems group's place takes in a box's cooldown bar. Also
+ *   covered: the flare's flash is centred on the Wide frame; the website's storm row moves with the bar; the
  *   artillery's charge bar (touch and mouse) is drawn with its box when the systems bar is moved, where Original has it
  *   beside the box, and a finger on the moved touch box opens the artillery.
  */
 internal object GameplayParityR32LayoutChecks {
-    /** The player's phone: 2000 x 900 gives a 1707 x 768 canvas, the camera cutout's safe inset 82 units on the left. */
+    /** A 2000 x 900 phone gives a 1707 x 768 canvas, the camera cutout's safe inset 82 units on the left. */
     private val PHONE_W = TouchMode.canvasWidthFor(2000, 900)
     private const val CUTOUT = 82
 
@@ -84,8 +83,8 @@ internal object GameplayParityR32LayoutChecks {
     }
 
     /**
-     * Frames of the arrangements for the report (hsRuntimeProbe "r32-wide"): an ion storm (nebula and storm), a flare 3 s
-     * away, and in the player's Wide and at the bottom the stage-2 flagship's surge; name and PNG per row.
+     * Frames of the arrangements (hsRuntimeProbe "r32-wide"): an ion storm (nebula and storm), a flare 3 s
+     * away, and in Wide and at the bottom the stage-2 flagship's surge; name and PNG per row.
      */
     fun shots(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val rows = ArrayList<String>()

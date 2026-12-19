@@ -40,7 +40,7 @@ class PulsarEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironment
     val showWarning: Boolean
         get() = timeToPulse < 5f
 
-    /** The seconds to the next pulse, for the parity checks. */
+    /** The seconds to the next pulse, for diagnostics. */
     val diagnosticTimeToPulse: Float get() = timeToPulse
 
     init {
@@ -232,7 +232,7 @@ class PulsarEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironment
 
         if (resist) {
             // Vanilla tints the ion-resist popup with the ion damage-number
-            // blue (user-observed in 1.6.14), not white.
+            // blue (as in 1.6.14), not white.
             system.room!!.showDamageText("text_resist", Constants.DAMAGE_COLOUR_ION)
         } else {
             system.dealDamage(0, damage)

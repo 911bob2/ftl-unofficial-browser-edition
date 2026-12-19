@@ -275,7 +275,7 @@ class BeamBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             fire()
 
             // Firing from the weapons system drains our cloak, like any
-            // other weapon (GitHub issue #54). The hardpoint check inside
+            // other weapon. The hardpoint check inside
             // damageCloak excludes beams fired by combat drones.
             damageCloak()
 
@@ -288,8 +288,7 @@ class BeamBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
          * SpaceDrone::GetNextProjectile's BEAM case: a one-space beam from the drone's (integer) location in its
          * space, from target1 to target2 at the blueprint's speed, without a weapon animation. [duration] is the
          * drone's additionalPause (0.5 s): the weapon stops firing after it, the beam's own length and speed end it.
-         */
-        /**
+         *
          * [target2]: SpaceDrone::GetNextProjectile (0x429ee0, beam case) gives the BeamWeapon constructor (0x4383b0)
          * target1 = the drone's target point and target2 = a second random targeting point itself (not a point
          * along the swipe); null keeps the aim's own end point.
@@ -313,7 +312,7 @@ class BeamBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             super.onJump()
 
             // The ship we were firing at was left behind at the previous
-            // beacon (GitHub issue #55).
+            // beacon.
             stopFiring()
         }
 

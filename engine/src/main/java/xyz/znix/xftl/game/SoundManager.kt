@@ -89,7 +89,7 @@ class RealSoundManager(private val df: Datafile, context: ResourceContext) : Sou
 
     /**
      * When set, every one-shot play, loop start and stop, playlist switch and
-     * track start is reported here (kind, name); used by the parity checks.
+     * track start is reported here (kind, name); used by diagnostics.
      */
     var traceSink: ((String, String) -> Unit)? = null
 
@@ -237,10 +237,10 @@ class RealSoundManager(private val df: Datafile, context: ResourceContext) : Sou
         fadingLoops += FadingLoop(sound, sound.volume, System.currentTimeMillis())
     }
 
-    /** Loops still sliding out, for the parity checks. */
+    /** Loops still sliding out, for diagnostics. */
     val diagnosticFadingLoops: Int get() = fadingLoops.size
 
-    /** A one-shot's channel volume before the sound volume setting, for the parity checks. */
+    /** A one-shot's channel volume before the sound volume setting, for diagnostics. */
     fun diagnosticChannelVolume(sound: SoundInstance): Float? = (sound as? RealSoundInstance)?.channelVolume
 
     /** The gain last given to a sound's source (sound volume setting included), for the checks. */
@@ -551,7 +551,7 @@ class RealSoundManager(private val df: Datafile, context: ResourceContext) : Sou
     private fun loadBuffer(path: String): Int = ftl.browser.BrowserAudio.buffer(path)
 
     private fun loadOGG(stream: InputStream): Int {
-        // Based off SoundStore.getOgg
+        // Based on Slick2D's SoundStore.getOgg
         val decoder = OggDecoder()
         val ogg = decoder.getData(stream)
         val buf = AL10.alGenBuffers()
@@ -566,7 +566,7 @@ class RealSoundManager(private val df: Datafile, context: ResourceContext) : Sou
     }
 
     private fun getWAV(stream: InputStream): Int {
-        // Based off SoundStore.getWAV
+        // Based on Slick2D's SoundStore.getWAV
         val data = WaveData.create(stream)
         val buf = AL10.alGenBuffers()
         require(buf != -1)
@@ -842,8 +842,8 @@ class LoopHandle(val spec: SoundSpec, private val manager: RealSoundManager) {
 }
 
 /**
- * Every sound manager's trace with wall-clock times, for the sound trace pairs against the original's sound
- * trace (`tools/native-capture/sound-pair.py`; BrowserEngine.soundTrace starts and reads it). Off by default.
+ * Every sound manager's trace with wall-clock times, to compare against a recorded run of the original
+ * (BrowserEngine.soundTrace starts and reads it). Off by default.
  */
 object SoundTrace {
     private var rows: StringBuilder? = null

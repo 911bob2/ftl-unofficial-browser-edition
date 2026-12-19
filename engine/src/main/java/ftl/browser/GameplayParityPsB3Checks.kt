@@ -14,20 +14,20 @@ import xyz.znix.xftl.weapons.DroneBlueprint
 import xyz.znix.xftl.weapons.LaserBlueprint
 
 /**
- * B3, found on the way of user bug B2 (O-B2-2): the blueprint defaults of a tag left out, in every mode.
+ * The blueprint defaults of a tag left out, in every mode.
  * - ProcessWeaponBlueprint (1.6.14 0x607df0, 1.6.9 0x5e41d0) keeps the WeaponBlueprint constructor's values
- *   (0x763dd0 / 0x72de30): power 0, cooldown 0, shots 0 and length -1; every BEAM gets shots 2 after the loop. HS oracle
- *   ps-b3-arm: PSB3_W_BARE 0/0/0/-1, PSB3_W_BEAM_BARE shots 2 length -1, a beam with `<shots>3` shots 2; MV's drone,
+ *   (0x763dd0 / 0x72de30): power 0, cooldown 0, shots 0 and length -1; every BEAM gets shots 2 after the loop. In HS:
+ *   a bare weapon 0/0/0/-1, a bare beam shots 2 length -1, a beam with `<shots>3` shots 2; MV's drone,
  *   artillery and barrage weapons power 0.
  * - ProcessDroneBlueprint (1.6.9 0x5de790): level stays the constructor's 1; `<level>` 2 sets targetType 4, in file order
- *   with `<target>` (PSB3_D_LEVEL2 4, PSB3_D_TARGET_LEVEL2 4, PSB3_D_LEVEL2_TARGET 3).
- * - A blueprint without `<short>` / `<title>` keeps Description's empty texts (0x7239e0; 1.6.14 frames ps-b3-van).
- * - A weapon of power 0 on the player's ship (HS oracle ps-b3-arm, PSB3_W_LASER): powered with no bar of the weapon
+ *   with `<target>` (level 2: 4; target then level 2: 4; level 2 then target: 3).
+ * - A blueprint without `<short>` / `<title>` keeps Description's empty texts (0x7239e0).
+ * - A weapon of power 0 on the player's ship (here LASER_BURST_1 with its power set to 0): powered with no bar of the weapon
  *   system (requiredPower 0), it charges with the system at 0 bars; under Hyperspace its volley stays queued until the
  *   system gets a bar, as WeaponSystem::GetPreparedProjectile (1.6.14 0x636a10) takes no shot while the system is not
  *   Functioning.
  * - ProcessAugmentBlueprint (1.6.14 0x602430), ProcessSystemBlueprint (1.6.9 0x5e5470), Description (0x7239e0): cost 0,
- *   stacking false, start and max power 0, no upgrade costs, where we threw on the missing tag.
+ *   stacking false, start and max power 0, no upgrade costs.
  */
 internal object GameplayParityPsB3Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -97,8 +97,8 @@ internal object GameplayParityPsB3Checks {
 
     private fun weaponWithoutPower(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
-        // No `<short>` / `<title>`: the Description constructor's empty texts (the weapon box shows no name; 1.6.14
-        // capture ps-b3-van b3v-arm, DRONE_LASER)
+        // No `<short>` / `<title>`: the Description constructor's empty texts (the weapon box shows no name, as 1.6.14's
+        // DRONE_LASER does)
         val bare = LaserBlueprint(bp("weaponBlueprint", "PSB3_W_BARE", "type" to "LASER"))
         check(bare.translateShort(state) == "" && bare.translateTitle(state) == "") {
             "a weapon without <short>/<title> is named '${bare.translateShort(state)}'/'${bare.translateTitle(state)}', native empty"
@@ -140,8 +140,8 @@ internal object GameplayParityPsB3Checks {
             if (hs) check(left == 0 && queued.hsQueuedShots > 0) {
                 "the volley at 0 bars: $left shots left, ${queued.hsQueuedShots} queued; native held (0 left, queued)"
             }
-            // Another weapon powered in the second slot gives the weapon system a bar, as the oracle's
-            // ForceIncreasePower(1) did: the held volley leaves. (Its own blueprint: the first laser keeps power 0.)
+            // Another weapon powered in the second slot gives the weapon system a bar, as
+            // ForceIncreasePower(1) does: the held volley leaves. (Its own blueprint: the first laser keeps power 0.)
             if (hs) check(laser.isPowered && queued.hsQueuedShots > 0) { "the held laser lost its power or its volley" }
             val second = (state.blueprintManager["LASER_BURST_2"] as AbstractWeaponBlueprint).buildInstance(player)
             player.hardpoints[1].weapon = second
@@ -160,10 +160,10 @@ internal object GameplayParityPsB3Checks {
     }
 
     /**
-     * B3b (O-B3-1): under Hyperspace a race hyperspace.xml leaves out (Multiverse: energy) gets a default definition the
+     * Under Hyperspace a race hyperspace.xml leaves out (Multiverse: energy) gets a default definition the
      * first time CustomCrewManager::GetDefinition is asked for it, which CrewMemberFactory::OnLoop does right after a new
      * crew member (CustomCrew.cpp:6454-6463). So only the first such Zoltan is an EnergyAlien (70 health, a bonus bar);
-     * every later one is a plain crew member of the default definition (100 health, no power). HS oracle ps-b3-zw/zx:
+     * every later one is a plain crew member of the default definition (100 health, no power). In HS,
      * ZOLTAN_BOMBER's three Zoltans 70/P, 100/p, 100/p and its shields and weapons on reactor bars only.
      */
     private fun zoltanRegistry(main: MainGame, container: GameContainer): String {
@@ -198,9 +198,9 @@ internal object GameplayParityPsB3Checks {
     }
 
     /**
-     * B3b: a destroyed ship's weapons and drones go off but their systems keep the bars (WeaponSystem::ShipDestroyed
+     * A destroyed ship's weapons and drones go off but their systems keep the bars (WeaponSystem::ShipDestroyed
      * 1.6.9 0x60f670, DroneSystem::ShipDestroyed 0x611590, from ShipManager::OnLoop 0x4a05b0 every frame the hull is
-     * below 1). HS oracle ps-b3-wk: AUTO_ASSAULT's weapons keep 4 bars and its drones 4, every weapon and drone unpowered,
+     * below 1). In HS, AUTO_ASSAULT's weapons keep 4 bars and its drones 4, every weapon and drone unpowered,
      * a deployed drone stays out.
      */
     private fun wreck(main: MainGame, container: GameContainer): String {
@@ -247,9 +247,9 @@ internal object GameplayParityPsB3Checks {
     }
 
     /**
-     * B3b (b1k): a destroyed flagship's artillery loses its power. ShipAI::OnLoop (1.6.9 0x6012e0) treats a ship whose
+     * A destroyed flagship's artillery loses its power. ShipAI::OnLoop (1.6.9 0x6012e0) treats a ship whose
      * hull is below 1 as not hostile and calls CombatAI::DeactiveWeapons (0x605f40), which takes every artillery
-     * system's bars with ForceDecreasePower(1) until it fails. HS oracle ps-b3-flag: each stage's four (stage 3 two)
+     * system's bars with ForceDecreasePower(1) until it fails. In HS, each stage's four (stage 3 two)
      * artillery go from 3 bars to 0, the reactor 12 (6) bars freer; the other systems keep theirs.
      */
     private fun flagshipWreck(main: MainGame, container: GameContainer): String {

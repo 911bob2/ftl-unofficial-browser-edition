@@ -14,7 +14,7 @@ import xyz.znix.xftl.sector.Beacon
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Parity sweep W5 (hazards, environments and the scene). Every mode (vanilla, F2, F3):
+ * Hazards, environments and the scene, in every mode:
  * - pulsar timer: SpaceManager::SetPulsarLevel (1.6.14 0x418f70) runs TimerHelper::ResetMinMax(11000, 18000) and
  *   Start(-1) (0x5cb0b0): the first goal is `(random32() % 7000 + 11000) / 1000` seconds on the global stream, and every
  *   goal TimerHelper::Done (0x5cb200) draws when it loops is a whole number of milliseconds in 11..18 s.
@@ -22,11 +22,11 @@ import xyz.znix.xftl.sys.GameContainer
  *   bJumping is set (GetIsJumping); a flare or a pulse during the jump-out leaves the jumping ship alone.
  * - the scene under a hazard: SpaceManager::OnRenderBackground (0x4194c0) draws the beacon's backdrop under the sun and
  *   the asteroids (only SetPulsarLevel switches it to the dull star field); OnRenderForeground (0x419e30) draws the
- *   planet at an asteroid field (HS oracle wp6-map-env e03-stack), the sun or the pulsar in its place, and the fleet
+ *   planet at an asteroid field (in HS too), the sun or the pulsar in its place, and the fleet
  *   under every one; while a nebula is up only its clouds are drawn (Hyperspace's stacked hazards).
  * - a return to a beacon: WorldManager::ClearLocation (0x614d00) clears the ship's statuses (0x49e2b0) and
  *   LocationEvent::ClearEvent (0x6119f0) empties the event's, giving a nebula its GetNebulaEffect back (exe data
- *   0x8848f0: sensors limited to 0, both ships). Native ps-w5-van w5-rev / w5-rev2: back at a cleared nebula the sensors
+ *   0x8848f0: sensors limited to 0, both ships). Natively, back at a cleared nebula the sensors
  *   are capped again; back where an event limited systems, the limits are gone.
  */
 internal object GameplayParityPsW5Checks {

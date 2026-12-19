@@ -1,15 +1,15 @@
 /*
  * io, os, debug and package/require for mod scripts (hslibs.h). The original Hyperspace 1.23.2 gives scripts every
- * Lua 5.3 library on the player's machine (oracle session ps-m1b-libs, probe tools/hs-oracle/tracer/data/hs_oracle/ps-m1b.lua):
- * files in the game's folder, a shell, the environment. Here the same functions run on a private file system:
+ * Lua 5.3 library on the player's machine: files in the game's folder, a shell, the environment. Here the same
+ * functions run on a private file system:
  *
  *  - Files: one folder per account on this device, shared by every mod like the original's game folder, kept by the
  *    host (IndexedDB in the browser, the app's private storage on Android) and capped at VFS_CAP bytes; a write past
  *    the cap fails as on a full disk ("No space left on device"). Names follow Windows: case-insensitive, '/' and '\'
  *    both separate, trailing dots and spaces dropped, <>:"|?* invalid. The folder has no subfolders, so a path with one
  *    is "No such file or directory", as natively for a folder that is not there. Absolute paths and '..' above the
- *    folder are "Permission denied". Open files cannot be removed or renamed (Windows, oracle rows remove-open,
- *    rename-open); rename onto an existing name is "File exists" (Windows). No CRLF translation (see docs/HS_LUA.md).
+ *    folder are "Permission denied". Open files cannot be removed or renamed (Windows, as in the
+ *    original); rename onto an existing name is "File exists" (Windows). No CRLF translation (see docs/HS_LUA.md).
  *  - Programs: no shell, as Lua built for a system without one: os.execute() is false, os.execute(cmd) fails with
  *    errno ENOENT, io.popen raises "'popen' not supported". os.getenv is nil. os.tmpname returns a name of the shape the
  *    original's msvcrt tmpnam gives ("\sXX.", in the root of the drive), which cannot be opened here either.
@@ -53,7 +53,7 @@ IMPORT(tzoffset) extern int js_tzoffset(double t);                      /* minut
 IMPORT(tzname) extern int js_tzname(int isdst, char *buf, int cap);     /* the local zone's name; its length */
 extern char *hs_sbuf(void);
 
-/* errno as msvcrt numbers it (oracle rows: 2, 13, 17, 22, 28), on every build: wasm's C library numbers them as WASI does.
+/* errno as msvcrt numbers it (the original's values: 2, 13, 17, 22, 28), on every build: wasm's C library numbers them as WASI does.
  * Lua reads errno through luaL_fileresult; hs-lauxlib.c and hs-liolib.c print it with hs_strerror. */
 #define W_ENOENT 2
 #define W_ENOMEM 12
@@ -170,7 +170,7 @@ static int vfs_resize(VNode *n, size_t len) {   /* 0, or W_ENOSPC */
 /* ---------------------------------------------------------------- the file streams */
 typedef struct { VNode *n; long long pos; int rd, wr, app, std; } VFile;
 static long long vf_read(VFile *f, char *buf, size_t size) {
-  if (!f->rd || !f->n) return 0;                  /* a write-only file reads as at its end (msvcrt, oracle read-on-w) */
+  if (!f->rd || !f->n) return 0;                  /* a write-only file reads as at its end (msvcrt, as in the original) */
   VNode *n = f->n;
   if (f->pos >= (long long)n->len) return 0;
   size_t k = n->len - (size_t)f->pos; if (k > size) k = size;
@@ -180,7 +180,7 @@ static long long vf_read(VFile *f, char *buf, size_t size) {
 static void std_write(int which, const char *buf, size_t size);
 static long long vf_write(VFile *f, const char *buf, size_t size) {
   if (f->std) { std_write(f->std, buf, size); return (long long)size; }
-  if (!f->wr || !f->n) return (long long)size;   /* a read-only file takes writes and keeps nothing (msvcrt, oracle write-on-r) */
+  if (!f->wr || !f->n) return (long long)size;   /* a read-only file takes writes and keeps nothing (msvcrt, as in the original) */
   VNode *n = f->n;
   if (f->app) f->pos = (long long)n->len;
   size_t end = (size_t)f->pos + size;
@@ -292,7 +292,7 @@ FILE *hs_fopen(const char *path, const char *mode) {
 #endif
   char name[VFS_NAME_MAX + 1]; int root, e = vfs_norm(path, name, &root);
   if (e) { errno = e; return NULL; }
-  if (root) { errno = W_EACCES; return NULL; }   /* the folder itself (Windows, oracle io.open-dir) */
+  if (root) { errno = W_EACCES; return NULL; }   /* the folder itself (Windows, as in the original) */
   char m = mode[0]; int plus = strchr(mode, '+') != NULL;
   VNode *n = vfs_find(name);
   if (!n) {
@@ -524,7 +524,7 @@ static void split_local(long long t, struct tm *tm) {
   split_utc(t + (long long)off * 60, tm);
   tm->tm_isdst = off > std_offset(t);
 }
-/* msvcrt's 32-bit time_t: localtime and gmtime fail before 1970 (oracle date-neg); Lua checks the upper end */
+/* msvcrt's 32-bit time_t: localtime and gmtime fail before 1970 (as in the original); Lua checks the upper end */
 static struct tm *hs_gmtime(long long t, struct tm *tm) { if (t < 0) return NULL; split_utc(t, tm); return tm; }
 static struct tm *hs_localtime(long long t, struct tm *tm) { if (t < 0) return NULL; split_local(t, tm); return tm; }
 static long long hs_mktime(struct tm *tm) {   /* fields may be out of range; normalised on return */
@@ -540,7 +540,7 @@ static long long hs_mktime(struct tm *tm) {   /* fields may be out of range; nor
 
 #define SIZETIMEFMT 250
 #define L_MAXDATEFIELD (INT_MAX / 2)
-/* the Windows build's options (loslib.c L_STRFTIMEWIN; oracle date-bad rows) */
+/* the Windows build's options (loslib.c L_STRFTIMEWIN; as in the original) */
 #define LUA_STRFTIMEOPTIONS "aAbBcdHIjmMpSUwWxXyYzZ%" "||" "#c#x#d#H#I#j#m#M#S#U#w#W#y#Y"
 static void setfield(lua_State *L, const char *key, int value) { lua_pushinteger(L, value); lua_setfield(L, -2, key); }
 static void setboolfield(lua_State *L, const char *key, int value) { if (value < 0) return; lua_pushboolean(L, value); lua_setfield(L, -2, key); }
@@ -614,7 +614,7 @@ static size_t win_strftime(char *out, size_t max, const char *cc, const struct t
     case 'W': n = NUM((tm->tm_yday + 7 - (tm->tm_wday + 6) % 7) / 7, 2); break;
     case 'y': n = NUM((tm->tm_year + 1900) % 100, 2); break;
     case 'Y': n = snprintf(out, max, "%d", tm->tm_year + 1900); break;
-    case 'z': case 'Z': {   /* msvcrt: the zone's name for both (oracle: "Greenwich Standard Time" under Wine) */
+    case 'z': case 'Z': {   /* msvcrt: the zone's name for both (as in the original, e.g. "Greenwich Standard Time") */
       int k = js_tzname(tm->tm_isdst > 0, tz, (int)sizeof tz - 1);
       if (k < 0) k = 0;
       if (k > (int)sizeof tz - 1) k = (int)sizeof tz - 1;
@@ -629,7 +629,7 @@ static size_t win_strftime(char *out, size_t max, const char *cc, const struct t
 }
 static long long l_checktime(lua_State *L, int arg) {
   lua_Integer t = luaL_checkinteger(L, arg);
-  luaL_argcheck(L, t >= INT32_MIN && t <= INT32_MAX, arg, "time out-of-bounds");   /* 32-bit time_t (oracle date-3000) */
+  luaL_argcheck(L, t >= INT32_MIN && t <= INT32_MAX, arg, "time out-of-bounds");   /* 32-bit time_t, as in the original */
   return (long long)t;
 }
 static int os_date(lua_State *L) {
@@ -718,7 +718,7 @@ static int vfs_remove(const char *path) {
   if (root) return W_EACCES;
   VNode *n = vfs_find(name);
   if (!n) return W_ENOENT;
-  if (n->open) return W_EACCES;   /* Windows keeps an open file (oracle remove-open) */
+  if (n->open) return W_EACCES;   /* Windows keeps an open file, as in the original */
   vfs_unlist(n); gone_add(n->name); vfs_free(n);
   return 0;
 }
@@ -732,7 +732,7 @@ static int vfs_rename(const char *from, const char *to) {
   if ((e = vfs_norm(to, b, &rb))) return e;
   if (rb) return W_EACCES;
   VNode *m = vfs_find(b);
-  if (m && m != n) return W_EEXIST;   /* Windows' rename does not replace (oracle rename-onto) */
+  if (m && m != n) return W_EEXIST;   /* Windows' rename does not replace, as in the original */
   char *nn = strdup(b), *nk = strdup(b);
   if (!nn || !nk) { free(nn); free(nk); return W_ENOSPC; }
   key_of(b, nk);
@@ -771,7 +771,7 @@ static int os_tmpname(lua_State *L) {
     return 1;
   }
 #endif
-  /* msvcrt's tmpnam: "\s" + letters + "." in the root of the drive (oracle tmpname: "\www.", not writable there) */
+  /* msvcrt's tmpnam: "\s" + letters + "." in the root of the drive (the original gives "\www.", not writable there) */
   static const char *b32 = "0123456789abcdefghijklmnopqrstuv";
   int c = ++tmpCount;
   char name[16];
@@ -801,7 +801,7 @@ static int open_os(lua_State *L) {
 
 /* ================================================================ package */
 #define PATH_SEP ';'
-/* package.path, cpath and config of the original's Windows build (oracle package.*), the game folder '!' as '.' */
+/* package.path, cpath and config of the original's Windows build (as the original reports them), the game folder '!' as '.' */
 static const char *const PKG_PATH = ".\\lua\\?.lua;.\\lua\\?\\init.lua;.\\?.lua;.\\?\\init.lua;.\\..\\share\\lua\\5.3\\?.lua;.\\..\\share\\lua\\5.3\\?\\init.lua;.\\?.lua;.\\?\\init.lua";
 static const char *const PKG_CPATH = ".\\?.dll;.\\..\\lib\\lua\\5.3\\?.dll;.\\loadall.dll;.\\?.dll";
 static const char *const PKG_CONFIG = "\\\n;\n?\n!\n-\n";

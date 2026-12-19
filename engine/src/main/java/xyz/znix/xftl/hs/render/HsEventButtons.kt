@@ -70,7 +70,7 @@ object HsEventButtons {
     // ---- the run's buttons (EventButtonManager::buttons) ----
     private val buttons = ArrayList<Def>()
 
-    /** The name of the last button clicked (for the debug probes). */
+    /** The name of the last button clicked (for diagnostics). */
     @JvmField var lastClicked: String? = null
 
     /** Changes whenever the button list does; PlayerShipUI rebuilds its top bar when it differs. */
@@ -172,9 +172,9 @@ object HsEventButtons {
     // nothing, in SPAWN_STORAGE, an event nothing loads). The save also keeps name, location and image, for a mod list
     // that changed: loading takes the definition at the index when those match (EventButtonManager::Load), else the first
     // matching all three, else the index if its name matches, else the name.
-    // Saves of 2.0.1 kept only index and name and loaded by the name, which is the last definition parsed (Multiverse's
-    // SPAWN_STORAGE one), and a run saved again kept that one. A loaded button that draws nothing (no image, no text) while
-    // another definition of its name does is that substitution, never a native run's: it gets the first that draws.
+    // A 2.0.1 save holds only index and name, so it (and a run saved again from it) can name the last definition parsed
+    // (Multiverse's SPAWN_STORAGE one). A loaded button that draws nothing (no image, no text) while another definition of
+    // its name does gets the first that draws.
     @JvmStatic
     fun write(elem: Element) {
         for (b in buttons) elem.addContent(Element("b").setAttribute("idx", b.idx.toString()).setAttribute("name", b.name)
@@ -406,7 +406,7 @@ object HsEventButtons {
 
         override fun click(button: Int) {
             if (button != Input.MOUSE_LEFT_BUTTON) return
-            // CommandGui::LButtonDown: queue the event (todo in HS: seeded), drop a once button
+            // CommandGui::LButtonDown: queue the event (Hyperspace leaves its seeding as a to-do), drop a once button
             HsEvents.eventQueue.addLast(EventQueueEvent(def.event, "", -1))
             lastClicked = def.name
             if (def.once) { buttons.remove(def); version++ }

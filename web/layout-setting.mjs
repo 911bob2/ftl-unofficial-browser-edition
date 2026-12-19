@@ -1,4 +1,4 @@
-// The game bar's Layout (docs/HUD_LAYOUT.md): Original (the game's 16:9 picture, as it always was), Wide (the whole
+// The game bar's Layout (docs/HUD_LAYOUT.md): Original (the game's 16:9 picture), Wide (the whole
 // window, the controls at its edges and corners, the ships apart) or Custom (the whole window, the controls where the
 // player put them with Arrange). A setting of this browser (localStorage), like Pinch to zoom; a change reaches the
 // running game at once. The engine keeps the layout (HudLayout); Arrange opens its arranger on the ship screen.
@@ -72,7 +72,7 @@ export function initLayoutSetting({$,getEngine}){
   window.ftlHudLayoutSaved=text=>{const s=readStore();s.mode='custom';if(setup!=null)s.setups={...s.setups,[setup]:clip(text)};writeStore(s);render();};
   window.ftlHudLayoutSetup=()=>setup;
   // Wide and Custom: the canvas fills what the window shows below the game bar, down to the page's bottom padding, so the
-  // game needs no scrolling (fullscreen: the whole screen, as before).
+  // game needs no scrolling (fullscreen: the whole screen, as without the setting).
   function fitHeight(){
     const barH=container.classList.contains('header-hidden')?0:bar.offsetHeight;
     container.style.setProperty('--gamebar-h',barH+'px');

@@ -254,7 +254,7 @@ object HsSystems {
         ensure()
         if (id == SYS_TEMPORAL) return "temporal"
         if (id >= SYS_CUSTOM_FIRST) return customNames.getOrNull(id - SYS_CUSTOM_FIRST) ?: "invalid system id"
-        // the native SystemIdToName's default (oracle sweep-world-ex1 sysname rows: -1 and unused ids)
+        // the native SystemIdToName's default (in the original: -1 and unused ids)
         if (id == 17) return "reactor"
         return VANILLA_IDS.getOrNull(id) ?: "invalid system id"
     }

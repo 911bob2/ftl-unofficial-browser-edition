@@ -29,12 +29,12 @@ object HsFlow {
         fun hsUpdateLocation(event: CreatedEvent)
     }
 
-    /** Diagnostics (hs-events probe): each random load-list pick (state before the draw, value, candidates). */
+    /** Diagnostics: each random load-list pick (state before the draw, value, candidates). */
     @JvmField var listTrace: ((String) -> Unit)? = null
 
     /**
-     * Diagnostics (r8 resync, null in production): replaces the index of an unseeded load-list pick. Arguments: candidate
-     * names, our index, whether the draw followed unpaused frames since the last reseed (the original draws from the same
+     * A hook for the port's checks (null in normal play): replaces the index of an unseeded load-list pick. Arguments:
+     * candidate names, our index, whether the draw followed unpaused frames since the stream was last seeded (the original draws from the same
      * stream in real-time frames, so the pick is time dependent there).
      */
     @JvmField var steerPick: ((List<String>, Int, Boolean) -> Int)? = null
@@ -219,17 +219,17 @@ object HsFlow {
     class BoxChoice(val choice: CreatedChoice, val type: Int)
 
     /**
+     * Diagnostics: every choice box as it is made (Hyperspace's POST_CREATE_CHOICEBOX); [choices] null for an event
+     * without text (no box in our window, HS's box shows only "Continue...").
+     */
+    @JvmField var boxListener: ((InGameState, CreatedEvent, List<BoxChoice>?) -> Unit)? = null
+
+    /**
      * WorldManager::CreateChoiceBox's choice list (0x616680) under HS: a choice with a req is kept only while
      * HasEquipment (with the advanced checks and the event's checkCargo) is within [lvl, max_lvl]; of a max_group the
      * kept choice with the strictly highest lvl survives and the groups move to the end in ascending group order;
      * req choices are blue (unless blue="false"), and a choice whose event fails CheckRequirements is greyed.
      */
-    /**
-     * Diagnostics: every choice box as it is made (the tracer's POST_CREATE_CHOICEBOX); [choices] null for an event
-     * without text (no box in our window, HS's box shows only "Continue...").
-     */
-    @JvmField var boxListener: ((InGameState, CreatedEvent, List<BoxChoice>?) -> Unit)? = null
-
     fun choiceBox(game: InGameState, event: CreatedEvent): List<BoxChoice> {
         val parser = parser(game)
         val custom = customFor(game, event)
@@ -526,10 +526,9 @@ object HsFlow {
         if (custom.replaceSectorTarget.isNotEmpty()) replaceSector(game, custom.replaceSectorTarget, custom.replaceSectorList)
     }
 
-    /** `<transformRace>`: the crew pick's draws (HsCrew.transformRacePick); the transformation is not ported. */
     /**
      * ModifyResources' `<transformRace>` (playerCrew > 0): the crew pick (HsCrew.transformRacePick), then
-     * GetCrewBlueprint(to) (drawn even when FindCrew finds nobody) and the transformation (statcrew's
+     * GetCrewBlueprint(to) (drawn even when FindCrew finds nobody) and the transformation (the stat/crew code's
      * HsCrewContent.eventTransformRace: originalRace, CrewMember_Extend::TransformRace).
      */
     private fun transformRace(game: InGameState, custom: CustomEvent, @Suppress("UNUSED_PARAMETER") where: String) {
@@ -598,7 +597,7 @@ object HsFlow {
             HsEvents.eventQueue.removeFirstOrNull()
             if (choiceBoxOpen()) return
         }
-        // StarMap::waiting (the out-of-fuel wait) is not modelled: the engine has no such timer running here.
+        // HS also skips TriggerCheck while StarMap::waiting runs (the out-of-fuel wait, JumpWindow.isWaiting); this check does not test it.
         if (game.player != null && !game.isPlayerJumping) HsTriggeredEvents.triggerCheck(game, host, choiceBoxOpen)
     }
 

@@ -26,8 +26,8 @@ const selected=(process.env.MENU_BROWSERS??'Chromium,Firefox').split(',');
 for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['Firefox',firefox,{}]].filter(([name])=>selected.includes(name))){
  const browser=withOnboarding(await type.launch({headless:!(name==='Firefox'&&process.env.RUNNER_FIREFOX_WINDOWED==='1'),...options}),origin),page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
  page.setDefaultTimeout(20000);page.on('pageerror',error=>errors.push(error.message));
- // A player's browser: no navigator.webdriver, so the engine's first start would show the language list (2.0.1 failed
- // Menu & jump warnings and Tutorial isolation there; the Tests page now marks its runs, window.ftlTestRuns).
+ // A player's browser: no navigator.webdriver, so the engine's first start would show the language list; the Tests page
+ // marks its runs (window.ftlTestRuns).
  await page.addInitScript(()=>Object.defineProperty(Navigator.prototype,'webdriver',{get:()=>false,configurable:true}));
  const pass=label=>{checks.push(name+': '+label);console.log('PASS '+name+': '+label);};
  try{

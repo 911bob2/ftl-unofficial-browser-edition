@@ -70,7 +70,7 @@ object HsShipIcons {
         for (n in st.shipIcons) c.defs[n]?.let { out += it }
         val shipId = if (ship.isPlayerShip) 0 else 1
         // UpdateAugments walks ShipInfo::augList (a std::map: hidden ones as "HIDDEN <name>", sorted with the prefix)
-        // into the std::unordered_map augListWithHidden and lists the icons in that map's order (oracle r3-flag1:
+        // into the std::unordered_map augListWithHidden and lists the icons in that map's order (as in the original:
         // the flagship's icons).
         val raw = java.util.TreeMap<String, Int>()
         for (a in ship.augments) raw[a.name] = (raw[a.name] ?: 0) + 1

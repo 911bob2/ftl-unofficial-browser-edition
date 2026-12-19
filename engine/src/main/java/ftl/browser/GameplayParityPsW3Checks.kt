@@ -7,14 +7,13 @@ import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 
 /**
- * Parity sweep W3 (stores, upgrades, equipment and augments): rule checks for what the sweep fixed.
+ * Store, upgrade, equipment and augment rule checks.
  * - CreateChoiceBox (1.6.14 0x616680) with ShipObject::HasEquipment (0x46d350): a choice's req counts the equipment
- *   list (each weapon, drone and augment once, never the cargo hold) between lvl and max_lvl; 1.6.14 session
- *   ps-w3-van w3v-req-cargo / w3v-req-slot (BOMB_FIRE in the hold: QUEST_CREWDEAD_START_2 without its BOMB_FIRE choice).
+ *   list (each weapon, drone and augment once, never the cargo hold) between lvl and max_lvl (in 1.6.14
+ *   BOMB_FIRE in the hold: QUEST_CREWDEAD_START_2 without its BOMB_FIRE choice).
  * - SystemStoreBox::Activate (1.6.14 0x519250): the vanilla store asks before a medical system replaces the other and
- *   before a main system takes the eighth slot; ps-w3-van w3v-confirm.
- * - WeaponSystem::RemoveWeapon: a weapon dragged from its slot to the hold leaves no gap, the weapons after it move up
- *   (ps-w3-van w3v-equip e-3-to-hold).
+ *   before a main system takes the eighth slot.
+ * - WeaponSystem::RemoveWeapon: a weapon dragged from its slot to the hold leaves no gap, the weapons after it move up.
  */
 internal object GameplayParityPsW3Checks {
     fun run(main: MainGame, container: GameContainer): String {
@@ -106,7 +105,7 @@ internal object GameplayParityPsW3Checks {
         check(window.diagnosticConfirmKey == "confirm_buy_clonebay" && ship.scrap == 500 && ship.systems.none { it.codename == "clonebay" }) {
             "Clone bay over the medbay: confirm ${window.diagnosticConfirmKey}, scrap ${ship.scrap} (native: asks first)"
         }
-        // Escape over the confirm closes the store, nothing bought (ps-w3-van w3v-confirm c-after-escape).
+        // Escape over the confirm closes the store, nothing bought (as in 1.6.14).
         window.onTextInput(xyz.znix.xftl.sys.Input.KEY_ESCAPE, 27.toChar()) // the key reaches the window first
         check(closed && window.diagnosticConfirmKey == null && ship.scrap == 500 && ship.systems.none { it.codename == "clonebay" }) {
             "Escape over the confirm: store closed $closed, confirm ${window.diagnosticConfirmKey}, scrap ${ship.scrap}"

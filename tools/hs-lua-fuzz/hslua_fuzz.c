@@ -280,7 +280,7 @@ static void push_odd_value(void) {
     case 4: n_pushboolean(rnd() & 1); break;
     case 5: { int n = odd_text(); n_pushstring(scratch, n); break; }
     case 6: {
-      /* The engine builds no tables today (LuaJs.newtable has no caller); a failed one leaves nil, which rawseti cannot take. */
+      /* The engine builds no tables (LuaJs.newtable has no engine caller); a failed one leaves nil, which rawseti cannot take. */
       n_newtable();
       if (hs_type(-1) != LUA_TTABLE) break;
       n_pushnumber(odd_number()); n_rawseti(-2, 1); n_pushboolean(1); n_setfield(-2, "ok", 2);

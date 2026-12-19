@@ -1,6 +1,6 @@
-// Lua's io, os, debug and package/require in the Hyperspace runtime (sweep M1b, docs/HS_LUA.md "Files, programs and the
-// sandbox") against the original Hyperspace 1.23.2: the probe tools/hs-oracle/tracer/data/hs_oracle/ps-m1b.lua runs here as
-// it ran in the HS oracle (session ps-m1b-libs; its rows are libs-native.txt). Every row is the original's or the
+// Lua's io, os, debug and package/require in the Hyperspace runtime (docs/HS_LUA.md "Files, programs and the
+// sandbox") against the original Hyperspace 1.23.2: a test script runs here, and libs-native.txt holds the
+// original's value for each of its cases. Every row is the original's or the
 // sandbox's value listed in SANDBOX with its reason. Then the sandbox's own checks: no path out of the private folder,
 // no shell, the size cap, the instruction cap with a script's debug hooks, the debug library's limits, os.exit, and the
 // folder kept across sessions. Run: node tests/hs-lua/libs.mjs   (TZ is set to UTC for the date rows)
@@ -11,8 +11,8 @@ import {fileURLToPath} from 'node:url';
 import {createRuntime} from './mock-host.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const PROBE_NAME = 'data/hs_oracle/ps-m1b.lua';
-const probe = fs.readFileSync(here + '../../tools/hs-oracle/tracer/data/hs_oracle/ps-m1b.lua', 'utf8');
+const PROBE_NAME = 'data/libs-probe.lua';
+const probe = fs.readFileSync(here + 'libs-probe.lua', 'utf8');
 const native = new Map();
 for (const line of fs.readFileSync(here + 'libs-native.txt', 'utf8').split('\n').filter(Boolean)) {
   const key = line.split('|').slice(0, 2).join('|');
@@ -37,8 +37,8 @@ async function runtime(account = 'acc') {
 const lua = (r, code, name = 'test.lua') => r.rt.run(name, code);
 const rowsOf = r => r.logs.filter(l => l[0] === 0 && l[1].startsWith('ROW ')).map(l => l[1].slice(4).replace(/ {4}$/, ''));   // log adds four spaces
 
-// ---------------------------------------------------------------- the probe against the original
-const searched = name => {   // require's message: the Lua paths, then the C paths (the native row stops at HS's log line length)
+// ---------------------------------------------------------------- the rows against the original's values
+const searched = name => {   // require's message: the Lua paths, then the C paths (in full; libs-native.txt's row is shorter)
   const lua = String.raw`.\lua\?.lua;.\lua\?\init.lua;.\?.lua;.\?\init.lua;.\..\share\lua\5.3\?.lua;.\..\share\lua\5.3\?\init.lua;.\?.lua;.\?\init.lua`.split(';');
   const c = String.raw`.\?.dll;.\..\lib\lua\5.3\?.dll;.\loadall.dll;.\?.dll`.split(';');
   return `lb|require-missing|err|module '${name}' not found:\\n\tno field package.preload['${name}']` + [...lua, ...c].map(t => `\\n\tno file '${t.replace('?', name)}'`).join('');
@@ -58,23 +58,23 @@ const SANDBOX = {
   'lb|popen': [`lb|popen|err|[string "${PROBE_NAME}"]:188: 'popen' not supported`, 'no shell'],
   'lb|popen-mode-bad': [`lb|popen-mode-bad|err|[string "${PROBE_NAME}"]:189: 'popen' not supported`, 'no shell'],
   'lb|getenv-path-type': ['lb|getenv-path-type|ok|nil', 'no environment'],
-  // the zone's name (natively Windows' name of the machine's zone; Wine's here)
+  // the zone's name (natively Windows' name of the machine's zone)
   'lb|date-bad %z': [/^lb\|date-bad %z\|ok\|[A-Za-z ]+$/, 'zone name of this machine'],
   'lb|date-bad %Z': [/^lb\|date-bad %Z\|ok\|[A-Za-z ]+$/, 'zone name of this machine'],
-  // package: the game folder is '.', the original's exe folder ('!' in the native rows); C libraries never load
+  // package: the game folder is '.', the original's exe folder ('!' in the original's rows); C libraries never load
   'lb|package.path': ['lb|package.path|.\\lua\\?.lua;.\\lua\\?\\init.lua;.\\?.lua;.\\?\\init.lua;.\\..\\share\\lua\\5.3\\?.lua;.\\..\\share\\lua\\5.3\\?\\init.lua;.\\?.lua;.\\?\\init.lua', 'game folder'],
   'lb|package.cpath': ['lb|package.cpath|.\\?.dll;.\\..\\lib\\lua\\5.3\\?.dll;.\\loadall.dll;.\\?.dll', 'game folder'],
-  'lb|require': ['lb|require|ok|7|ps_m1b_mod|.\\ps_m1b_mod.lua', 'game folder'],
-  'lb|require-missing': [searched('ps_m1b_none'), 'game folder; full message'],
+  'lb|require': ['lb|require|ok|7|libs_probe_mod|.\\libs_probe_mod.lua', 'game folder'],
+  'lb|require-missing': [searched('libs_probe_none'), 'game folder; full message'],
   'lb|require-dotted': [null, 'game folder; full message (checked below)'],
-  'lb|require-error': ['lb|require-error|ok|false|.\\ps_m1b_err.lua:1: in module', 'game folder'],
-  'lb|require-syntax': ["lb|require-syntax|ok|false|error loading module 'ps_m1b_syn' from file '.\\ps_m1b_syn.lua':\\n\t.\\ps_m1b_syn.lua:1: unexpected symbol near '+'", 'game folder'],
-  'lb|require-bytecode': ["lb|require-bytecode|err|error loading module 'ps_m1b_bin' from file '.\\ps_m1b_bin.lua':\\n\tattempt to load a binary chunk (mode is 't')", 'text chunks only (security)'],
-  'lb|loadlib': ['lb|loadlib|ok|nil|The specified module could not be found.\\r\\n|open', "Windows' text (Wine says 'Module not found.')"],
+  'lb|require-error': ['lb|require-error|ok|false|.\\libs_probe_err.lua:1: in module', 'game folder'],
+  'lb|require-syntax': ["lb|require-syntax|ok|false|error loading module 'libs_probe_syn' from file '.\\libs_probe_syn.lua':\\n\t.\\libs_probe_syn.lua:1: unexpected symbol near '+'", 'game folder'],
+  'lb|require-bytecode': ["lb|require-bytecode|err|error loading module 'libs_probe_bin' from file '.\\libs_probe_bin.lua':\\n\tattempt to load a binary chunk (mode is 't')", 'text chunks only (security)'],
+  'lb|loadlib': ['lb|loadlib|ok|nil|The specified module could not be found.\\r\\n|open', "Windows' text"],
   'lb|loadlib-star': ['lb|loadlib-star|ok|nil|The specified module could not be found.\\r\\n|open', "Windows' text"],
   // debug: C functions show no upvalues (the runtime's member tables are upvalues)
   'lb|getupvalue-C': ['lb|getupvalue-C|ok', 'security'],
-  // os.setlocale('') natively switches the C library to the machine's locale (Wine: English_United States.1252); "C" stays here
+  // os.setlocale('') natively switches the C library to the machine's locale; "C" stays here
   'lb|setlocale-empty': ['lb|setlocale-empty|ok|C', 'locale stays C'],
 };
 function compareRows(rows, where) {
@@ -90,8 +90,8 @@ function compareRows(rows, where) {
   }
   for (const key of ours.keys()) if (!native.has(key)) problems.push('only here: ' + key);
   const dotted = ours.get('lb|require-dotted') ?? '';
-  assert.ok(dotted.startsWith("lb|require-dotted|err|module 'ps_m1b_none.sub' not found:\\n\tno field package.preload['ps_m1b_none.sub']\\n\tno file '.\\lua\\ps_m1b_none\\sub.lua'") &&
-    dotted.endsWith("no file '.\\ps_m1b_none.dll'"), 'require of a dotted name: ' + dotted);
+  assert.ok(dotted.startsWith("lb|require-dotted|err|module 'libs_probe_none.sub' not found:\\n\tno field package.preload['libs_probe_none.sub']\\n\tno file '.\\lua\\libs_probe_none\\sub.lua'") &&
+    dotted.endsWith("no file '.\\libs_probe_none.dll'"), 'require of a dotted name: ' + dotted);
   assert.deepEqual(problems, [], 'probe rows');
   console.log(`probe (${where}): ${native.size} rows, ${native.size - Object.keys(SANDBOX).length} as the original, ${Object.keys(SANDBOX).length} the sandbox's`);
 }
@@ -104,7 +104,7 @@ if (process.argv[2] === '--rows') {
 {
   const r = await runtime('probe');
   assert.equal(lua(r, probe, PROBE_NAME), null, 'the probe loads');
-  assert.equal(lua(r, 'PM1B.sink = function(l) log("ROW " .. l) end PM1B.run()', 'run.lua'), null, 'the probe runs');
+  assert.equal(lua(r, 'LIBS_PROBE.sink = function(l) log("ROW " .. l) end LIBS_PROBE.run()', 'run.lua'), null, 'the probe runs');
   compareRows(rowsOf(r), 'wasm');
 }
 

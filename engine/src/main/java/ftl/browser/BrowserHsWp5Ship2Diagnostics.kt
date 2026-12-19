@@ -7,9 +7,9 @@ import xyz.znix.xftl.hs.HS
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * WP5 ship probe part 2 replays (agent C; the oracle's `wp5-ship2.lua`, sessions `wp5-ship2*.json`). The phase runner
- * of [BrowserHsWp5CrewDiagnostics] (agent A) with what these sessions add: the session's difficulty, the `<boss>` node
- * the session appends to hyperspace.xml, a `move` (the oracle's mouse move: the pointer stays there) and a rendered
+ * Ship probe part 2 (an authored Lua script, compared with a recorded run of the original). The phase runner
+ * of [BrowserHsWp5CrewDiagnostics] with what these runs add: the run's difficulty, the probe's `<boss>` node
+ * (parsed as a hyperspace.xml append once the run has started), a `move` (the pointer stays there) and a rendered
  * frame per frame while a pointer is set (tooltips are built while drawing). Diagnostics only.
  *
  * `wp5-ship2 <probe difficulty? ship? prefix?><script/><boss/>?<phase lua frames close reload move/>...</probe>`
@@ -27,7 +27,7 @@ object BrowserHsWp5Ship2Diagnostics {
             main.update(container, 0f)
             (main.currentState as InGameState).shipUI.diagnosticCloseWindow()
             fixture.getChild("boss")?.let { xyz.znix.xftl.hs.ship.HsBoss.diagnosticAppend(it) }
-            // the session's authored data (tracer blueprints.xml.append / events.xml.append nodes the probe uses)
+            // the session's authored data (blueprints.xml.append / events.xml.append nodes the probe uses)
             val state0 = main.currentState as InGameState
             fixture.getChild("blueprints")?.let { b ->
                 val root = org.jdom2.Element("FTL"); for (c in b.children.toList()) root.addContent(c.clone())

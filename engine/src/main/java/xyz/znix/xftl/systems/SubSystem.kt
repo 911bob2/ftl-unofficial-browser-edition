@@ -8,6 +8,16 @@ import xyz.znix.xftl.rendering.Graphics
 abstract class SubSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint) {
     abstract val sortingType: SortingType
 
+    // Hyperspace: powerState.first written by a script holds until the system's next loop sets it again.
+    var hsPowerWrite = 0
+        private set
+    fun hsWritePower(v: Int) { hsPowerWrite = v - undamagedEnergy }
+
+    /** The level a manned sensors or doors system gains (see [effectivePower]; by its crew or by an automated ship). */
+    val manningLevelBonus: Int
+        get() = if ((this is Sensors || this is Doors) && (manningCrew != null || mannedByAutomation) && !damaged &&
+            undamagedEnergy > 0) 1 else 0
+
     /**
      * Get the energy this system is operating at, accounting for
      * the bonus energy from manning it. ShipSystem's effective power
@@ -17,16 +27,6 @@ abstract class SubSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint)
      * (ShipSystem::CheckDlcEnabled, 0x63d530), so a manned piloting or
      * engine system gets nothing extra here.
      */
-    // Hyperspace: powerState.first written by a script holds until the system's next loop sets it again.
-    var hsPowerWrite = 0
-        private set
-    fun hsWritePower(v: Int) { hsPowerWrite = v - undamagedEnergy }
-
-    /** The level a manned sensors or doors system gains (see the comment above; by its crew or by an automated ship). */
-    val manningLevelBonus: Int
-        get() = if ((this is Sensors || this is Doors) && (manningCrew != null || mannedByAutomation) && !damaged &&
-            undamagedEnergy > 0) 1 else 0
-
     open val effectivePower: Int get() = undamagedEnergy + hsPowerWrite + manningLevelBonus
 
     init {
@@ -34,10 +34,10 @@ abstract class SubSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint)
     }
 
     /**
-     * ShipSystem's powered test as the system box makes it (1.6.14 FUN_0063b8a0, RenderSystemSymbol 0x63e030): the
+     * ShipSystem's powered test as the system box makes it (1.6.14 0x0063b8a0, RenderSystemSymbol 0x63e030): the
      * power, bonus and battery power (and a manning boost, which CrewMember's manning step 0x47b190 never gives a
      * capped system). A subsystem without power, such as the sensors under a nebula's cap of 0, has the grey icon and
-     * no crew-slot icon (native 1.6.14 capture ps-b1-van b1v-neb); a power loss also hides the crew slot.
+     * no crew-slot icon (as in native 1.6.14); a power loss also hides the crew slot.
      */
     private val boxPowered: Boolean get() = undamagedEnergy + hsPowerWrite > 0
 
@@ -108,14 +108,14 @@ abstract class SubSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint)
 
     /**
      * The crew-slot bar of the box: on while manned; ion while ionised, or (ShipSystem::RenderPowerBoxes, 1.6.14
-     * FUN_0063c310) while BlockedBoosted(true) blocks a system that BlockedBoosted(false) lets through, that is a
+     * 0x0063c310) while BlockedBoosted(true) blocks a system that BlockedBoosted(false) lets through, that is a
      * powered system under a status cap below its level plus one, such as the sensors capped at their level.
      */
     internal val manningBarName: String
         get() = when {
             isIonised -> "ion"
-            // on with an active-manning level, which an automated ship gives its own systems (native Auto-Cruiser:
-            // sensors and doors lit with no crew aboard, oracle fix-201 f201-auto-10s)
+            // on with an active-manning level, which an automated ship gives its own systems (Multiverse's Auto-Cruiser:
+            // sensors and doors lit with no crew aboard)
             manningCrew != null || mannedByAutomation -> "on"
             statusBlocksBoost(true) -> "ion"
             else -> "off"

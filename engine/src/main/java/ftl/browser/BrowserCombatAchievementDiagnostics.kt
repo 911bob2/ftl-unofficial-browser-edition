@@ -184,7 +184,7 @@ object BrowserCombatAchievementDiagnostics {
         // This deliberately verifies the native predicate's difference from DAT prose.
         state.player.health -= 1
         state = reload(state); state.enemy!!.health = 0
-        check(earned("ACH_FED_PATIENCE")) { "Artillery-only destruction predicate differed from original executable" }
+        check(earned("ACH_FED_PATIENCE")) { "Artillery-only destruction predicate differs from the original" }
         state = reset("PLAYER_SHIP_FED"); spawn(state)
         fire(state.player.systems.filterIsInstance<Artillery>().single().browserWeapon, state.enemy!!)
         fire(equip(state.player, "LASER_BURST_1"), state.enemy!!)

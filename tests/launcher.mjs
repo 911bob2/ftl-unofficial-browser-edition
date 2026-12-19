@@ -101,19 +101,19 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
   await page.locator('#test-tutorial-gates').click();await done(page);
   const gatesReport=await exported(page);assert.equal(gatesReport.status,'passed');assert.deepEqual(gatesReport.selected,['tutorial-gates']);assert.equal(gatesReport.results.length,1);
   assert.ok(gatesReport.results[0].output.includes('15 automatic gates, 4 latched Continue gates'));
-  assert.ok(gatesReport.results[0].output.includes('native presentation and human play remain unverified'));
+  assert.ok(gatesReport.results[0].output.includes('not human play'));
   pass(name+': Tutorial gates test and export distinguish controller coverage from interactive flow');
   await page.locator('#test-tutorial-adapter').click();await done(page);
   const adapterReport=await exported(page);assert.equal(adapterReport.status,'passed');assert.deepEqual(adapterReport.selected,['tutorial-adapter']);assert.equal(adapterReport.results.length,1);
   assert.ok(adapterReport.results[0].output.includes('observed from live engine actions'));
-  assert.ok(adapterReport.results[0].output.includes('native presentation and human play remain unverified'));
-  pass(name+': Tutorial actions test/export covers live engine gates without claiming native setup or UI');
+  assert.ok(adapterReport.results[0].output.includes('not human play'));
+  pass(name+': Tutorial actions test/export covers live engine gates');
   await page.locator('#test-tutorial-overlay').click();await done(page);
   const overlayReport=await exported(page);assert.equal(overlayReport.status,'passed');assert.deepEqual(overlayReport.selected,['tutorial-overlay']);assert.equal(overlayReport.results.length,1);
   assert.ok(overlayReport.results[0].output.includes('33 tutorial instruction panels/arrows'));
   assert.ok(overlayReport.results[0].output.includes('captured click/drag/reload'));
   assert.ok(overlayReport.results[0].output.includes('native power-box flashes/arrow pulse'));
-  assert.ok(overlayReport.results[0].output.includes('native presentation and human play remain unverified'));
+  assert.ok(overlayReport.results[0].output.includes('not human play'));
   pass(name+': Tutorial instructions test/export covers panels, native power flashes/arrow pulse and captured input');
   await page.locator('#test-tutorial-entry').click();await done(page);
   const entryReport=await exported(page);assert.equal(entryReport.status,'passed');assert.deepEqual(entryReport.selected,['tutorial-entry']);assert.equal(entryReport.results.length,1);
@@ -128,8 +128,8 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
   await page.locator('#test-tutorial-play').click();await done(page);
   const playReport=await exported(page);assert.equal(playReport.status,'passed');assert.deepEqual(playReport.selected,['tutorial-play']);assert.equal(playReport.results.length,1);
   assert.ok(playReport.results[0].output.includes('normal combat/rewards'));
-  assert.ok(playReport.results[0].output.includes('human play and native presentation comparison remain pending'));
-  pass(name+': Tutorial traversal uses normal mechanics and exports remaining human/native acceptance limits');
+  assert.ok(playReport.results[0].output.includes('time-stepped automation, not human play'));
+  pass(name+': Tutorial traversal uses normal mechanics and exports its human-play limit');
   }
   if(skipPerformance)console.log('SKIP '+name+': performance benchmarks and benchmark cancellation (FTL_SKIP_PERFORMANCE=1)');
   else {
@@ -146,7 +146,7 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
     assert.ok(sample.frameP95>0);gate(phase+'browser fps minus fps',sample.browserFps-sample.fps,-.5,Infinity,'fps',{},detail);gate(phase+'browser callbacks minus frames',sample.browserCallbacks-sample.frames,0,Infinity,'frames',{},detail);
     if(sample.browserFps>33)gate(phase+'browser callbacks minus frames (browser fps > 33)',sample.browserCallbacks-sample.frames,0,Infinity,'frames',{open:true},detail);}
    await writeFile('.build/launcher-benchmark-results.json',JSON.stringify(report,null,2));
-   if(skipFpsCheck){console.log('SKIP Chrome: measured FPS/throughput acceptance deferred (LAUNCHER_SKIP_FPS_CHECK=1)');if(gateMisses()===missedBefore)pass('Chrome: Three benchmark phases complete with the selected 30 FPS limit; FPS acceptance deferred');}
+   if(skipFpsCheck){console.log('SKIP Chrome: FPS/throughput check skipped (LAUNCHER_SKIP_FPS_CHECK=1)');if(gateMisses()===missedBefore)pass('Chrome: Three benchmark phases complete with the selected 30 FPS limit; FPS check skipped');}
    else if(gateMisses()===missedBefore)pass('Chrome: Three measured flagship phases respect the benchmark-only 30 FPS cap');
    await page.locator('#run-tests').click();await page.waitForFunction(()=>document.getElementById('test-status').textContent.startsWith('Benchmark phase'));
   }

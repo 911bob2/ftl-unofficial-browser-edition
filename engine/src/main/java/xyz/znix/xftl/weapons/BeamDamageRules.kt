@@ -1,8 +1,8 @@
 // Collideable::DamageBeam for a ship.
 // Vanilla: native ShipManager::DamageBeam 1.6.14 0x4a9d40 (DamageSystem 0x4a4ab0, hull strike 0x48c750,
 // TranslateToGrid 0x464d30, grid Valid 0x464f00, ResistDamage 0x49c770, CheckCrystalAugment 0x4a5df0).
-// Hyperspace (GPL-3.0-or-later, 1b05a07): CustomCrew.cpp4276-4425 replaces the native body (priority 9990),
-// CustomDamage.cpp139-283 wraps it (DAMAGE_BEAM and the custom-damage effects), and CustomDamage.cpp299
+// Hyperspace (GPL-3.0-or-later, 1b05a07): CustomCrew.cpp:4276-4425 replaces the native body (priority 9990),
+// CustomDamage.cpp:139-283 wraps it (DAMAGE_BEAM and the custom-damage effects), and CustomDamage.cpp:299
 // wraps DamageSystem (DAMAGE_SYSTEM, noSysDamage) over native 1.6.9 ShipManager::DamageSystem 0x4991d0.
 package xyz.znix.xftl.weapons
 
@@ -45,12 +45,12 @@ object BeamDamageRules {
      * Collideable::DamageBeam(current, last, Damage) on a ship. [damage] is passed by value: the callee works on a
      * copy, so a DAMAGE_BEAM callback's edits never reach the caller's object. The result is the native return
      * (vanilla: true on a new room of a hostile ship; Hyperspace: false unless DAMAGE_BEAM pre-empts a NEW_ROOM,
-     * because CustomCrew.cpp4300 shadows the returned variable inside its room block).
+     * because CustomCrew.cpp:4300 shadows the returned variable inside its room block).
      */
     fun damageBeam(ship: Ship, current: FPoint, last: FPoint, damage: Damage): Boolean =
         if (HS.active) hsDamageBeam(ship, current, last, damage.copy()) else body(ship, current, last, damage.copy(), false)
 
-    /** CustomDamage.cpp139: DAMAGE_BEAM may change the hit type (moving `last`) or pre-empt the whole operation. */
+    /** CustomDamage.cpp:139: DAMAGE_BEAM may change the hit type (moving `last`) or pre-empt the whole operation. */
     private fun hsDamageBeam(ship: Ship, current: FPoint, last: FPoint, dmg: Damage): Boolean {
         val grid1 = grid(current)
         val grid2 = grid(last)
@@ -89,7 +89,7 @@ object BeamDamageRules {
         }
         hullResist(ship, location1, location2, dmg)
         val result = body(ship, location1, location2, dmg, true)
-        // CustomDamage.cpp240: crew spawns on a new tile or room, room stat boosts / erosion on a new room,
+        // CustomDamage.cpp:240: crew spawns on a new tile or room, room stat boosts / erosion on a new room,
         // from the original location's grid and room.
         if (type != SAME_TILE) HsDamage.beamHit(ship, room1, ConstPoint(grid1.x * 35 + 17, grid1.y * 35 + 17),
             type == NEW_ROOM, HsDamage.current?.sourceShipId ?: -1)
@@ -221,7 +221,7 @@ object BeamDamageRules {
         return BrowserRandom.nextInt(100) + 1 <= (value * 100).toInt()
     }
 
-    /** Ship::... 0x48c750: hull -= damage for a valid room (no clamp natively; the engine clamps hull to 0..max). */
+    /** The hull strike (0x48c750): hull -= damage for a valid room (no clamp natively; the engine clamps hull to 0..max). */
     private fun strikeHull(ship: Ship, damage: Int) {
         if (ship.sys.debugFlags.noDmg.set || damage == 0) return
         ship.health -= damage

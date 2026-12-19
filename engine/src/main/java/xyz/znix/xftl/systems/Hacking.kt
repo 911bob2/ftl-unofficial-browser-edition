@@ -69,7 +69,7 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     /** HackingSystem::effectTimer second - first: the pulse time left (0 when no pulse); read by Hyperspace's temporal AI. */
     val browserPulseTimeLeft: Float get() = timeRemaining ?: 0f
 
-    /** HackingSystem::effectTimer.second: the running pulse's length, else the length a pulse would have now (oracle: 4 idle). */
+    /** HackingSystem::effectTimer.second: the running pulse's length, else the length a pulse would have now (4 while idle). */
     val browserPulseDuration: Float get() = if (pulseDuration > 0f) pulseDuration else duration
     /** HackingSystem::effectTimer.second: the constructor's 10 until a pulse sets it. */
     val hsEffectSecond: Float get() = if (pulseDuration > 0f) pulseDuration else 10f
@@ -198,10 +198,10 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             else if (ship.sys.shipUI.isSelectingHackingTarget) ship.sys.clickEvent = null
         }
 
-    /** A Lua write of HackingSystem::bHacking (+0x1c0): the pulse flag alone, as the native field. */
     /** HackingSystem::bHacking (+0x1c0): a pulse is on, also while an ion hit holds its lock ([active] is PulseActive). */
     val hsHacking: Boolean get() = timeRemaining != null
 
+    /** A Lua write of HackingSystem::bHacking (+0x1c0): the pulse flag alone, as the native field. */
     fun hsSetHacking(value: Boolean) {
         if (value == hsHacking) return
         timeRemaining = if (value) duration else null
@@ -531,7 +531,7 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         }
 
         // HackBox (constructor 0x004b9e70, OnRender 0x004bba20): until a drone is out (HackingSystem::GetHacking)
-        // the box shows button_hack_base, 11 px below the pulse button's base (as captured), and the
+        // the box shows button_hack_base, 11 px below the pulse button's base (as in the original), and the
         // button_hack_drone button 26 px lower instead of the pulse button.
         private val hackBase = game.getImg("img/systemUI/button_hack_base.png")
         private val droneImages = ButtonImageSet.select2(game, "img/systemUI/button_hack_drone")
@@ -795,7 +795,7 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
          * closest to the target room. The second value is true if that
          * point is in the target room.
          *
-         * See doc/hacking for the logic here.
+         * See upstream xftl's doc/hacking for the logic here.
          */
         private fun scanSide(fromDirection: Direction): Pair<ConstPoint?, Boolean> {
             val rooms = target.ship.rooms

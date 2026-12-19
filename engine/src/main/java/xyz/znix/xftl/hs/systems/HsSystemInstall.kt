@@ -63,11 +63,10 @@ object HsSystemInstall {
         else ship.mainSystems.size < def.systemLimit
     }
 
-    /** getTrueSystemMaxPower: the ship blueprint's `max`, else the system blueprint's maxPower, at least 1. */
     /**
      * getTrueSystemStartPower (CustomSystems.cpp:1175): the template's `power` when above zero, else the system
      * blueprint's startPower, else 1. Hyperspace's AddSystem hook (CustomSystems.cpp:1211-1262) upgrades the new system
-     * (ShipManager::UpgradeSystem, the reactor untouched) until its level reaches it (HS oracle ps-b3-gen: AUTO_ASSAULT's
+     * (ShipManager::UpgradeSystem, the reactor untouched) until its level reaches it (in Hyperspace AUTO_ASSAULT's
      * `power="0"` weapons start at the weapons blueprint's 2).
      */
     @JvmStatic
@@ -76,6 +75,7 @@ object HsSystemInstall {
         return slot.system.startPower.takeIf { it > 0 } ?: 1
     }
 
+    /** getTrueSystemMaxPower: the ship blueprint's `max`, else the system blueprint's maxPower, at least 1. */
     private fun trueMax(slot: SystemInstallConfiguration): Int {
         val max = slot.spec.aiMaxPower
         if (max != null && max > 0) return max
@@ -99,8 +99,8 @@ object HsSystemInstall {
         HsSystemState.deferConstruct { slot.room.setSystem(slot) }
         val system = slot.room.system ?: return null.also { HsSystemState.firePending() }
         // A new oxygen system starts with every room full: the rooms' levels live in the system, and AddSystem
-        // drops the dummy one oxygenWithoutSystem kept (OxygenWithoutSystem.cpp; oracle hg-o2 o2c: 20% rooms read
-        // 100 right after the call).
+        // drops the dummy one oxygenWithoutSystem kept (OxygenWithoutSystem.cpp; as in the original, every
+        // room is full right after the call).
         if (system is xyz.znix.xftl.systems.Oxygen) ship.hsFillOxygen()
         HsSystemBox.systemAdded(ship)
         if (level <= 0) level = trueStartPower(slot)
@@ -113,11 +113,11 @@ object HsSystemInstall {
     }
 
     /**
-     * ShipManager::AddSystem for a type [ship] has already ( and HS's hooks check only that the blueprint
+     * ShipManager::AddSystem for a type [ship] has already (and HS's hooks check only that the blueprint
      * lists it): the shield system pushes the one Shields object into vSystemList again; any other type gets a second
      * object, made at the blueprint's start level (CONSTRUCT_SHIP_SYSTEM, powered as a new system), which systemKey
-     * then names (GetSystem, the bar's box); the first stays in vSystemList with its level and power (oracle
-     * sweep-world-ys2 y-dup: shields twice 2/2, sw_main 1/3 then the new 1/2, GetSystemPower 1, max 2). Returns the
+     * then names (GetSystem, the bar's box); the first stays in vSystemList with its level and power (as in
+     * the original). Returns the
      * system GetSystem now gives.
      */
     @JvmStatic
@@ -166,7 +166,7 @@ object HsSystemInstall {
         if (removed) for (other in ship.systems.filter { it.codename == system.codename && it !== system }) removeOne(ship, other)
         // the native loop also takes the other objects of the type a second AddSystem left in vSystemList
         if (removed) ship.hs?.lua?.ghosts?.removeAll { it.codename == system.codename }
-        // oxygenWithoutSystem: the dummy oxygen system that takes over reads 0% until its first update (oracle hg-o2 o2a)
+        // oxygenWithoutSystem: the dummy oxygen system that takes over reads 0% until its first update (as in the original)
         if (removed && system is xyz.znix.xftl.systems.Oxygen && xyz.znix.xftl.hs.HS.cfg().oxygenWithoutSystem) ship.hsEmptyOxygenTotal()
         // gui->sysControl.CreateSystemBoxes() at the end, whichever ship lost the system (the player's boxes are rebuilt)
         if (removed) xyz.znix.xftl.hs.lua.LuaAdapters.inGame()?.player?.let { HsSystemBox.rebuild(it) }

@@ -1,7 +1,7 @@
 // Loads Multiverse's scripts (hyperspace.xml <scripts> order) into the real runtime against the JS mock host and lists
 // the Hyperspace members they touch while loading that the engine adapters (engine/.../hs/lua/*.kt) do not implement.
-// Mod data is read from outside the repository and never copied:
-//   node tests/hs-lua/mv-load.mjs <MV data dir>   (default .build/hs/extract/mv-5.5.1-data in the coordinator worktree)
+// Mod data is read from the given folder and never copied:
+//   node tests/hs-lua/mv-load.mjs <MV data dir>   (or the MV_DATA environment variable)
 // The mock answers every member leniently (objects are plain JS objects), so this is a guide for which adapters
 // the load path needs, not a check of their behaviour; the browser run (docs/HS_LUA.md) is the real test.
 import fs from 'node:fs';
@@ -10,7 +10,8 @@ import {fileURLToPath} from 'node:url';
 import {createRuntime, attrName, methodName} from './mock-host.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const MV = process.argv[2];
+const MV = process.argv[2] ?? process.env.MV_DATA;
+if (!MV) { console.error('usage: node tests/hs-lua/mv-load.mjs <MV data dir> (or set MV_DATA)'); process.exit(2); }
 const xml = fs.readFileSync(path.join(MV, 'data/hyperspace.xml'), 'utf8');
 const block = xml.slice(xml.indexOf('<scripts>'), xml.indexOf('</scripts>'));
 const scripts = [...block.matchAll(/<script>([^<]+)<\/script>/g)].map(m => m[1].trim());

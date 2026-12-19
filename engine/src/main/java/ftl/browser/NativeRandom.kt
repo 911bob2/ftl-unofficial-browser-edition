@@ -15,7 +15,7 @@ import kotlin.random.Random
  * are overridden to match instead of using Kotlin's rejection sampling.
  *
  * The original draws from one global stream, also used for animations, and
- * reseeds it at every generator (see the project notes). This object is that
+ * reseeds it at every generator. This object is that
  * stream for map, event, ship and reward generation; combat and presentation
  * keep [BrowserRandom] and `VisualRandom`.
  */
@@ -28,9 +28,9 @@ object NativeRandom : Random() {
     @JvmField var trace: ArrayList<Int>? = null
 
     /**
-     * Diagnostics (r8 resync, `BrowserHsFullRunDiagnostics`; [live] stays null and all of this is skipped in production):
+     * Diagnostics (the resync of `BrowserHsFullRunDiagnostics`; [live] stays null and all of this is skipped in production):
      * the original draws from this one stream in real-time frames too (crew animation timers), so a draw taken after
-     * unpaused frames without a reseed in between does not depend on the seeds alone. The harness bumps [liveFrames]
+     * unpaused frames without a reseed in between does not depend on the seeds alone. The probe bumps [liveFrames]
      * per unpaused frame; [live] is told about every reseed and draw.
      */
     interface Live {
@@ -50,7 +50,7 @@ object NativeRandom : Random() {
         live?.onSeed(seed)
     }
 
-    /** Test hook: draws come from this queue first (a native capture's values, see BrowserEngine.sceneReplay). */
+    /** Test hook: draws come from this queue first (fixed values, see BrowserEngine.sceneReplay). */
     @JvmField var replay: IntArray? = null
     private var replayPos = 0
     @JvmStatic fun startReplay(values: IntArray?) { replay = values; replayPos = 0 }
@@ -72,7 +72,7 @@ object NativeRandom : Random() {
         return value
     }
 
-    /** Diagnostics: the stream was set to a known state (the oracle's, at a box): later draws are not live until the next frame. */
+    /** Diagnostics: the stream was set to a known state at a box: later draws are not live until the next frame. */
     @JvmStatic fun markSynced() { seededAtFrame = liveFrames }
 
     /** Diagnostics: true when the next draw would follow unpaused frames since the last reseed or sync. */
@@ -103,7 +103,7 @@ object NativeRandom : Random() {
         if (value != null) state = value.toLong()
     }
 
-    /** Test hook: the next sector map is generated from this layout seed (a native capture's), then it clears. */
+    /** Test hook: the next sector map is generated from this given layout seed, then it clears. */
     @JvmStatic var layoutSeedOverride: Int? = null
 
     /** Use in place of [seed] when a generator needs a throwaway seed (a fresh game or sector). */

@@ -67,7 +67,7 @@ object HsOxygen {
         var leaking = false
 
         // CustomCrew.cpp: every living crewmember of a race with a non-zero OXYGEN_CHANGE_SPEED; the dummy oxygen system
-        // of oxygenWithoutSystem passes the hook's system check too (oracle hg-o2: the orchid's room drains slower)
+        // of oxygenWithoutSystem passes the hook's system check too (in the original the orchid's room drains slower)
         run {
             for (crew in ship.crew.toList()) {
                 if (crew.health <= 0f) continue
@@ -104,7 +104,7 @@ object HsOxygen {
 
     /**
      * The race definition HS reads a crew member's stats from: an HS crew member's, or a crew drone body's
-     * (CrewDrone::_HS_IsAnaerobic and the UpdateEnvironment loop take drones too: oracle sweep-crew4-droneai, MV's
+     * (CrewDrone::_HS_IsAnaerobic and the UpdateEnvironment loop take drones too: in the original MV's
      * roomba empties the room it stands in); null for the engine's own crew classes.
      */
     private fun raceDef(crew: AbstractCrew): xyz.znix.xftl.hs.crew.CrewDefinition? = when (crew) {

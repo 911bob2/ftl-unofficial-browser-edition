@@ -6,10 +6,10 @@ import xyz.znix.xftl.hs.render.HsOverlay
 import xyz.znix.xftl.hs.render.HsTitleScreen
 
 /**
- * Hyperspace render checks and capture helpers (`BrowserEngine.hsRenderProbe(cmd)`), test-only. Commands, separated
+ * Hyperspace render checks and screenshot helpers (`BrowserEngine.hsRenderProbe(cmd)`), test-only. Commands, separated
  * by `;`: `state` (JSON of the render state), `splash:<name>` (force the title splash, for screenshot comparisons
- * with an oracle frame that drew that splash), `altMode:<bool>`, `ftlCharged`, `victory`, `start:<player ship>`, `fight:<enemy blueprint>[,<enemy hull>[,<player ship>]]` (a paused
- * Kestrel fight with that enemy blueprint, for HUD crops against the oracle's combat frames), `menu`, `jump` (the jump-out to the first neighbouring beacon).
+ * with a frame of the original that drew that splash), `altMode:<bool>`, `ftlCharged`, `victory`, `start:<player ship>`, `fight:<enemy blueprint>[,<enemy hull>[,<player ship>]]` (a paused
+ * Kestrel fight with that enemy blueprint, for HUD crops against the original's combat frames), `menu`, `jump` (the jump-out to the first neighbouring beacon).
  */
 object BrowserHsRenderDiagnostics {
     fun run(game: MainGame, container: xyz.znix.xftl.sys.GameContainer, cmd: String): String {
@@ -79,7 +79,7 @@ object BrowserHsRenderDiagnostics {
                     st.shipUI.showGameOverScreen(xyz.znix.xftl.game.GameOverWindow.Outcome.WIN)
                     out += "\"victory\":true"
                 }
-                // append authored nodes to the loaded hyperspace.xml (the oracle session's hs_options "append"), before the game starts
+                // append authored nodes to the loaded hyperspace.xml, before the game starts
                 "hsxml" -> {
                     check(HS.active) { "Hyperspace is not active" }
                     val text = String(BrowserFiles.read(HS.HYPERSPACE_XML), Charsets.UTF_8)
@@ -88,7 +88,7 @@ object BrowserHsRenderDiagnostics {
                     HS.config = xyz.znix.xftl.hs.HsConfig.parse(BrowserXml.parse(merged).rootElement)
                     out += "\"hsxml\":true"
                 }
-                // drop the open event window and pause (the oracle session leaves the beacon with no window)
+                // drop the open event window and pause, so the beacon shows with no window
                 "closewin" -> {
                     val st = game.currentState as xyz.znix.xftl.game.InGameState
                     st.shipUI.diagnosticCloseWindow()
@@ -153,7 +153,7 @@ object BrowserHsRenderDiagnostics {
     }
 
     /**
-     * `flagship[:stage]`: like the oracle's console SECTOR FINAL plus a jump onto the flagship's beacon. From a run in
+     * `flagship[:stage]`: like the console's SECTOR FINAL plus a jump onto the flagship's beacon. From a run in
      * progress, jump to the last stand sector (the sector map's FINAL node), drop its arrival chain, put the flagship
      * at the player's beacon at [arg]'s stage (default 1) and spawn it there; its BOSS_TEXT box stays open.
      */

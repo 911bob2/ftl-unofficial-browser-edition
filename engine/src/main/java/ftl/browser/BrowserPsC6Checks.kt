@@ -10,14 +10,14 @@ import xyz.znix.xftl.hs.crew.luaKill
 import xyz.znix.xftl.hs.crew.toDamage
 
 /**
- * Parity sweep C6 regression checks, run by [BrowserStatCrewDiagnostics] on a Hyperspace ship (the hs-statcrew job):
+ * Crew power checks, run by [BrowserStatCrewDiagnostics] on a Hyperspace ship:
  * one `{"name", "ok", "detail"}` entry each. Every crew member a check adds is removed again.
  */
 object BrowserPsC6Checks {
     private fun q(s: String) = BrowserDebug.quote(s)
 
     /**
-     * C6-C1: a crew power with `<win>true</win>` wins the run on the spot (HS CrewAbilities.cpp ActivatePower:
+     * A crew power with `<win>true</win>` wins the run on the spot (HS CrewAbilities.cpp ActivatePower:
      * StopPlaylist(100), the victory sound, SetVictory, the custom victory type cleared, SetVictoryAchievement, gameover,
      * CommandGui::Victory). Its own run, which it ends: unique_tully's power with win set for the check.
      */
@@ -72,7 +72,7 @@ object BrowserPsC6Checks {
         val rng = BrowserRandom.snapshot()
         val queue = ArrayList(xyz.znix.xftl.hs.events.HsEvents.eventQueue)
         try {
-            // F1: an ability's <event> goes to CustomEventsParser's queue when the power activates
+            // An ability's <event> goes to CustomEventsParser's queue when the power activates
             // (ActivatedPower::ActivatePower: QueueEvent(def->event[ownerShip], -1)); Multiverse's unique_tully.
             check("ability event queued") {
                 if (!CustomCrewManager.isRace("unique_tully")) return@check null // not Multiverse
@@ -88,9 +88,9 @@ object BrowserPsC6Checks {
                     c.removeFromShip()
                 }
             }
-            // F2: a power's room damage on its own ship without shipFriendlyFire hits each crew member of the room with
-            // the whole Damage, (iDamage + persDamage) x 15 (CustomCrew.cpp DamageArea hook, priority 200; oracle
-            // ps-c6-pw dm: damage 1 + persDamage 2 takes an intruder from 100 to 55).
+            // A power's room damage on its own ship without shipFriendlyFire hits each crew member of the room with
+            // the whole Damage, (iDamage + persDamage) x 15 (CustomCrew.cpp DamageArea hook, priority 200; in the original
+            // damage 1 + persDamage 2 takes an intruder from 100 to 55).
             check("own-ship power damage hits crew with iDamage + persDamage") {
                 val x = HsCrew.addCrewMemberFromString(state.player, "C6 dmx", "human", true, 0, true, true)
                 try {
@@ -107,8 +107,8 @@ object BrowserPsC6Checks {
                     room.updateCrewInRoom()
                 }
             }
-            // F3: modifiedChargesPerJump is a float in HS, so the default chargesPerJump 1073741823 adds 2^30 on a jump:
-            // an uncharged power goes from 2147483646 to -1073741826 (CrewMember::_HS_ResetPower; oracle ps-c6-js).
+            // modifiedChargesPerJump is a float in HS, so the default chargesPerJump 1073741823 adds 2^30 on a jump:
+            // an uncharged power goes from 2147483646 to -1073741826 (CrewMember::_HS_ResetPower).
             check("charges per jump as a float") {
                 if (!CustomCrewManager.isRace("unique_tully")) return@check null // not Multiverse
                 val c = HsCrew.addCrewMemberFromString(state.player, "C6 jump", "unique_tully", false, 0, true, true)
@@ -124,8 +124,8 @@ object BrowserPsC6Checks {
                     c.removeFromShip()
                 }
             }
-            // F4: a dying crew member keeps giving its boosts until bDead (StatBoostManager::OnLoop takes !bDead crew,
-            // CrewMember::Functional is !IsDead(), 1.6.9 0x720b00; oracle ps-c6-pw dc). unique_tully: allies in its room
+            // A dying crew member keeps giving its boosts until bDead (StatBoostManager::OnLoop takes !bDead crew,
+            // CrewMember::Functional is !IsDead(), 1.6.9 0x720b00). unique_tully: allies in its room
             // move at 1.25.
             check("a dying crew member's boosts last until bDead") {
                 if (!CustomCrewManager.isRace("unique_tully")) return@check null // not Multiverse
@@ -153,8 +153,8 @@ object BrowserPsC6Checks {
                     xyz.znix.xftl.hs.stat.StatBoostManager.onLoop(state)
                 }
             }
-            // F5: extraConditions idle is !IsBusy() (1.6.9 0x46fa20: no repair target, not fighting, on its slot's spot,
-            // not frozen), so a crew member manning a station is idle (oracle ps-c6-en rc); moving is !AtFinalGoal().
+            // extraConditions idle is !IsBusy() (1.6.9 0x46fa20: no repair target, not fighting, on its slot's spot,
+            // not frozen), so a crew member manning a station is idle (as in the original); moving is !AtFinalGoal().
             check("manning counts as idle") {
                 val c = HsCrew.addCrewMemberFromString(state.player, "C6 idle", "human", false, 7, true, true)
                 try {
@@ -172,7 +172,7 @@ object BrowserPsC6Checks {
                     c.removeFromShip()
                 }
             }
-            // C2's note: Lua CrewMember::Kill ends the crew member's fight (1.6.9 0x4701c0 clears bFighting and the repair
+            // Lua CrewMember::Kill ends the crew member's fight (1.6.9 0x4701c0 clears bFighting and the repair
             // target), so a killed fighter's queued body is saved without a target on a ship that may be gone.
             check("Lua Kill ends the fight") {
                 val c = HsCrew.addCrewMemberFromString(state.player, "C6 kill", "human", false, 7, true, true)

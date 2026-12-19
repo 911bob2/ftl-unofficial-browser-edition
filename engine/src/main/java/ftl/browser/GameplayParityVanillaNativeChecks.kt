@@ -7,8 +7,8 @@ import xyz.znix.xftl.game.MainGame
 import xyz.znix.xftl.sys.GameContainer
 
 /**
- * Vanilla rules confirmed against FTL 1.6.14 during the Hyperspace work (docs/ORIGINAL_BEHAVIOR.md, "Vanilla native
- * fixes"): mind control canUse and the backdrop shade behind an event box and the focus windows. The combat drones' AddShip hops are known
+ * Vanilla rules of FTL 1.6.14:
+ * mind control canUse and the backdrop shade behind an event box and the focus windows. The combat drones' AddShip hops are known
  * answers in [GameplayParityEnemyGenChecks].
  */
 internal object GameplayParityVanillaNativeChecks {
@@ -20,7 +20,7 @@ internal object GameplayParityVanillaNativeChecks {
     }
 
     /**
-     * Choice rules (ps-w2; 1.6.14 CheckRequirements 0x6130e0, CreateChoiceBox 0x616680; native session ps-w2-van):
+     * Choice rules (1.6.14 CheckRequirements 0x6130e0, CreateChoiceBox 0x616680):
      * the repair station's choices against the hull damage, FUEL_ON_SLUG_CHUCKLE_LIST's stealing Continue open with no
      * scrap, and TRADER_UPGRADES_LIST's max_group (both upgrades qualify at level 1: the first, cheaper one survives and
      * moves after the decline).
@@ -69,7 +69,7 @@ internal object GameplayParityVanillaNativeChecks {
     }
 
     /**
-     * The clone bay's system tooltip (0x004df760, capture wp5c-lanius `l2-hover-160`, Lanius A at level 1): the jump
+     * The clone bay's system tooltip (0x004df760; natively, Lanius A at level 1): the jump
      * healing line sits between the description and the level line.
      */
     private fun cloneTooltip(main: MainGame, container: GameContainer): String {
@@ -88,9 +88,9 @@ internal object GameplayParityVanillaNativeChecks {
     }
 
     /**
-     * The crew an event kills (native vr: `.build/vn/native/vr-crew-*.trace.bin`, CREW_DEAD_TEST): CreateChoiceBox
-     * (0x616680) draws the crew seed when the event's own box is made (ret 0x618261), SelectRandomCrew reseeds with it
-     * and picks once (0x4a317a); the box shows that crew member, who dies when the box closes without another draw.
+     * The crew an event kills (CREW_DEAD_TEST): CreateChoiceBox
+     * (0x616680) draws the crew seed when the event's own box is made, SelectRandomCrew reseeds with it
+     * and picks once; the box shows that crew member, who dies when the box closes without another draw.
      * A choice's preview never picks (PIRATE_SLAVER's first choice kills crew).
      */
     private fun crewPicks(main: MainGame, container: GameContainer): String {
@@ -125,10 +125,9 @@ internal object GameplayParityVanillaNativeChecks {
     }
 
     /**
-     * SpaceManager::SetNebula (0x41fd00; native vr-neb-box): ten position draws (ret 0x41fe49 x, 0x41fe87 y in the
-     * order x | y x y y | y x y y | x), twelve clouds of four (0x420160 pick, 0x41ff84 scale, 0x41ffc0 threshold,
-     * 0x420042 timer), then 800 OnLoopNebulas whose successors draw three each (0x41e928/0x41e96d/0x41ea15; twelve
-     * in that capture); per frame only successors draw (vr-neb-3s / -13s: 1 and 15).
+     * SpaceManager::SetNebula (0x41fd00): ten position draws (in the order x | y x y y | y x y y | x), twelve clouds
+     * of four (pick, scale, threshold, timer), then 800 OnLoopNebulas whose successors draw three each; per frame only
+     * successors draw.
      */
     private fun nebula(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
@@ -171,7 +170,7 @@ internal object GameplayParityVanillaNativeChecks {
     }
 
     /**
-     * The flagship's arrival (native vb1: FTLGame-trace.exe, `.build/vn/native/vb1-arrive.trace.bin`): CreateLocation
+     * The flagship's arrival (a recorded 1.6.14 run): CreateLocation
      * creates BOSS_TEXT_1 at world level 0 (BossShip::GetEvent 0x407580, five draws) before CreateShip runs StartStage,
      * whose eleven humans draw two names, the animation timer and two colours each (AddCrewMemberFromString 0x4aea60).
      * The original's other construction draws between the two (ship systems, drones) are not modelled.
@@ -183,7 +182,7 @@ internal object GameplayParityVanillaNativeChecks {
         xyz.znix.xftl.sector.EventCreator.stageTrace = { name, stage, at -> stages += Triple(name, stage, at) }
         val trace = ArrayList<Int>()
         state.crewFactory.browserNameRetries = 0
-        // Level 3 sensors, as in the native last-stand capture
+        // Level 3 sensors, as in a recorded last-stand run of the original
         val sensors = state.player.sensors ?: error("The fixture ship has no sensors")
         sensors.energyLevels = 3
         NativeRandom.trace = trace
@@ -197,17 +196,17 @@ internal object GameplayParityVanillaNativeChecks {
         val end = stages.lastOrNull { it.first == "BOSS_TEXT_1" && it.second == "end" }
         check(start?.third == 0 && end?.third == 5) { "BOSS_TEXT_1 drew ${start?.third}..${end?.third}, not first and five" }
         val crew = state.enemy!!.crew.size
-        // A name in use is drawn again (FUN_00605750), natively too; vb1 had no repeats.
+        // A name in use is drawn again (0x00605750), natively too.
         val retries = state.crewFactory.browserNameRetries
         check(crew == 11 && draws(trace) == 5 + crew * 5 + retries) { "Flagship arrival: ${draws(trace)} draws for $crew crew ($retries name repeats)" }
         check(state.shipUI.diagnosticDialogue?.hsOpenEvent == "BOSS_TEXT_1") { "The arrival box is not BOSS_TEXT_1" }
-        // The native last-stand capture: with the arrival box open, level 3 sensors are limited to 2.
+        // A recorded last-stand run of the original: with the arrival box open, level 3 sensors are limited to 2.
         check(sensors.scriptedPowerLimit == 2) { "Flagship arrival: sensors limit ${sensors.scriptedPowerLimit}, not 2" }
         return "flagship arrival (BOSS_TEXT_1 first, 5 draws per crew member, sensors limited to 2)"
     }
 
     /**
-     * BossShip::GetSubEvent (0x4066d0), native vb1 / vbs / vb3b: a destroyed stage shows BOSS_ESCAPED at world level
+     * BossShip::GetSubEvent (0x4066d0), in recorded 1.6.14 runs: a destroyed stage shows BOSS_ESCAPED at world level
      * 0 (23 scrap natively: the HIGH standard range at level 0 is 19..23 against 74..88 at level 7), an
      * escaping flagship BOSS_STALEMATE with its stage kept, a crew kill BOSS_AUTOMATED (5 draws; the ship stays
      * hostile), the last stage BOSS_DESTROYED (10 draws) and the victory.
@@ -221,7 +220,7 @@ internal object GameplayParityVanillaNativeChecks {
             val (_, n) = counted { boss.bossShipKilled(flagship) }
             val scrap = state.shipUI.diagnosticDialogue?.diagnosticResources?.scrap
             check(boss.browserLastEvent == "BOSS_ESCAPED" && boss.stage == 2) { "Stage 1 ended with ${boss.browserLastEvent}, stage ${boss.stage}" }
-            // Gates (4), scrap, the two FMD picks (redrawn while equal: 4 natively), their amounts, the item chance and the
+            // Gates (4), scrap, the two FMD picks (redrawn while equal), their amounts, the item chance and the
             // boarder count: 11 draws or more.
             check(n >= 11 && scrap != null && scrap in 19..23) { "BOSS_ESCAPED drew $n with $scrap scrap (native 13, level 0: 19..23)" }
         }
@@ -257,7 +256,7 @@ internal object GameplayParityVanillaNativeChecks {
         return "boss events (escaped, stalemate, automated, destroyed)"
     }
 
-    /** ShipManager::OnLoop 0x4acefe (capture vn-lanb-run / vn-lanb-pirate): no ship, grey; a hostile crewed ship, usable. */
+    /** ShipManager::OnLoop 0x4abd40 (its check at 0x4acefe, as natively): no ship, grey; a hostile crewed ship, usable. */
     private fun mindCanUse(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container, "PLAYER_SHIP_ANAEROBIC_2")
         state.player.purchasedReactorPower = 25
@@ -278,8 +277,8 @@ internal object GameplayParityVanillaNativeChecks {
     }
 
     /**
-     * CommandGui +0x2f6c vs +0x2f6e: an event box keeps the backdrop at x1 (capture vn-slug), full-focus windows only
-     * dim the scene by 0.15 (vn-win/vn-win2: store, upgrades, map, menu, options, restart), Space shades x0.4 and
+     * CommandGui +0x2f6c vs +0x2f6e: an event box keeps the backdrop at x1, full-focus windows only
+     * dim the scene by 0.15 (store, upgrades, map, menu, options, restart), Space shades x0.4 and
      * Space plus a window x0.06.
      */
     private fun shade(main: MainGame, container: GameContainer): String {

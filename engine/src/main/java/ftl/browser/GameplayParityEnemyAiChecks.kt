@@ -9,7 +9,7 @@ import xyz.znix.xftl.sys.GameContainer
 import kotlin.random.Random
 
 /**
- * Enemy ship AI (ShipAI::OnLoop 0x625c50, power management 0x6259b0, CombatAI::ChooseSystem 0x62b200, the stalemate
+ * Enemy ship AI (ShipAI::OnLoop 0x625c50, power management 0x6259b0, the system pick 0x62b200, the stalemate
  * rule 0x6251f0 / 0x625220, WorldManager's surrender / escape order): scripted draws against the native percentages,
  * a power allocation whose answer follows from the native order, the stalemate timers and the save round trip.
  */
@@ -48,7 +48,7 @@ internal object GameplayParityEnemyAiChecks {
     }
 
     /**
-     * ChooseSystem: Easy / Normal aim at a system for 20 / 33 of 100 rolls, from the list shields, engines,
+     * The system pick: Easy / Normal aim at a system for 20 / 33 of 100 rolls, from the list shields, engines,
      * weapons, oxygen, drones; Hard uses its candidate list for 25, a random system for 25 and a random room for 50.
      */
     private fun targeting(main: MainGame, container: GameContainer): String {
@@ -107,7 +107,7 @@ internal object GameplayParityEnemyAiChecks {
         // A room is the centre of the chosen system's room, or the room drawn from the ship.
         val room = BrowserEnemyTargeting.pickRoom(enemy, player, Script(99, 2))
         check(room === player.rooms[2 % player.rooms.size]) { "Random room draw is wrong" }
-        return "ChooseSystem 20/33/25-25-50 percent and priority list"
+        return "system pick 20/33/25-25-50 percent and priority list"
     }
 
     /**

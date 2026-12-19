@@ -31,7 +31,7 @@ object HsLua {
     private val engineErrors = LinkedHashMap<String, Int>()
     @JvmField var loadedScripts = 0
 
-    /** The engine errors a Lua call met so far (where: exception), for the crash sweep (BrowserCrashSweepDiagnostics). */
+    /** The engine errors a Lua call met so far (where: exception), for the crash diagnostics (BrowserCrashSweepDiagnostics). */
     fun engineErrorKeys(): Set<String> = LinkedHashSet(engineErrors.keys)
 
     /** BrowserEngine.start: run the session's scripts (hyperspace.xml <scripts> order, none on plain Hyperspace) and the on_load callbacks. */
@@ -49,14 +49,14 @@ object HsLua {
         LuaJs.onLoad()
         LuaGraphics.restore()
         // HS prints these lines (hyperspace.i's "Hyperspace SWIG Lua loaded", script prints) before the resources
-        // load; the loading screen outlasts PrintHelper's 5 s, so the menu shows none of them (oracle frames
-        // 00-welcome and 04-beacon1 of mv-seed-12345, render round 2).
+        // load; the loading screen outlasts PrintHelper's 5 s, so the menu shows none of them (as frames of the
+        // original show).
         LuaPrint.messages.clear(); LuaPrint.timer = 0f
         // HS loads the scripts before the main menu first opens, so MAIN_MENU fires for that first opening too
         if (game.currentState is xyz.znix.xftl.game.MainMenuState) LuaEvents.mainMenu()
     }
 
-    /** A fresh Lua state with HS's libraries and API, no scripts yet (also used by the diagnostics probe). */
+    /** A fresh Lua state with HS's libraries and API, no scripts yet (also used by diagnostics). */
     @JvmStatic
     fun start(game: MainGame, graphics: Graphics) {
         this.game = game; this.graphics = graphics

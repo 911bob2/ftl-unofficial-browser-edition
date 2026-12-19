@@ -92,7 +92,7 @@ for(const [name,type,options,user] of [['Chromium',chromium,{channel:'chromium'}
   await page.locator('#save').click();await page.waitForFunction(()=>/^Saved · synced/.test(document.getElementById('save-status').textContent));
   await page.reload();await page.locator('#launch').click();
   await page.waitForFunction(()=>!!window.ftlEngine,{},{timeout:90000});await fps(0);
-  if(gateMisses()===missedBefore)pass(`Frame Limit cycles 30/60/90/120/240/360/Unlimited by click and arrows, with cloud/reload persistence${skipPerformance?'; performance deferred':` and independent simulation (${capped.fps.toFixed(1)} / ${unlimited.fps.toFixed(1)} FPS)`}`);
+  if(gateMisses()===missedBefore)pass(`Frame Limit cycles 30/60/90/120/240/360/Unlimited by click and arrows, with reload persistence${skipPerformance?'; performance check skipped':` and independent simulation (${capped.fps.toFixed(1)} / ${unlimited.fps.toFixed(1)} FPS)`}`);
   }
   // A newly created profile first shows the native welcome ChoiceBox; key 1 continues.
   await state('MainMenuState');
@@ -174,7 +174,7 @@ for(const [name,type,options,user] of [['Chromium',chromium,{channel:'chromium'}
   assert.ok(overlayReport.startsWith('PASS')&&overlayReport.includes('33 tutorial instruction panels'));
   await state('MainMenuState');
   assert.equal(await page.evaluate(()=>document.fullscreenElement?.id),'game-container');
-  // This seed reproduced a neighbour hidden beneath the tutorial panel.
+  // This seed puts a neighbour under the tutorial panel.
   // The synchronous probe must also restore the focus/settings it receives.
   const traversalReport=await page.evaluate(()=>{
    const before=JSON.parse(window.ftlEngine.debugSnapshot());
@@ -217,14 +217,14 @@ for(const [name,type,options,user] of [['Chromium',chromium,{channel:'chromium'}
   await presentationUiChecks(page,{snapshot,state,click,pass,name});
   const before=await snapshot();
   await click(before.ae?1040:1175,436);await page.waitForFunction(a=>JSON.parse(window.ftlEngine.debugSnapshot()).ae!==a,before.ae);
-  // The original hangar has no Options button (removed for parity); the AE toggle must keep the ship.
+  // The hangar has no Options button, as in the original; the AE toggle must keep the ship.
   const after=await snapshot();assert.notEqual(after.ae,before.ae);assert.equal(after.ship,before.ship);pass('Hangar AE toggle retains selection');
   await page.evaluate(()=>window.ftlEngine.newRun('PLAYER_SHIP_HARD',1));await state('InGameState');
   await enterFullscreen(page);
   await back(page);await windowIs('PauseWindow');
   // Pause menu's visible Controls button: menu geometry is reported by the engine.
   const rect=await page.evaluate(()=>JSON.parse(window.ftlEngine.debugSnapshot()).windowRect);
-  // CONTROLS shows the controls help in place of the menu (native 1.6.14 vy-controls / vz-help); a click keeps it, a key
+  // CONTROLS shows the controls help in place of the menu (as in native 1.6.14); a click keeps it, a key
   // or Back closes it back to the menu.
   assert.ok(rect,'Missing menu geometry');await click(rect.x+70,rect.y+220);await windowIs('ControlsHelp');
   await click(640,360);await windowIs('ControlsHelp');
