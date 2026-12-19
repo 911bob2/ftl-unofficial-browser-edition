@@ -11,7 +11,6 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.savegame.SaveUtil
 import xyz.znix.xftl.systems.Oxygen
 import java.util.*
-import kotlin.math.PI
 import kotlin.math.max
 
 data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: Int, val height: Int) {
@@ -139,10 +138,8 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
     val obstructions = HashSet<ConstPoint>()
     private val obstructionSlots = HashSet<Int>()
 
-    private var computerHackAnimation: FTLAnimation? = null
-    private var bigSparksHackAnimation: FTLAnimation? = null
-    private var bigSparksRotation: Float = 0f
-    private var bigSparksMaskX: Int = 0
+    /** Room::stunSparks and Room::consoleSparks: the hack sparks on the floor and on the console. */
+    val hackSparks = RoomHackSparks(width == 1 || height == 1)
 
     // For flashing the light at the bottom of a room that comes on
     // when a fire/breach is present.
@@ -213,9 +210,10 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
             playerHasVision = true
         }
 
-        // A powered hacking probe provides vision
-        val hacking = system?.hackedBy
-        if (hacking != null && hacking.room!!.ship.isPlayerShip && hacking.isPoweredUp) {
+        // ShipManager::OnLoop (0x4abd40): an enemy room whose system has bUnderAttack with an iHackEffect of 1 or more (a
+        // powered hacking drone on it, or a script's level) is lit for the loop (ShipManager +0x814, lit and cleared by
+        // ShipManager::CheckVision 0x4a05f0).
+        if (!ship.isPlayerShip && (system?.underAttackHackLevel ?: 0) >= 1) {
             playerHasVision = true
         }
 
@@ -231,8 +229,11 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         // Note that transferring oxygen through open doors is handled
         // in the Door update function.
 
-        computerHackAnimation?.update(dt)
-        bigSparksHackAnimation?.update(dt)
+        // Room::OnLoop's sparks (RoomHackSparks); not in a status pass (Ship.statusLoop runs the loop with no time)
+        if (dt > 0f) hackSparks.loop(
+            dt, system?.underAttackHackLevel ?: 0, pixelWidth == RoomHackSparks.MASK || pixelHeight == RoomHackSparks.MASK,
+            ship.sys.animations.getOrNull(RoomHackSparks.STUN), ship.sys.animations.getOrNull(RoomHackSparks.CONSOLE)
+        )
 
         for (idx in fires.indices) {
             fires[idx]?.update(dt * hsDilation)
@@ -263,21 +264,25 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         renderFloorPart(g, alpha)
         renderSystemPart(g)
         renderBreachPart(g)
-        renderSparkPart(g, false)
         renderRest(g, selected, alpha, true, wallAlpha)
     }
 
-    // The room's drawing in the stages of FTL's ShipManager::OnRender (Ship::OnRenderFloor, the systems,
-    // Ship::OnRenderBreaches, Ship::OnRenderSparks, the rest): [Ship.drawInterior] runs them per room in one go, or
-    // one stage over all rooms while a Lua script listens to SHIP_FLOOR / SHIP_BREACHES / SHIP_SPARKS.
+    // The room's drawing in the stages of FTL's ShipManager::OnRender (0x4a3c00: Ship::OnRenderFloor, the systems,
+    // Ship::OnRenderBreaches, the fires and walls, then after the doors and system icons Ship::OnRenderSparks):
+    // [Ship.drawInterior] runs the first ones per room in one go, or one stage over all rooms while a Lua script listens
+    // to SHIP_FLOOR / SHIP_BREACHES / SHIP_SPARKS, and the sparks stage ([renderSparkPart], [renderHackSparks]) over all
+    // rooms after the system icons.
 
     fun renderFloorPart(g: Graphics, alpha: Float) {
-        drawFloor(g, alpha)
+        val grid = drawFloor(g, alpha)
 
         // Hyperspace room animations (HsRoomAnims): layer 0 after the floor (Ship::OnRenderFloor hook: under the
         // room's interior images and system icon, as in the original), 1 before the breaches, 2 after them
         val hsAnims = xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.render.HsRoomAnims.has(ship)
         if (hsAnims && playerHasVision) xyz.znix.xftl.hs.render.HsRoomAnims.renderRoom(g, this, 0)
+        // The floor grid comes after the layer 0 animations: a grid line is the animated floor darkened to 3/4 (as in the
+        // original, in the run and in the hangar).
+        if (grid) drawFloorGrid(g)
     }
 
     fun renderSystemPart(g: Graphics) {
@@ -296,11 +301,13 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         }
     }
 
-    /** Ship::OnRenderSparks: the layer 2 room animations, and (when [withLight]) the flashing fire warning light. */
-    fun renderSparkPart(g: Graphics, withLight: Boolean) {
+    /**
+     * Hyperspace's Ship::OnRenderSparks hook (CustomShips.cpp): the room's layer 2 animations, every room's before the
+     * original's sparks ([renderHackSparks]). The fire warning light is the walls' (Room::OnRenderWalls 0x476150).
+     */
+    fun renderSparkPart(g: Graphics) {
         val hsAnims = xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.render.HsRoomAnims.has(ship)
         if (hsAnims) xyz.znix.xftl.hs.render.HsRoomAnims.renderRoom(g, this, 2)
-        if (withLight && playerHasVision) drawFireLight(g)
     }
 
     fun renderRest(g: Graphics, selected: Boolean, alpha: Float, withLight: Boolean, wallAlpha: Float = alpha) {
@@ -382,7 +389,8 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         drawDebugFires(g)
     }
 
-    private fun drawFloor(g: Graphics, alpha: Float) {
+    /** The floor and its low oxygen stripes; true when its grid is to be drawn ([drawFloorGrid]). */
+    private fun drawFloor(g: Graphics, alpha: Float): Boolean {
         val x = offsetX
         val y = offsetY
 
@@ -397,7 +405,7 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
                 pixelWidth.f,
                 pixelHeight.f
             )
-            return
+            return false
         }
 
         if (hsAlt) g.colour = xyz.znix.xftl.hs.render.HsAlternateOxygen.colour(oxygen * 100f)
@@ -413,7 +421,12 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
             val img = ship.sys.getImg("img/effects/low_o2_stripes_${width}x${height}.png")
             img.draw(x.f, y.f, 0.5f)
         }
+        return true
+    }
 
+    private fun drawFloorGrid(g: Graphics) {
+        val x = offsetX
+        val y = offsetY
         g.colour = FLOOR_GRID_COLOUR
         for (i in 1 until width) {
             g.drawLine(
@@ -453,7 +466,7 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         val glow = xyz.znix.xftl.systems.ConsoleGlow.of(ship.sys, system) ?: return
         val img = ship.sys.getImg("img/ship/interior/" + glow.name + level + ".png")
         var gx = (x + glow.x).toFloat(); var gy = (y + glow.y).toFloat()
-        val angle = when (glow.dir) { "RIGHT" -> 90f; "LEFT" -> 270f; "UP" -> 180f; else -> 0f }
+        val angle = glow.angle
         if (angle == 90f || angle == 270f) {
             val shift = (img.width - img.height) / 2f
             gx -= shift; gy += shift
@@ -492,8 +505,14 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
             val imgX = x + computerPoint.x * ROOM_SIZE
             val imgY = y + computerPoint.y * ROOM_SIZE
             g.pushTransform()
-            g.rotate(imgX.f + ROOM_SIZE / 2, imgY.f + ROOM_SIZE / 2, config.computerDirection!!.angle.f)
+            // Room::OnRenderComputer (0x475e10): turned about the cell's middle, (17.5, 17.5) (0x878b04, 0x878b08)
+            g.rotate(imgX.f + ROOM_SIZE / 2f, imgY.f + ROOM_SIZE / 2f, config.computerDirection!!.angle.f)
             comp.draw(imgX, imgY)
+            // Its screen lit as the system's console shows (ConsoleGlow.level): computer1_glow<level>.png over it,
+            // opaque. So a level 1 console shows computer1 with
+            // computer1_glow1 at full alpha (as in the original).
+            val level = xyz.znix.xftl.systems.ConsoleGlow.level(system)
+            if (level in 1..3) ship.sys.getImg("img/ship/interior/computer1_glow$level.png").draw(imgX, imgY)
             g.popTransform()
         }
 
@@ -504,65 +523,28 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
 
         system.drawRoomFloor(g)
 
-        // Render the hacking sparks - both those on the console (if one is present),
-        // and the big ones on the floor while the hacking is active.
-        if (computerPoint != null && config.computerDirection != null) {
-            // If we have a not-disabled hacking system, show the
-            // hacking effect on the computer. This runs constantly,
-            // unless the hacking system is powered down.
-            if (system.hackedBy?.isPoweredUp == true) {
-                if (computerHackAnimation == null)
-                    computerHackAnimation = ship.sys.animations["hacked_console"].startLooping(ship.sys)
-
-                // This can't be merged with drawing the computer above, as
-                // some decals have computers drawn into them.
+        // Room::OnRenderComputer (0x475e10) after the console: its hack sparks while the room's iHackLevel is above 0
+        // (RoomHackSparks), turned about the cell's middle as the console. Drawn apart from the console above, as some decals
+        // have the console drawn into them. The big sparks on the floor come later, in Ship::OnRenderSparks
+        // ([renderHackSparks]).
+        if (computerPoint != null && config.computerDirection != null && hackSparks.hackLevel > 0) {
+            val spec = ship.sys.animations.getOrNull(RoomHackSparks.CONSOLE)
+            if (spec != null) {
                 val imgX = x.f + computerPoint.x * ROOM_SIZE
                 val imgY = y.f + computerPoint.y * ROOM_SIZE
                 g.pushTransform()
-                g.rotate(imgX + ROOM_SIZE / 2, imgY + ROOM_SIZE / 2, config.computerDirection!!.angle.f)
-                computerHackAnimation!!.draw(imgX, imgY)
+                g.rotate(imgX + ROOM_SIZE / 2f, imgY + ROOM_SIZE / 2f, config.computerDirection!!.angle.f)
+                hackSparks.renderConsole(ship.sys, spec, imgX, imgY)
                 g.popTransform()
-            } else {
-                computerHackAnimation = null
             }
         }
+    }
 
-        if (system.isHackActive) {
-            if (bigSparksHackAnimation == null || bigSparksHackAnimation?.isStopped == true) {
-                bigSparksHackAnimation = ship.sys.animations["stun_spark_big"].startSingle(ship.sys)
-
-                // See doc/hacking for details about this
-                if (width == 1 || height == 1) {
-                    bigSparksMaskX = VisualRandom.nextInt(ROOM_SIZE)
-                    bigSparksRotation = 0f
-                } else {
-                    bigSparksMaskX = -1
-                    bigSparksRotation = PI.toFloat() / 2f * VisualRandom.nextInt(4)
-                }
-            }
-
-            g.pushTransform()
-            g.translate(x.f, y.f)
-            if (height == 1) {
-                // Horizontal room, thus we need to rotate the vertical slicee
-                // of the image into place.
-                g.rotate(ROOM_SIZE / 2f, ROOM_SIZE / 2f, -90f)
-            }
-            g.rotate(pixelWidth / 2f, pixelHeight / 2f, Math.toDegrees(bigSparksRotation.toDouble()).toFloat())
-
-            if (bigSparksMaskX == -1) {
-                bigSparksHackAnimation!!.draw(0f, 0f)
-            } else {
-                bigSparksHackAnimation!!.currentFrame.draw(
-                    0f, 0f, 35f, 70f,
-                    bigSparksMaskX.f, 0f, bigSparksMaskX + 35f, 70f
-                )
-            }
-
-            g.popTransform()
-        } else {
-            bigSparksHackAnimation = null
-        }
+    /** The room's part of Ship::OnRenderSparks: the hack pulse's sparks over the floor (RoomHackSparks.renderStun). */
+    fun renderHackSparks(g: Graphics) {
+        if (!hackSparks.hacked) return
+        val spec = ship.sys.animations.getOrNull(RoomHackSparks.STUN) ?: return
+        hackSparks.renderStun(g, ship.sys, spec, offsetX, offsetY, pixelWidth, pixelHeight)
     }
 
     private fun drawFireLight(g: Graphics) {
@@ -1049,13 +1031,19 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         AbstractCrew.SlotType.INTRUDER -> reservedEnemySlots
     }
 
-    fun spawnFire() {
-        // Pick a random slot, and spawn a fire in it (or fix the existing fire's health).
-        // This seems to be why fire bombs sometimes only spawn one fire - they're both
-        // spawned on the same tile in a 1/4 chance.
-        val slot = fires.indices.random(ftl.browser.BrowserRandom)
+    fun spawnFire() = startFires(1)
 
-        spawnFireAt(slot)
+    /**
+     * Spreader_Fire::StartInRoom (1.6.14 0x76cc20): [count] fires, at most one per cell, each on the cell at column
+     * random32() % width, then row random32() % height (an existing fire there is restarted). Two can land on one
+     * cell, which is why a fire bomb sometimes starts only one.
+     */
+    fun startFires(count: Int) {
+        repeat(minOf(count, cellCount)) {
+            val x = ftl.browser.BrowserRandom.below(width)
+            val y = ftl.browser.BrowserRandom.below(height)
+            spawnFireAt(y * width + x)
+        }
     }
 
     fun spawnFireAt(slot: Int) {
@@ -1068,8 +1056,15 @@ data class Room(val ship: Ship, val id: Int, val x: Int, val y: Int, val width: 
         }
     }
 
+    /**
+     * Ship::BreachRandomHull (1.6.14 0x493be0): one of the room's cells, random32() % cells (one draw, one cell too).
+     * A cell already breached (OuterHull::NeedsRepairing, at any stage of its repair) is left as it is, with no sound;
+     * only Ship::BreachSpecificHull (a beam, [spawnBreachAt]) breaches a breached cell again.
+     */
     fun spawnBreach() {
-        spawnBreachAt(breaches.indices.random(ftl.browser.BrowserRandom))
+        val slot = ftl.browser.BrowserRandom.below(breaches.size)
+        if (breaches[slot] != null) return
+        spawnBreachAt(slot)
     }
 
     fun spawnBreachAt(slot: Int) {

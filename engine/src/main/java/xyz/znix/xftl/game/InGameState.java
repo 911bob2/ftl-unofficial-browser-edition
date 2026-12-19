@@ -45,7 +45,7 @@ import java.io.IOException;
 import java.util.*;
 import java.util.stream.Collectors;
 
-public class InGameState extends MainGame.GameState implements TouchRouter.LiftTargets {
+public class InGameState extends MainGame.GameState implements TouchRouter.LiftTargets, TouchRouter.Grabs {
     public boolean browserRunEnded = false;
     public final ftl.browser.BrowserRunProgress browserProgress = new ftl.browser.BrowserRunProgress(this);
     public final ftl.browser.BrowserAchievementProgress browserAchievements = new ftl.browser.BrowserAchievementProgress(this);
@@ -177,12 +177,26 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     private final HashMap<Hotkey, HotkeyButton> reverseHotkeyBindings = new HashMap<>();
     private final HashMap<HotkeyButton, Hotkey> forwardHotkeyBindings = new HashMap<>();
 
+    /** A key pressed in the game: its hotkey (null for a key bound to none) and its (GLFW) key. */
+    private static final class QueuedKey {
+        @Nullable final Hotkey hotkey;
+        final int key;
+        QueuedKey(@Nullable Hotkey hotkey, int key) { this.hotkey = hotkey; this.key = key; }
+    }
+
     /**
-     * The hotkeys that have been pressed and queued up to be used by the game.
+     * The keys that have been pressed and queued up to be used by the game: the hotkeys, and with Hyperspace Lua any
+     * other key too (CommandGui::KeyDown hands every key to SystemControl's boxes, SYSTEM_BOX_KEY_DOWN).
      * <p>
      * This is done in case a key is somehow dispatched while update() is running.
      */
-    private final List<Hotkey> queuedHotkeys = Collections.synchronizedList(new ArrayList<>());
+    private final List<QueuedKey> queuedHotkeys = Collections.synchronizedList(new ArrayList<>());
+
+    /**
+     * CApp::shift_held: CApp::OnLoop (0x402350) reads the Shift keys once a frame (CEvent::GetShiftState 0x5930d0), after
+     * the frame's events, so a key takes the Shift of the frame before (Hyperspace's SYSTEM_BOX_KEY_DOWN shift).
+     */
+    private boolean frameShift;
 
     public InGameState(MainGame mainGame, GameContent content, String playerShipName, Difficulty difficulty, EditableShip customised) {
         this(mainGame, content, playerShipName, difficulty, customised, null);
@@ -904,6 +918,41 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
     }
 
+    /**
+     * Hyperspace: the host of the hangar's ShipManager (xyz.znix.xftl.hs.ship.HsHangarShip), with the content and a
+     * beacon of its own and nothing of a run (no events, map, achievements, assets or Lua run state).
+     */
+    public static InGameState hangarHost(MainGame mainGame, GameContent content) {
+        return new InGameState(mainGame, content, true);
+    }
+
+    private InGameState(MainGame mainGame, GameContent content, boolean hangarHost) {
+        this.mainGame = mainGame;
+        this.hangarHost = hangarHost;
+        this.content = content;
+        df = content.datafile;
+        enableAdvancedEdition = content.enableAdvancedEdition;
+        blueprintManager = content.blueprintManager;
+        eventManager = content.eventManager;
+        IEvent start = eventManager.get("START_GAME");
+        currentBeacon = new Beacon(new xyz.znix.xftl.math.ConstPoint(0, 0), start instanceof Event e ? e : start.resolve(), false, false, 0);
+    }
+
+    /** The hangar host's ship (HsHangarShip), which answers as the player's ship. */
+    public void setHangarShip(Ship ship) {
+        player = ship;
+    }
+
+    private boolean hangarHost;
+
+    /**
+     * The host of the hangar's ShipManager ({@link #hangarHost(MainGame, GameContent)}): no run, so nothing of it is a
+     * run's progress.
+     */
+    public boolean isHangarHost() {
+        return hangarHost;
+    }
+
 
     private InGameState(MainGame mainGame, GameContent content) {
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.lua.LuaEvents.runEnded();
@@ -994,16 +1043,16 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
 
                 // Check if there's a hotkey associated with this button
                 HotkeyButton button = HotkeyButton.BY_KEY_ID.get(key);
-                if (button == null) {
-                    return;
-                }
-                Hotkey matching = forwardHotkeyBindings.get(button);
-                if (matching == null) {
+                Hotkey matching = button == null ? null : forwardHotkeyBindings.get(button);
+                // A key without a hotkey matters to Hyperspace's SYSTEM_BOX_KEY_DOWN only (CApp::OnKeyDown skips
+                // SDLK_UNKNOWN; Escape is cancelMenu's).
+                if (matching == null && (!xyz.znix.xftl.hs.HS.luaActive || key == Input.KEY_ESCAPE ||
+                        xyz.znix.xftl.hs.lua.LuaEvents.sdlKey(key) == 0)) {
                     return;
                 }
 
                 // And if so, queue it for the next update
-                queuedHotkeys.add(matching);
+                queuedHotkeys.add(new QueuedKey(matching, key));
             }
 
             @Override
@@ -1084,8 +1133,21 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     private List<Integer> hsStartRooms;
 
     private void createNewPlayerShip(String shipName, EditableShip customised, List<LivingCrewInfo> startingCrew) {
+        // Hyperspace: the original's run keeps the hangar's ShipManager (HsHangarShip): built here, this ship
+        // takes over the hangar ship's Lua userdata and tables once its objects are made (buildNewPlayerShip), its
+        // constructor events having run in the hangar; a build that stops early lets the kept ship go here.
+        boolean adopting = xyz.znix.xftl.hs.HS.active && !isCurrentlyLoadingSave;
+        if (adopting) xyz.znix.xftl.hs.ship.HsHangarShip.beginRunShip(shipName, customised != null);
+        try {
+            buildNewPlayerShip(shipName, customised, startingCrew);
+        } finally {
+            if (adopting) xyz.znix.xftl.hs.ship.HsHangarShip.adopt(player);
+        }
+    }
+
+    private void buildNewPlayerShip(String shipName, EditableShip customised, List<LivingCrewInfo> startingCrew) {
         ShipBlueprint blueprint = playerBlueprint(blueprintManager.getShip(shipName));
-        // Hyperspace: the ShipManagers the hangar built and dropped (their constructor events), before this one
+        // Hyperspace: the ShipManagers the hangar dropped without their constructor events having run, before this one
         if (xyz.znix.xftl.hs.HS.active) { Ship before = player; xyz.znix.xftl.hs.crew.HsHangarIds.replay(this, s -> player = s); player = before; }
         player = new Ship(blueprint, this, customised, null, null);
         player.hsStartEquipment = hsStartEquipment;
@@ -1125,6 +1187,9 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // load them again without first having to save them.
         player.saveCrewPositions();
 
+        // Hyperspace: the run ship's objects are all made; its first loops below already run on the hangar ship's
+        // userdata and tables (HsHangarShip.adopt), as the original's run loops the hangar's ShipManager itself.
+        if (xyz.znix.xftl.hs.HS.active && !isCurrentlyLoadingSave) xyz.znix.xftl.hs.ship.HsHangarShip.adopt(player);
         // Settling the start power is silent, like the rest of the new run's set-up.
         player.setStartSoundsMuted(true);
         player.browserApplyStartingPower(reactorStart);
@@ -1279,14 +1344,25 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
 
         if (debugConsoleVisible) queuedHotkeys.clear();
+        shipUI.setKeyEventShift(frameShift);
         while (!queuedHotkeys.isEmpty()) {
-            dispatchHotkey(queuedHotkeys.remove(0), in);
+            QueuedKey queued = queuedHotkeys.remove(0);
+            if (queued.hotkey != null) dispatchHotkey(queued.hotkey, in, queued.key);
+            else dispatchRawKey(queued.key, in);
         }
 
         // Escape is special, it's not a hotkey and can't be rebound (CommandGui::KeyDown: not while the ship jumps).
         if (in.isKeyPressed(Input.KEY_ESCAPE) && (debugConsoleVisible || !keysHeldByJump())) {
+            boolean toGame = !debugConsoleVisible && !HudLayout.editor.isOpen();
             cancelMenu();
+            // CommandGui::KeyDown (0x534820) closes the window Escape is for (or the menu) and goes on: with no focus
+            // window open after that, SystemControl::OnKeyDown gives every box the Escape too; an Escape that opened the
+            // menu stops at it (so in Hyperspace an Escape that closes the upgrades or the menu raises SYSTEM_BOX_KEY_DOWN
+            // with key 27, one that opens the menu does not).
+            if (toGame && xyz.znix.xftl.hs.HS.luaActive)
+                shipUI.rawKeyPressed(Input.KEY_ESCAPE, in.isKeyDown(Input.KEY_LSHIFT) || in.isKeyDown(Input.KEY_RSHIFT));
         }
+        frameShift = in.isKeyDown(Input.KEY_LSHIFT) || in.isKeyDown(Input.KEY_RSHIFT);
 
         // Settings > Screen > Custom's arranger has the mouse to itself (the touch layout's fingers reach it through TouchHud).
         if (HudLayout.editor.isOpen() && !TouchMode.enabled) {
@@ -1300,7 +1376,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             return;
         }
 
-        shipUI.updateUI(in.getMouseX(), in.getMouseY(), playerShipOffset);
+        shipUI.updateUI(in.getMouseX(), in.getMouseY(), playerShipOffset, false);
         boolean rightClicked = false;
         ftl.browser.BrowserTutorialOverlay tutorialOverlay = mainGame == null ? null : mainGame.getTutorialOverlay();
 
@@ -1350,7 +1426,10 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             mouseDownPrev[i] = now;
         }
 
-        shipUI.updateUI(in.getMouseX(), in.getMouseY(), playerShipOffset);
+        shipUI.updateUI(in.getMouseX(), in.getMouseY(), playerShipOffset, true);
+        // SystemControl's boxes after the frame's input: the systems' selection (CommandGui::OnLoop 1.6.14 0x536770 ends
+        // with CommandGui::MouseMove, paused too; the enemy's boxes, HostileShipUI's, first).
+        shipUI.systemBoxesLoop(delta);
 
         // Figure out when the player right-clicks
         // an enemy room - this is used for controlling boarders.
@@ -1396,6 +1475,17 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // Hyperspace: the pointer a script's MouseControl fields pick this frame
         if (xyz.znix.xftl.hs.HS.luaActive) cursor = xyz.znix.xftl.hs.lua.LuaAdaptersWP7Ui.cursor(this, cursor);
         return cursor;
+    }
+
+    /** The player ship's room under the pointer, outlined while crew are selected ({@link PlayerShipUI#getCrewHighlightsRoom}). */
+    @Nullable
+    private Room crewHighlightRoom() {
+        if (input == null || !shipUI.getCrewHighlightsRoom()) return null;
+        Point p = new Point(input.getMouseX(), input.getMouseY());
+        convertScreenToPlayerShip(p);
+        player.screenPosToShipPos(p);
+        RoomPoint rp = player.shipToRoomPos(p);
+        return rp == null ? null : rp.getRoom();
     }
 
     private void updateClickEvent(GameContainer container) {
@@ -1450,7 +1540,18 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
     }
 
-    private void dispatchHotkey(Hotkey key, Input in) {
+    /**
+     * A key bound to no hotkey: CommandGui::KeyDown (0x534820) still hands it to SystemControl::OnKeyDown (0x4c4ca0),
+     * whose every box's KeyDown raises Hyperspace's SYSTEM_BOX_KEY_DOWN with it, past the same gates as a hotkey (not
+     * while the ship jumps or a window has the key).
+     */
+    private void dispatchRawKey(int key, Input in) {
+        if (keysHeldByJump()) return;
+        boolean shiftPressed = in.isKeyDown(Input.KEY_LSHIFT) || in.isKeyDown(Input.KEY_RSHIFT);
+        shipUI.rawKeyPressed(key, shiftPressed);
+    }
+
+    private void dispatchHotkey(Hotkey key, Input in, int pressedKey) {
         // CommandGui::SpaceBar (0x52ce50): nothing while the ship jumps; with a focus window open (menu_pause) only the
         // event box (event_pause) sets the pause, so the game stays paused once the box closes; otherwise a toggle.
         if (key.getId().equals(VanillaHotkeys.PAUSE) && !isShipJumping()) {
@@ -1459,28 +1560,16 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         }
 
         boolean shiftPressed = in.isKeyDown(Input.KEY_LSHIFT) || in.isKeyDown(Input.KEY_RSHIFT);
-        boolean ctrlPressed = shipUI.isTargetingModifierDown();
         boolean jumpHeld = keysHeldByJump();
         // Hyperspace hotkeys (CommandGui::KeyDown / CombatControl::KeyDown hooks); its speed and info keys come
         // before the original's KeyDown, so they still work while the ship jumps.
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsHotkeys.dispatch(this, key, shiftPressed, jumpHeld);
         if (jumpHeld) return;
-        // ArmamentControl::KeyDown: each box whose ArmamentHotkey is the key (Hyperspace renumbers them past four weapons).
-        if (player != null) {
-            for (int i = 0; i < shipUI.armamentBoxCount(true); i++) {
-                if (shipUI.armamentHotkey(true, i) == key) shipUI.weaponHotkeyPressed(i, shiftPressed, ctrlPressed);
-            }
-        }
-        if (key.getId().equals(VanillaHotkeys.WEAPON_AUTOFIRE_TOGGLE)) {
-            shipUI.toggleAutofire();
-        }
-        if (player != null) {
-            for (int i = 0; i < shipUI.armamentBoxCount(false); i++) {
-                if (shipUI.armamentHotkey(false, i) == key) shipUI.droneHotkeyPressed(i, shiftPressed);
-            }
-        }
+        // CombatControl::KeyDown: the weapon boxes and the autofire key, then the drone boxes (ArmamentControl::KeyDown;
+        // Hyperspace renumbers the boxes past four weapons).
+        if (player != null) shipUI.armamentKeyDown(key, shiftPressed);
 
-        shipUI.hotkeyPressed(key, in);
+        shipUI.hotkeyPressed(key, in, pressedKey);
     }
 
     /**
@@ -1532,6 +1621,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
                 ? 1f - JUMP_ASTEROID_SHRINK * browserJumpZoom(browserPlayerTrackerTime()) : 1f;
         // The touch layout's canvas is not 1280x720: the scene covers it, as it covers a wide or tall desktop frame (HudLayout).
         boolean coverCanvas = TouchMode.enabled || container.getWidth() != 1280 || container.getHeight() != 720;
+        nativeCanvas = !coverCanvas;
+        g.setNativeFrame(nativeCanvas);
         if (coverCanvas) {
             float cover = Math.max(container.getWidth() / 1280f, container.getHeight() / 720f);
             g.pushTransform();
@@ -1706,13 +1797,15 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             g.translate(centreX, centreY);
             g.scale(scale, scale);
             g.translate(-centreX, -centreY);
+            // the zoomed ship's bubble, shots and drones sample nearest; Ship.renderJump draws the hull linear
+            g.nativeNearest();
             // Hyperspace background objects of the player layers (CommandGui::RenderPlayerShip hook)
             if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsBackgroundObjects.renderPlayer(this, g, false);
             player.renderJump(g, browserJumpFade(trackerTime));
             if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsBackgroundObjects.renderPlayer(this, g, true);
         } else {
             if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsBackgroundObjects.renderPlayer(this, g, false);
-            player.render(g, true, hoveredRoom);
+            player.render(g, true, hoveredRoom != null ? hoveredRoom : crewHighlightRoom());
             if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsBackgroundObjects.renderPlayer(this, g, true);
         }
 
@@ -1741,6 +1834,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         ITooltipProvider tooltip = luaMouse >= 0 && !luaTooltip ? g.getTooltip() : null;
         if (tooltip != null) {
             Input in = container.getInput();
+            xyz.znix.xftl.rendering.NativeTooltip.aimDrop = shipUI != null && shipUI.getTouch() == null && shipUI.isHackOrMindAiming() ? 10 : 0;
 
             if (shipUI != null && shipUI.getPowerPopupOpen()) {
                 // While the touch power popup is open, the tooltip would
@@ -1758,6 +1852,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
                         container.getWidth(), container.getHeight()
                 );
             }
+            xyz.znix.xftl.rendering.NativeTooltip.aimDrop = 0;
         }
         lastFameTooltip = tooltip;
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.post(xyz.znix.xftl.hs.lua.LuaApi.RE_MOUSE_CONTROL, luaMouse);
@@ -2028,23 +2123,36 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     /** The scale of the asteroid field's layers while the player's ship jumps (1 otherwise), about the hull centre. */
     private float jumpAsteroidScale = 1f;
 
-    /** Scales what the caller draws next by the jump's asteroid scale about the hull centre; the caller pushes the matrix. */
+    /**
+     * Scales what the caller draws next by the jump's asteroid scale about the hull centre; the caller pushes the
+     * matrix. Sampled nearest on the 1280 x 720 frame, as [applyJumpScene].
+     */
     public void applyJumpAsteroids(Graphics g) {
         if (jumpAsteroidScale == 1f) return;
         float centreX = getJumpZoomCentreX(), centreY = getJumpZoomCentreY();
         g.translate(centreX, centreY);
         g.scale(jumpAsteroidScale, jumpAsteroidScale);
         g.translate(-centreX, -centreY);
+        g.nativeNearest();
     }
 
-    /** Scales what the caller draws next by the jump's planet scale about the hull centre; the caller pushes the matrix. */
+    /**
+     * Scales what the caller draws next by the jump's planet scale about the hull centre; the caller pushes the
+     * matrix. The original draws the zoomed scene nearest (Graphics.nativeNearest).
+     */
     public void applyJumpScene(Graphics g) {
         if (jumpSceneScale == 1f) return;
         float centreX = getJumpZoomCentreX(), centreY = getJumpZoomCentreY();
         g.translate(centreX, centreY);
         g.scale(jumpSceneScale, jumpSceneScale);
         g.translate(-centreX, -centreY);
+        g.nativeNearest();
     }
+
+    /** Whether this frame's scene is drawn on the 1280 x 720 frame (no cover scale), set in renderStatic. */
+    private boolean nativeCanvas = true;
+
+    public boolean isNativeCanvas() { return nativeCanvas; }
 
     /** Where the hull centre is on screen, the origin of the jump zoom. */
     public float getJumpZoomCentreX() { return playerShipOffset.getX() + player.getHullCentreX(); }
@@ -2439,6 +2547,9 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // Hyperspace without multiShipFix: UpdateLocation leaves the ship that is already here (WorldManager::ships is not
         // empty), so a second <ship load> at the beacon makes none (the generator, its events and its draws do not run).
         boolean keepOldShip = enemy != null && xyz.znix.xftl.hs.HS.active && !xyz.znix.xftl.hs.HS.cfg().getMultiShipFix();
+        // A ship made here keeps the weapons its creation powered (Hyperspace's CreateShip hook with <enemyPreigniterFix>):
+        // so MU_PIRATE_STARGROVE_HIGHWAYMAN loaded with hostile="false" still has its weapons powered and charged.
+        boolean created = false;
         if (event.getLoadShipName() != null && !keepOldShip && eventManager.hasShip(event.getLoadShipName())) {
             EnemyShipSpec spec = eventManager.getShip(event.getLoadShipName());
             int sector = currentBeacon.getSector().getSectorNumber();
@@ -2449,6 +2560,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             Ship built = null;
             try {
                 built = content.generator.buildShip(this, spec, sector, difficulty, shipSeed != 0 ? Integer.valueOf(shipSeed) : null);
+                created = built != null;
             } catch (RuntimeException e) {
                 // A mod's ship whose layout is not in the game files: no ship comes.
                 if (!xyz.znix.xftl.hs.HS.modded || !String.valueOf(e.getMessage()).startsWith("Missing asset")) throw e;
@@ -2460,13 +2572,13 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
                 if (eventManager.getHs() != null) xyz.znix.xftl.hs.events.HsFlow.INSTANCE.afterCreateShip(this, event.getLoadShipName());
 
                 // Ships aren't hostile by default
-                setEnemyIsHostile(false);
+                setEnemyIsHostile(false, false);
             }
         }
         Boolean hostileState = event.getLoadShipHostile();
         if (hostileState != null) {
             this.currentBeacon.setShip(hostileState ? enemy : null);
-            setEnemyIsHostile(hostileState);
+            setEnemyIsHostile(hostileState, !created);
 
             // A battle just started at this beacon - save now so a process
             // kill mid-fight resumes with the enemy present.
@@ -3446,6 +3558,11 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         if (overlay != null && overlay.hitTest(this, x, y)) return overlay;
         return shipUI.liftTarget(x, y);
     }
+    /** Touch: the open options window's volume bars take a finger that slides onto them (TouchRouter.Grabs). */
+    @Override
+    public boolean grabsAt(int x, int y) {
+        return !debugConsoleVisible && shipUI != null && shipUI.touchGrabsAt(x, y);
+    }
     public void openDebugConsole() {
         getDebugConsole(); debugConsoleVisible = true; queuedHotkeys.clear();
         clickEvent = null; input.clearInputPressedRecord();
@@ -3684,58 +3801,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             }
         }
         for (EventHullDamage damage : resources.getDamage()) {
-            String system = damage.getSystem();
-            if (system == null) {
-                // A null system means hull damage only
-                player.setHealth(player.getHealth() - damage.getAmount());
-                continue;
-            }
-
-            // Event damage (0x612d90): hull damage, plus that much system
-            // damage in the target room. "random" picks one of the ship's
-            // systems, "room" any room; a named system the ship lacks has no
-            // room, leaving only the hull damage.
-            Room targetRoom;
-
-            if (system.equals("random")) {
-                AbstractSystem randomSystem = player.getSystems().get(ftl.browser.NativeRandom.INSTANCE.nextInt(player.getSystems().size()));
-                targetRoom = randomSystem.getRoom();
-            } else if (system.equals("room")) {
-                targetRoom = player.getRooms().get(ftl.browser.NativeRandom.INSTANCE.nextInt(player.getRooms().size()));
-            } else {
-                targetRoom = player.getSystems().stream()
-                        .filter(s -> s.getCodename().equals(system))
-                        .map(AbstractSystem::getRoom)
-                        .findFirst().orElse(null);
-            }
-
-            if (targetRoom == null) {
-                player.setHealth(player.getHealth() - damage.getAmount());
-                continue;
-            }
-
-            player.damage(targetRoom, Damage.hullAndSys(damage.getAmount()), null);
-
-            // Spreader_Fire::StartInRoom(room, 2) lights two random cells;
-            // "random" is a fire or a breach with equal chance.
-            boolean fire = damage.getEffectFire();
-            boolean breach = damage.getEffectBreach();
-            if (damage.getEffectRandom()) {
-                if (ftl.browser.NativeRandom.INSTANCE.nextBoolean()) {
-                    fire = true;
-                } else {
-                    breach = true;
-                }
-            }
-            if (fire) {
-                targetRoom.spawnFire();
-                targetRoom.spawnFire();
-            }
-            if (breach) {
-                targetRoom.spawnBreach();
-            }
-
-            // TEST_EVENT is a good way to test this, as it spawns both of them.
+            applyEventDamage(damage);
         }
 
         applyEventUpgrades(resources.getUpgrades());
@@ -3743,6 +3809,58 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
         // Apply the fleet pursuit modifier
         Sector currentSector = currentBeacon.getSector();
         currentSector.setFleetAdvanceModifier(currentSector.getFleetAdvanceModifier() + resources.getModifyPursuit());
+    }
+
+    /**
+     * One event damage entry on the player's ship (1.6.14 0x612d90): ShipManager::DamageHull(amount, true) (0x49ba00)
+     * first; then, with a system, its room ("random": one of the ship's systems, "room": any room, random32() % count;
+     * a named system the ship lacks has no room and ends it) takes ShipManager::DamageSystem (0x4a4ab0) with that
+     * much iSystemDamage, so none of DamageArea's crew, Rock Plating, System Casing, fire or breach rolls happen; then
+     * the effect: "random" is random32() & 1 (odd: a fire, even: a breach), a fire is ShipManager::StartFire (0x4a1ef0:
+     * Spreader_Fire::StartInRoom(room, 2)), a breach Ship::BreachRandomHull, a fire before a breach for both.
+     */
+    public void applyEventDamage(@NotNull EventHullDamage damage) {
+        player.nativeDamageHull(damage.getAmount());
+        String system = damage.getSystem();
+        if (system == null)
+            return;
+
+        Room targetRoom;
+        if (system.equals("random")) {
+            // GetSystemList (0x49e1d0): vSystemList's order, not the rooms'
+            java.util.List<AbstractSystem> systems = xyz.znix.xftl.hs.lua.HsShipLuaState.systemList(player);
+            AbstractSystem randomSystem = systems.get(ftl.browser.NativeRandom.INSTANCE.nextInt(systems.size()));
+            targetRoom = randomSystem.getRoom();
+        } else if (system.equals("room")) {
+            targetRoom = player.getRooms().get(ftl.browser.NativeRandom.INSTANCE.nextInt(player.getRooms().size()));
+        } else {
+            // GetSystemRoom (0x49e760) by the name's id: for the artillery the one added last
+            AbstractSystem named = ftl.browser.BrowserEnemyTargeting.systemNamed(player, system);
+            targetRoom = named == null ? null : named.getRoom();
+        }
+        if (targetRoom == null)
+            return;
+
+        Damage systemDamage = new Damage();
+        systemDamage.setPureSysDamage(damage.getAmount());
+        xyz.znix.xftl.weapons.BeamDamageRules.INSTANCE.damageSystem(player, targetRoom, systemDamage);
+
+        boolean fire = damage.getEffectFire();
+        boolean breach = damage.getEffectBreach();
+        if (damage.getEffectRandom()) {
+            if (ftl.browser.NativeRandom.INSTANCE.nextBoolean()) {
+                fire = true;
+            } else {
+                breach = true;
+            }
+        }
+        if (fire) {
+            targetRoom.startFires(2);
+        }
+        if (breach) {
+            targetRoom.spawnBreach();
+        }
+        // TEST_EVENT is a good way to test this, as it spawns both of them.
     }
 
     /** An event's system and reactor upgrades, capped at each system's maximum. */
@@ -3754,9 +3872,8 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
                 continue;
             }
 
-            AbstractSystem system = player.getSystems().stream()
-                    .filter(s -> s.getCodename().equals(upgrade.getSystem()))
-                    .findFirst().orElse(null);
+            // ShipManager::UpgradeSystem (0x49e9c0) by the name's id: systemKey's system, for the artillery the one added last
+            AbstractSystem system = ftl.browser.BrowserEnemyTargeting.systemNamed(player, upgrade.getSystem());
 
             if (system == null)
                 continue;
@@ -4013,6 +4130,10 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
     }
 
     private void setEnemyIsHostile(boolean enemyIsHostile) {
+        setEnemyIsHostile(enemyIsHostile, true);
+    }
+
+    private void setEnemyIsHostile(boolean enemyIsHostile, boolean weaponsOff) {
         if (this.enemyIsHostile == enemyIsHostile)
             return;
 
@@ -4028,7 +4149,7 @@ public class InGameState extends MainGame.GameState implements TouchRouter.LiftT
             // Turn the enemy weapons off - this is only a visual thing at
             // this point, since the AI isn't being updated to fire them.
             for (Ship.Hardpoint hardpoint : enemy.getHardpoints()) {
-                if (hardpoint.getWeapon() == null || enemy.getWeapons() == null)
+                if (!weaponsOff || hardpoint.getWeapon() == null || enemy.getWeapons() == null)
                     continue;
 
                 enemy.getWeapons().setWeaponPower(hardpoint.getWeapon(), false);

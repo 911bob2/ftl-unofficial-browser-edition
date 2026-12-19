@@ -21,7 +21,8 @@ object BrowserHangarDiagnostics {
                 main.changeHangarMode(ae,ShipProgression.KESTREL,Difficulty.NORMAL)
                 val hangar=main.currentState as SelectShipState
                 val before=BrowserXml.write(main.profile.snapshot());val seed=BrowserRandom.snapshot()
-                check(hangar.ships.size==if(ae) 28 else 18) { "BrowserHangarDiagnostics.kt:24" }
+                // With AE off the original still offers the Lanius and the C layouts (dimmed, START inactive).
+                check(hangar.ships.size==28) { "BrowserHangarDiagnostics.kt:24" }
                 for(ship in hangar.ships) {
                     phase="preview $ae ${ship.name}"
                     hangar.restoreSelection(ship.name,Difficulty.NORMAL)
@@ -120,7 +121,7 @@ object BrowserHangarDiagnostics {
             check(saved.contains("displayName=\"Parity ship\"")) { "BrowserHangarDiagnostics.kt:101" }
             main.restartGame();game=main.currentState as InGameState
             check(game.player.displayName=="Parity ship" && game.player.name==ShipProgression.KESTREL) { "BrowserHangarDiagnostics.kt:103" }
-            return "PASS 18 vanilla/28 AE previews, unchanged profile and gameplay RNG, locked selection/Start, unlocked random selection, no list button hover under its tutorial, ship/crew naming and colour, append/confirm/blank/16-character input, crew modal blocking, AE music/choice retention, blueprint identity and display-name save/restore/restart with legacy default"
+            return "PASS 28 previews with AE off and on, unchanged profile and gameplay RNG, locked selection/Start, unlocked random selection, no list button hover under its tutorial, ship/crew naming and colour, append/confirm/blank/16-character input, crew modal blocking, AE music/choice retention, blueprint identity and display-name save/restore/restart with legacy default"
         } catch(e: Exception) { throw IllegalStateException("Hangar $phase: ${e.message}",e) }
         finally {
             main.changeHangarMode(mode,ShipProgression.KESTREL,Difficulty.NORMAL)

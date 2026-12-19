@@ -35,7 +35,7 @@ object HsMoreInfo {
      * the button's image base (SetImageBase there; OnInit starts it on `moreInfoButtonOff`).
      */
     @JvmStatic var applied = false
-        private set
+        internal set
 
     /** A new start (HS.init): the mode on, not yet applied (CustomOptions.h `altMode = true`, `altModeChanged = true`). */
     @JvmStatic

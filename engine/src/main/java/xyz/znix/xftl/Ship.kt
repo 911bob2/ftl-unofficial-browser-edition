@@ -31,6 +31,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 class Ship(
@@ -499,7 +500,8 @@ class Ship(
     /** ExplosionAnimation::bJumpOut: [invincible] when the explosion started. */
     var destructionJumpOut = false
         private set
-    private val destructionEnd: Float get() = if (destructionJumpOut) DESTRUCTION_JUMP_TIME else hsDestructionTime ?: DESTRUCTION_TIME
+    private val destructionEnd: Float get() =
+        if (destructionJumpOut) DESTRUCTION_JUMP_TIME else hsDestructionTime ?: if (isPlayerShip) PLAYER_DESTRUCTION_TIME else DESTRUCTION_TIME
 
     /** Hyperspace: a defeated `<finalBoss>` ship's explosion tracker runs 6 s (ship.explosion.time = 6.0, HsFinalBoss). */
     @JvmField var hsDestructionTime: Float? = null
@@ -738,12 +740,10 @@ class Ship(
         val shieldOffset = type.shieldEllipse.pos.const
         selectedShieldHalfSize = type.shieldEllipse.size.const
 
-        // The player ship uses the exact size of the shield image,
-        // while enemies scale it to fit a custom size.
-        shieldHalfSize = when {
-            isPlayerShip -> ConstPoint(shieldImage.width / 2, shieldImage.height / 2)
-            else -> selectedShieldHalfSize
-        }
+        // Every ship's shield ellipse is the layout's (Ship::GetBaseEllipse 0x48bd90 into Shields::SetBaseEllipse
+        // 0x631830): collisions, hit ripples and drone orbits use it. Only the bubble image of the vanilla player's
+        // ship is drawn at its own size (renderSingleShield); the Stealth's is 2 px taller than its ellipse.
+        shieldHalfSize = selectedShieldHalfSize
 
         if (customised != null) {
             var systemIdx = 0
@@ -896,12 +896,17 @@ class Ship(
      * The player's starting target power (ShipSystem ctor 0x642370): one bar, two for the shields, none for
      * the weapons and drones; capped at the system's level. An enemy keeps the reactor bars it was built with
      * ([browserPowerAtCreation]: the ctor's target is the level at construction, so a level the generator adds
-     * later stays unpowered; native: ZOLTAN_FIGHTER_P oxygen and engines at 1 of 2).
+     * later stays unpowered; native: ZOLTAN_FIGHTER_P oxygen and engines at 1 of 2). Its weapons and drones
+     * keep theirs too: Hyperspace's WorldManager::CreateShip hook (CustomShips.cpp, <enemyPreigniterFix>) powers and
+     * pre-ignites an AI ship's weapons when it has WEAPON_PREIGNITE, and nothing takes that power off before the AI's
+     * own loop (in Hyperspace MU_PIRATE_STARGROVE_HIGHWAYMAN's weapons start powered and charged).
      */
     fun browserStartingTargetPower(system: MainSystem): Int {
-        val target = when (system) {
-            is Weapons, is Drones -> 0
-            else -> if (!isPlayerShip) max(0, system.powerSelected - system.forcedPower) else if (system is Shields) 2 else 1
+        val target = when {
+            !isPlayerShip -> max(0, system.powerSelected - system.forcedPower)
+            system is Weapons || system is Drones -> 0
+            system is Shields -> 2
+            else -> 1
         }
         return min(target, system.undamagedEnergy)
     }
@@ -910,7 +915,8 @@ class Ship(
      * The reactor bars each system of a new player ship takes, in creation order (ShipManager::CreateSystems
      * 0x4a96f0: the blueprint's systemList in file order): each climbs one bar at a time towards its
      * starting target while the reactor has power left, and the shields, added through AddSystem, go on
-     * to InstantPowerShields (0x49d710): as many whole layers as the reactor still allows.
+     * to InstantPowerShields (0x49d710): as many whole layers as the reactor still allows. An AI ship's shields
+     * stop at the levels that InstantPowerShields powered ([browserShieldLevelsPowered]).
      */
     fun browserStartingReactorPower(): Map<MainSystem, Int> {
         updateAvailablePower()
@@ -918,9 +924,15 @@ class Ship(
         var reactorLeft = (powerAvailableTypes[ReactorEnergySource] ?: 0) +
                 mainSystems.sumOf { it.powerSupplied - it.forcedPower - it.sharedPowerInUse }
         val result = LinkedHashMap<MainSystem, Int>()
-        for (system in mainSystems.sortedBy { xyz.znix.xftl.ai.systemOrderKey(it) }) {
+        // An AI ship's weapons and drones keep the bars they hold ([browserStartingTargetPower]): counted first, so no
+        // other system climbs into them.
+        val order = compareBy<MainSystem>({ isPlayerShip || (it !is Weapons && it !is Drones) }, { xyz.znix.xftl.ai.systemOrderKey(it) })
+        for (system in mainSystems.sortedWith(order)) {
             val bars = when (system) {
-                is Shields -> min(system.undamagedEnergy, reactorLeft) / 2 * 2
+                is Shields -> {
+                    val levels = if (isPlayerShip) system.undamagedEnergy else min(system.undamagedEnergy, browserShieldLevelsPowered ?: system.undamagedEnergy)
+                    min(levels, reactorLeft) / 2 * 2
+                }
                 else -> min(browserStartingTargetPower(system), reactorLeft)
             }
             reactorLeft -= bars
@@ -1052,8 +1064,17 @@ class Ship(
             if (system.powerSelected == before)
                 break
         }
+        browserShieldLevelsPowered = system.energyLevels
         system.instantCharge()
     }
+
+    /**
+     * The shield levels the last [instantPowerShields] (or Hyperspace's CreateShip loop, [xyz.znix.xftl.hs.ship.HsShips.enemyCreated])
+     * powered: an AI ship's levels added after it, by a GENERATOR_CREATE_SHIP_POST script, start unpowered
+     * ([browserStartingReactorPower]; in Hyperspace, MU_REBEL_ARTILLERY_SELITE's shields upgraded from 8 to 10
+     * there start on 8 bars and 4 layers, and the AI powers the rest later).
+     */
+    @JvmField var browserShieldLevelsPowered: Int? = null
 
     // Ship::OnInit (0x00496720) gives the player's Kestrel and Federation hulls two
     // looping 4-frame, 0.5s thruster animations, started at random points, which
@@ -1079,6 +1100,13 @@ class Ship(
         drawVanillaThrusters(alpha)
     }
 
+    /**
+     * Ship::RenderEngineAnimation of a ship the hangar shows: the layout's `<thrusters>` inside SHIP_ENGINES, or
+     * [vanilla] where the engine's own thrusters would draw (the hangar draws those itself).
+     */
+    fun renderHangarEngines(g: Graphics, vanilla: () -> Unit) =
+        xyz.znix.xftl.hs.render.HsThrusters.render(this, g, thrusterOffsets != null, 1f, vanilla)
+
     private fun drawVanillaThrusters(alpha: Float) {
         val offsets = thrusterOffsets ?: return
         val sheet = sys.getImg("img/effects/thrusters_on.png")
@@ -1089,6 +1117,37 @@ class Ship(
                 (written?.x() ?: (hullOffset.x + offset.x)), (written?.y() ?: (hullOffset.y + offset.y)), Colour(1f, 1f, 1f, alpha))
         }
     }
+
+    /**
+     * Ship::OnRenderJump's flash and the player's thrusters at alpha 1 - p. The original (0x0048cad0) draws the flash
+     * first and then, instead of the two animations, the still effects/thrusters_on_img.png at their places (Ship::OnInit
+     * loads it for every ship); Hyperspace's OnRenderJump (CustomShips.cpp) draws the engine animations, then the flash.
+     */
+    internal fun drawJumpFlare(g: Graphics, fade: Float) {
+        val progress = InGameState.browserJumpFlareProgress(fade)
+        val thrusterAlpha = 1f - progress.coerceAtMost(1f)
+        val hs = xyz.znix.xftl.hs.HS.active
+        if (hs) drawThrusters(g, thrusterAlpha)
+        val starSize = InGameState.browserJumpFlareSize(progress)
+        if (starSize > 0f) {
+            val (x, y) = jumpFlareCentre(progress)
+            // GL_BlitPixelImage (0x5b31a0): the star's texture sampled nearest, also inside the player's jump zoom
+            val nearest = g.nearestFiltering
+            g.nearestFiltering = true
+            try {
+                sys.jumpFlare.draw(x - starSize / 2f, y - starSize / 2f, starSize, starSize)
+            } finally {
+                g.nearestFiltering = nearest
+            }
+        }
+        if (hs) return
+        val offsets = thrusterOffsets ?: return
+        val still = sys.getImg("img/effects/thrusters_on_img.png")
+        for (offset in offsets) still.draw(hullOffset.x + offset.x, hullOffset.y + offset.y, Colour(1f, 1f, 1f, thrusterAlpha))
+    }
+
+    /** Diagnostics: both thruster animations at [time] into their 0.5 s loop. */
+    internal fun diagnosticThrusterTime(time: Float) = thrusterTimes.fill(time)
 
     /** What Lua sees of engineAnim: a write of its frame or position reaches the first thruster. */
     interface EngineAnimView {
@@ -1116,10 +1175,26 @@ class Ship(
     @JvmField var hsBoxShiftX = 0
     @JvmField var hsBoxShiftY = 0
 
-    /** Where the jump flash is centred at progress p (Ship::OnRenderJump): see [renderJump]. */
-    fun jumpFlareCentre(progress: Float): Pair<Float, Float> =
-        if (isPlayerShip) Pair(hullOffset.x + hullWidth * progress, hullCentreY)
-        else Pair(hullCentreX, hullOffset.y + hullHeight * (1f - progress))
+    /**
+     * ShipGraph::shipBox (ComputeCenter 0x464880) as {x, y, w, h}: the rooms' bounding box in the ship's pixels, the
+     * layout's X_OFFSET/Y_OFFSET included (the layout loader 0x4919e0 adds them to each room), as a script moved it.
+     * Not the hull image's rect, which sits at the box's corner plus the blueprint's img offset.
+     */
+    fun shipBox(): IntArray {
+        val b = xyz.znix.xftl.hs.lua.LuaShipGraphApi.box(this)
+        return intArrayOf(b[0] + hsBoxShiftX, b[1] + hsBoxShiftY, b[2], b[3])
+    }
+
+    /**
+     * Where the jump flash is centred at progress p (Ship::OnRenderJump 0x48cad0, see [renderJump]): along the
+     * rooms' box ([shipBox]), from its left edge to its right at half its height (h / 2 in whole pixels) for the
+     * player, from its bottom edge up to its top at half its width for a ship in the target box.
+     */
+    fun jumpFlareCentre(progress: Float): Pair<Float, Float> {
+        val (x, y, w, h) = shipBox()
+        return if (isPlayerShip) Pair(x + w * progress, (y + h / 2).toFloat())
+        else Pair((x + w / 2).toFloat(), y + h - h * progress)
+    }
 
     /**
      * ShipManager::OnRender (0x004a3c00) while the jump AnimationTracker runs (a ship leaving, or arriving, which
@@ -1152,6 +1227,7 @@ class Ship(
                 xyz.znix.xftl.weapons.ProjectileRuntime.render(proj, g, this)
             }
         }
+        xyz.znix.xftl.weapons.ProjectileRuntime.renderForeign(g, this, 2)
         // SpaceManager's render pass (0x41a8b0, layer 2, before the ship): every drone of this space draws here too,
         // and again over the ship (as in the original 1.6.14: OnRender in both passes).
         for (drone in xyz.znix.xftl.drones.DroneRuntime.renderOrder(externalDrones)) drone.renderExternal(g)
@@ -1161,16 +1237,15 @@ class Ship(
             renderShieldHits(g)
         }
 
-        hullImage?.draw(hullOffset.x + hsBoxShiftX, hullOffset.y + hsBoxShiftY, Colour(1f, 1f, 1f, alpha))
+        // GL_SetPrimitiveAntialias(shipId == 0) (0x5b4cd0, called only here): the player's hull samples linearly in
+        // the jump's zoom, where the rest of the ship samples nearest (InGameState.applyJumpScene)
+        val linear = g.linearFiltering
+        if (isPlayerShip) g.linearFiltering = true
+        try {
+            hullImage?.draw(hullOffset.x + hsBoxShiftX, hullOffset.y + hsBoxShiftY, Colour(1f, 1f, 1f, alpha))
+        } finally { g.linearFiltering = linear }
 
-        val progress = InGameState.browserJumpFlareProgress(fade)
-        drawThrusters(g, 1f - progress.coerceAtMost(1f))
-
-        val starSize = InGameState.browserJumpFlareSize(progress)
-        if (starSize > 0f) {
-            val (x, y) = jumpFlareCentre(progress)
-            sys.jumpFlare.draw(x - starSize / 2f, y - starSize / 2f, starSize, starSize)
-        }
+        drawJumpFlare(g, fade)
 
         renderAlpha = previousAlpha
 
@@ -1179,6 +1254,7 @@ class Ship(
                 xyz.znix.xftl.weapons.ProjectileRuntime.render(proj, g, this)
             }
         }
+        xyz.znix.xftl.weapons.ProjectileRuntime.renderForeign(g, this, 1)
         // Cross-space beams stored in the other ship's projectiles draw their target part here.
         BeamProjectile.renderInbound(g, this)
         for (drone in xyz.znix.xftl.drones.DroneRuntime.renderOrder(externalDrones)) {
@@ -1201,6 +1277,14 @@ class Ship(
         renderManager(g, interiorVisible, selected)
     }
 
+    /**
+     * The hull's alpha. Ship::OnRenderBase (0x48d200) draws it at 0.75 x the cloak alpha (Ship::GetCloakAlpha:
+     * 0.5 + 0.5 x the uncloaked part) only while the ship is cloaked (+0x3b8), so the hull is whole again the moment the
+     * cloak ends, under the fading cloak image.
+     */
+    internal val hullRenderAlpha: Float
+        get() = if (isCloakActive) (1f - (cloaking?.cloakFade ?: 0f) / 2f) * renderAlpha * 0.75f else renderAlpha
+
     private fun renderManager(g: Graphics, interiorVisible: Boolean, selected: Room?) {
         // Draw departing shots, under the shield bubble as the original layers them (a missile leaving the
         // player's ship is tinted by the bubble). We'll draw the rest of them later.
@@ -1210,6 +1294,7 @@ class Ship(
                 xyz.znix.xftl.weapons.ProjectileRuntime.render(proj, g, this)
             }
         }
+        xyz.znix.xftl.weapons.ProjectileRuntime.renderForeign(g, this, 2)
         // SpaceManager's render pass (0x41a8b0, layer 2, before the ship): every drone of this space draws here too,
         // and again over the ship (as in the original 1.6.14: OnRender in both passes).
         for (drone in xyz.znix.xftl.drones.DroneRuntime.renderOrder(externalDrones)) drone.renderExternal(g)
@@ -1237,10 +1322,7 @@ class Ship(
             val cloakFade = cloaking?.cloakFade ?: 0f
 
             val interiorAlpha = (1f - cloakFade / 2f) * renderAlpha
-            val hullAlpha = when (cloakFade) {
-                0f -> renderAlpha
-                else -> interiorAlpha * 0.75f
-            }
+            val hullAlpha = hullRenderAlpha
             // Hyperspace SHIP_HULL render event around the hull, cloak and engines of Ship::OnRenderBase
             val luaHull = if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.preShipHull(this, cloakFade) else 0
             if (luaHull >= 0) {
@@ -1298,6 +1380,7 @@ class Ship(
                 xyz.znix.xftl.weapons.ProjectileRuntime.render(proj, g, this)
             }
         }
+        xyz.znix.xftl.weapons.ProjectileRuntime.renderForeign(g, this, 1)
 
         // Cross-space beams stored in the other ship's projectiles draw their target part here.
         BeamProjectile.renderInbound(g, this)
@@ -1479,6 +1562,8 @@ class Ship(
                 g.translate(shieldOrigin.x.f, shieldOrigin.y.f)
                 g.scale(up, up)
                 g.translate(-shieldOrigin.x.f, -shieldOrigin.y.f)
+                // Shields::OnRenderBaseShield (0x632410): GL_Scale, then GL_RenderPrimitive (nearest)
+                g.nativeNearest()
                 renderSingleShield(alpha * alphaScale, Colour.white)
                 g.popTransform()
             } else
@@ -1515,14 +1600,25 @@ class Ship(
 
     private fun renderSingleShield(alpha: Float, filter: Colour, image: Image? = null) {
         val shieldAlpha = alpha * renderAlpha
-        val basePosX = shieldOrigin.x - shieldHalfSize.x
-        val basePosY = shieldOrigin.y - shieldHalfSize.y
         val shieldImage = image ?: hsShieldImage ?: this.shieldImage
 
-        // Draw the image scaled to fit the
+        // Shields::RenderBase (0x631cb0): the player's bubble at its image's own size about the ellipse's centre (a
+        // Federation cruiser's 805 px image from half a pixel), an enemy's scaled to the ellipse. Hyperspace's
+        // (CustomSuperShield.cpp) scales every ship's to the ellipse.
+        val halfW: Float
+        val halfH: Float
+        if (isPlayerShip && !xyz.znix.xftl.hs.HS.active) {
+            halfW = shieldImage.width * 0.5f
+            halfH = shieldImage.height * 0.5f
+        } else {
+            halfW = shieldHalfSize.x.f
+            halfH = shieldHalfSize.y.f
+        }
+        val basePosX = shieldOrigin.x - halfW
+        val basePosY = shieldOrigin.y - halfH
         shieldImage.draw(
-            basePosX.f, basePosY.f,
-            basePosX.f + shieldHalfSize.x * 2, basePosY.f + shieldHalfSize.y * 2,
+            basePosX, basePosY,
+            basePosX + halfW * 2, basePosY + halfH * 2,
             0f, 0f,
             shieldImage.width.f, shieldImage.height.f,
             shieldAlpha, filter
@@ -1590,32 +1686,36 @@ class Ship(
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.systems.HsArtillery.renderAims(this, g)
     }
 
+    /**
+     * The beam's aiming line (FTLGame.exe 0x56b200), the beam being aimed (CombatControl::RenderTarget 0x578950) and
+     * the placed ones (WeaponControl::RenderAiming 0x56b530) alike: turned about the start towards the point the beam's
+     * length along the aim (CombatControl::UpdateAiming 0x57d6a0), one 1 x 18 beam_center.png column per whole pixel of
+     * that length, column i at (start.x + i - 1, start.y - 9), the texture sampled linearly. As in the original,
+     * the lit core starts 0.7 px behind the start, ends 1.1 px short of the length and blends into its dark rows.
+     */
     fun renderTargetingBeam(g: Graphics, beam: SelectedTarget.BeamAim, autofire: Boolean = false) {
         // This is false for beams the player is currently aiming, where their
         // mouse is too close to the start of the beam.
         if (!beam.visible)
             return
 
-        // FTL has a nice 'cap' image that squares off the ends of a beam. However
-        // this seemed to cause flickering at the transition between the cap and centre
-        // image when rotated, so don't bother with it. Notably the game itself
-        // doesn't seem to use this asset.
-        // TODO use the cap without a flicker, it really does look nicer.
         val img = sys.getImg(if (autofire) "img/misc/beam_center_yellow.png" else "img/misc/beam_center.png")
+
+        val length = (beam.weapon.type as BeamBlueprint).length
+        val dx = length * cos(beam.angle)
+        val dy = length * sin(beam.angle)
+        val columns = sqrt(dx * dx + dy * dy).toInt()
 
         g.pushTransform()
         g.translate(beam.startShipPoint.x.f, beam.startShipPoint.y.f)
         g.rotate(0f, 0f, Math.toDegrees(beam.angle.toDouble()).toFloat())
-
-        // Draw the stretched-out middle image
-        val length = (beam.weapon.type as BeamBlueprint).length
-        img.draw(
-            0f, -img.height / 2f, length.f, img.height.f / 2f,
-            // Stretch out the centre of the beam - if we don't do this, then
-            // the ends appear faded (windows and nvidia, if that's important).
-            0.5f, 0f, 0.5f, img.height.f
-        )
-
+        val linear = g.linearFiltering
+        g.linearFiltering = true
+        try {
+            img.draw(-1f, -img.height / 2f, columns - 1f, img.height.f / 2f, 0.5f, 0f, 0.5f, img.height.f)
+        } finally {
+            g.linearFiltering = linear
+        }
         g.popTransform()
     }
 
@@ -1667,7 +1767,8 @@ class Ship(
 
         // Draw the rooms. Plain: each room in one go. While a Lua script listens to SHIP_FLOOR, SHIP_BREACHES or
         // SHIP_SPARKS, FTL's stages run over all rooms in turn (Ship::OnRenderFloor, the systems,
-        // Ship::OnRenderBreaches, Ship::OnRenderSparks, then the rest) with their render events around them.
+        // Ship::OnRenderBreaches, then the rest) with their render events around them. Ship::OnRenderSparks comes
+        // after the doors and the systems' icons either way (ShipManager::OnRender 0x4a3c00).
         fun isSelected(room: Room): Boolean {
             // If the user is currently aiming a beam, highlight
             // the rooms it would hit.
@@ -1676,7 +1777,9 @@ class Ship(
 
         val ren = xyz.znix.xftl.hs.render.HsRenderEvents
         val lua = xyz.znix.xftl.hs.lua.LuaApi
-        if (xyz.znix.xftl.hs.HS.luaActive && (ren.has(lua.RE_SHIP_FLOOR) || ren.has(lua.RE_SHIP_BREACHES) || ren.has(lua.RE_SHIP_SPARKS))) {
+        val staged = xyz.znix.xftl.hs.HS.luaActive &&
+            (ren.has(lua.RE_SHIP_FLOOR) || ren.has(lua.RE_SHIP_BREACHES) || ren.has(lua.RE_SHIP_SPARKS))
+        if (staged) {
             val floor = ren.preShip(lua.RE_SHIP_FLOOR, this)
             if (floor >= 0) for (room in rooms) room.renderFloorPart(g, alpha)
             ren.postShip(lua.RE_SHIP_FLOOR, this, floor)
@@ -1687,11 +1790,7 @@ class Ship(
             if (breaches >= 0) for (room in rooms) room.renderBreachPart(g)
             ren.postShip(lua.RE_SHIP_BREACHES, this, breaches)
 
-            val sparks = ren.preShip(lua.RE_SHIP_SPARKS, this)
-            if (sparks >= 0) for (room in rooms) room.renderSparkPart(g, true)
-            ren.postShip(lua.RE_SHIP_SPARKS, this, sparks)
-
-            for (room in rooms) room.renderRest(g, isSelected(room), alpha, false, renderAlpha)
+            for (room in rooms) room.renderRest(g, isSelected(room), alpha, true, renderAlpha)
         } else {
             for (room in rooms) room.render(g, isSelected(room), alpha, renderAlpha)
         }
@@ -1704,6 +1803,15 @@ class Ship(
         for (shard in lockdownShards) shard.render(g, alpha)
         // then the systems' icons (Room.renderSystemIcon)
         for (room in rooms) room.renderSystemIcon(g)
+
+        // Ship::OnRenderSparks (0x48da00), after the icons and before the crew: Hyperspace's layer 2 room animations,
+        // then every room's hack pulse sparks (Room::OnRenderSparks part 0x475a50, in sight or not).
+        val sparks = if (staged) ren.preShip(lua.RE_SHIP_SPARKS, this) else 0
+        if (sparks >= 0) {
+            for (room in rooms) room.renderSparkPart(g)
+            for (room in rooms) room.renderHackSparks(g)
+        }
+        if (staged) ren.postShip(lua.RE_SHIP_SPARKS, this, sparks)
 
         // Draw the crew
         // Slug telepathy: while a living player-owned Slug is aboard, enemy
@@ -1787,16 +1895,20 @@ class Ship(
     val diagnosticDestruction: Pair<Int, Boolean> get() = Pair(destructionExplosions.size, destructionSoundPlayed)
     /** Diagnostics: the wreck's tracker time (s). */
     val diagnosticDestructionTime: Float get() = destructionTime
+    /** Diagnostics: where the wreck's explosions playing now start (their top left corners, ship pixels). */
+    val diagnosticBlastSpots: List<ConstPoint> get() = destructionExplosions.map { it.pos }
+    /** Diagnostics: the box the wreck's explosions start in (x, y, w, h, ship pixels). */
+    val diagnosticWreckBox: IntArray get() = destructionBox().let { intArrayOf(it.x, it.y, it.w, it.h) }
 
     /**
      * Ship::OnLoop (0x493f70). For the first 1.5 s a random explosion1-4 plays at a
      * quarter volume every 0.3, 0.6 or 0.9 s (the first at once), and every 0 to 0.45 s
      * (while fewer than 25 are playing) an explosion1, an explosion1 over an
      * explosion_random, or another explosion1 starts with its top left corner at a
-     * random point of the hull image rect (x up to 32 px short of the right edge).
+     * random point of the rooms' box, ShipGraph::shipBox (x up to 32 px short of the right edge).
      * After 1.5 s the hull blows apart: 2 or 3 double size explosion_random, each at
      * least 64 px from the previous one, and the final explosion1 at full volume;
-     * from then on the gibs drift. The tracker stops at 3 s.
+     * from then on the gibs drift. The tracker stops at 3 s (the player's ship: 6 s).
      */
     private fun updateDestruction(dt: Float) {
         if (destructionTime == 0f) destructionJumpOut = invincible
@@ -1848,13 +1960,12 @@ class Ship(
 
     /**
      * ShipGraph::shipBox, where Ship::OnLoop (1.6.14 0x493f70) puts the wreck's explosions: the rooms' bounding
-     * box in the ship's pixels (not the hull image's rect).
+     * box in the ship's pixels (not the hull image's rect), the layout's X_OFFSET/Y_OFFSET included: [shipBox].
      */
     private fun destructionBox(): DestructionBox {
         if (rooms.isEmpty()) return DestructionBox(hullOffset.x, hullOffset.y, hullWidth, hullHeight)
-        val minX = rooms.minOf { it.x }; val minY = rooms.minOf { it.y }
-        return DestructionBox(minX * ROOM_SIZE, minY * ROOM_SIZE, (rooms.maxOf { it.x + it.width } - minX) * ROOM_SIZE,
-            (rooms.maxOf { it.y + it.height } - minY) * ROOM_SIZE)
+        val (x, y, w, h) = shipBox()
+        return DestructionBox(x, y, w, h)
     }
 
     /** `rand() % d` takes |d| values for a negative d (C's remainder keeps the dividend's sign); 0 would trap natively. */
@@ -1911,15 +2022,12 @@ class Ship(
         val spec = hp.spec
         val anim = weapon.animation
         g.pushTransform()
-        if (spec.slide != null) {
-            val dist = (12 * (weapon.slide - 1)).roundToInt()
-            g.translate(spec.slide.x * dist.toFloat(), spec.slide.y * dist.toFloat())
-        }
+        xyz.znix.xftl.systems.Weapons.translateSlide(g, spec, weapon)
         // The mounts draw from Ship::shipImage's corner, ahead of the mount's own rotation (a write moves the weapons, not the hull).
         g.translate(hsHullShiftX.toFloat(), hsHullShiftY.toFloat())
         xyz.znix.xftl.systems.Weapons.translateHardpoint(g, spec)
         g.translate(-anim.mountPoint.x.toFloat() - weapon.hsMountShiftX, -anim.mountPoint.y.toFloat() - weapon.hsMountShiftY)
-        weapon.render(g)
+        weapon.renderOnGib(g, spec.mirror)
         g.popTransform()
     }
 
@@ -1945,13 +2053,7 @@ class Ship(
                 g.popTransform()
             }
             hullImage?.draw(hullOffset.x, hullOffset.y, Colour(1f, 1f, 1f, 1f - fade))
-            val flare = InGameState.browserJumpFlareProgress(fade)
-            drawThrusters(g, 1f - flare.coerceAtMost(1f))
-            val starSize = InGameState.browserJumpFlareSize(flare)
-            if (starSize > 0f) {
-                val (x, y) = jumpFlareCentre(flare)
-                sys.jumpFlare.draw(x - starSize / 2f, y - starSize / 2f, starSize, starSize)
-            }
+            drawJumpFlare(g, fade)
         }
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.render.HsRenderEvents.postShipJump(this, lua)
     }
@@ -2023,7 +2125,7 @@ class Ship(
                 it.lastEngineStatus = xyz.znix.xftl.hs.lua.LuaAdaptersWP5Ship.engineStatus(this)
                 // OnLoop zeroes damageCloaked while the ship is not cloaked (a written value is gone by the
                 // next loop); tempVision is read and cleared by CheckVision, after the rooms (below)
-                if (!isCloakActive) it.ints.remove(xyz.znix.xftl.hs.lua.LuaApi.A_ShipManager_damageCloaked)
+                if (!isCloakActive && browserDamageCloaked != 0) browserDamageCloaked = 0
             }
             hsFireRoomCount = IntArray(rooms.size) { i -> rooms[i].fires.count { it != null } }
             hsFireCount = hsFireRoomCount.sum()
@@ -2050,8 +2152,11 @@ class Ship(
                 s.hsLuaBatteryPower = manager.hsRemoveBatteryPower(battery).takeIf { it > 0 }
         }
         for (h in hardpoints) h.weapon?.hsLuaAmmo = null
+        // Hyperspace: every system's SetBonusPower from its crew, through SET_BONUS_POWER (CustomCrew.cpp's loop hook)
+        if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.systems.HsSystemsLua.loopBonusPower(this)
         // Update the power, in case a Zoltan has moved between rooms.
         updateAvailablePower()
+        for (s in systems) if (s is xyz.znix.xftl.systems.MainSystem) s.bonusLoop()
         // Hyperspace room animations (ShipManager::OnLoop hook: RoomAnim::OnUpdate)
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsRoomAnims.update(this, dt)
 
@@ -2064,6 +2169,10 @@ class Ship(
             // the weapons and drones go off, keeping the system's bars.
             weapons?.powerManager?.shipDestroyed()
             drones?.powerManager?.shipDestroyed()
+            // ShipManager::OnLoop (1.6.14 0x4abd40), the same block: WeaponAnimation::SetHacked(0) for every weapon of the
+            // weapons system, which stops its launcher's sparks (the weapons' own loop no longer runs, so they do not
+            // freeze on the gib). The artillery's are left as they are (ArtillerySystem has the empty ShipDestroyed).
+            if (dt > 0f && weapons != null) for (hp in hardpoints) hp.weapon?.hackSparks?.setHacked(0)
             // Hyperspace: TemporalSystem::_HS_ShipDestroyed ends a running dilation.
             if (xyz.znix.xftl.hs.HS.active) (systems.firstOrNull { it is xyz.znix.xftl.hs.systems.Temporal } as xyz.znix.xftl.hs.systems.Temporal?)?.shipDestroyed()
             updateDestruction(dt)
@@ -2162,7 +2271,8 @@ class Ship(
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaEvents.shipLoop(this)
     }
 
-    private fun updateCrew(dt: Float) {
+    /** The original crew loop of ShipManager::UpdateCrewMembers (1.6.14 0x4aa670). */
+    private fun updateCrewMembers(dt: Float) {
         // Duplicate the crew and drone lists, in case some are removed
         // by dying or (in the case of drones) the enemy ship blowing up.
         for (crew in crew.toTypedArray()) {
@@ -2170,6 +2280,23 @@ class Ship(
             crew.update(if (xyz.znix.xftl.hs.HS.active) dt * xyz.znix.xftl.hs.systems.HsTemporal.crewFactor(crew, this) else dt)
             // Hyperspace CREW_LOOP: CrewMember::OnLoop hook, after the original
             if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaEvents.crewLoop(crew)
+        }
+
+        // Once every crew member has run its loop, a second pass over the crew list gives each one its fight target
+        val aboard = crew.toList()
+        for (member in aboard) member.crewLoopTarget(aboard)
+    }
+
+    /**
+     * ShipManager::UpdateCrewMembers (1.6.14 0x4aa670). With Hyperspace its hook (CustomCrew.cpp) runs the original
+     * with every DamageArea refused, then deals the crew members' room damage itself ([HsCrewRoomDamage.pass]).
+     */
+    fun updateCrew(dt: Float) {
+        if (xyz.znix.xftl.hs.HS.active) {
+            xyz.znix.xftl.hs.crew.HsCrewRoomDamage.crewLoop { updateCrewMembers(dt) }
+            xyz.znix.xftl.hs.crew.HsCrewRoomDamage.pass(this, dt)
+        } else {
+            updateCrewMembers(dt)
         }
 
         // Update the list of intruders and friendly (non-intruder) crewmembers
@@ -2458,6 +2585,8 @@ class Ship(
                 showDamageTextAt(damagePos, damageValue, DAMAGE_COLOUR_ZOLTAN)
             }
 
+            // CollisionReal ends with "shieldsDown" when no layer is up after the hit (see Shields.playShieldsDown)
+            if ((shields?.activeShields ?: 0) == 0) shields?.playShieldsDown()
             return
         }
 
@@ -2468,8 +2597,11 @@ class Ship(
             // (Shields+0x274, written by ShipManager::SetEnemy 0x4a2b5a).
             if (isPlayerShip && (shields?.activeShields ?: 0) > 0 && sys.getEnemyOf(this) != null)
                 skillEvents.shield++
+            val layersBefore = shields?.activeShields ?: 0
             shields?.popShieldLayer()
             if (damagePos != null) shields?.startDown(damagePos.x, damagePos.y, false)
+            // the hit took the last layer: "shieldsDown" (Shields.playShieldsDown)
+            if (layersBefore > 0 && shields?.activeShields == 0) shields?.playShieldsDown()
         }
 
         attackShieldsIon(damage)
@@ -2480,12 +2612,21 @@ class Ship(
      *
      * This is the standard behaviour that should be used when attacking shields with
      * a weapon, if it can do ion damage to the ship's shield.
+     *
+     * ShipManager::CollisionMoving (1.6.14 0x4a5250, 1.6.9 0x499990) calls DamageSystem for the shield room with the hit
+     * minus its iDamage, then DamageCrew for every crew member standing there with iDamage and iPersDamage 0. Not
+     * DamageArea: no Rock Plating, fire, breach or casing roll, no hull number, and iLastDamage stays as it was.
      */
     fun attackShieldsIon(damage: Damage) {
         if (damage.ionDamage <= 0 || shields == null)
             return
 
-        damage(shields!!.room!!, damage.copyIonAndSys())
+        val room = shields!!.room!!
+        val hit = damage.copy()
+        hit.hullDamage = 0
+        xyz.znix.xftl.weapons.BeamDamageRules.damageSystem(this, room, hit)
+        hit.pureCrewDamage = 0
+        crewWeaponDamage(room, 0f, hit)
     }
 
     /**
@@ -2503,7 +2644,7 @@ class Ship(
      */
     @JvmOverloads
     fun damage(target: Room, damage: Damage, textPos: IPoint? = null, rockArmourRoll: Boolean? = null,
-               /** ShipManager::DamageArea's location: where a lockdown's shards start (the room centre when unknown). */
+               /** ShipManager::DamageArea's location: where a Crystal Vengeance shard starts (the room centre when unknown). */
                hitPos: IPoint? = textPos) {
         // ShipManager::DamageArea (0x4a6100): a hull buster doubles the hull
         // damage to a room without a system.
@@ -2514,6 +2655,14 @@ class Ship(
 
         val hullDamage = damage.hullDamage * hullMult
 
+        // Hyperspace replaces ShipManager::DamageArea (CustomCrew.cpp, priority 9999) with its own body; where
+        // it differs from 1.6.14, the HS rule is noted below.
+        val hsArea = xyz.znix.xftl.hs.HS.active
+
+        // DamageArea (1.6.14 0x4a6100; Hyperspace's rewrite too) first runs ShipManager::DamageCrew for the room's crew
+        // in vCrewList order (each one it reaches draws its stun roll), and only then rolls Rock Plating.
+        crewWeaponDamage(target, damage.effectiveCrewDamage.f, damage)
+
         // Rock Plating (ROCK_ARMOR) rolls on every hit (0x49c770:
         // rand%100+1 <= value*100). A proc stops the hull damage and any
         // breach short of a certain one, and shows 'RESIST' for a hit with
@@ -2523,38 +2672,19 @@ class Ship(
         // DamageArea rolls it on every hit, also one with negative hull damage (which it doesn't stop).
         val rockRoll = rockArmourRoll ?: rollRockArmour()
         val hullArmorNegates = damage.hullDamage >= 0 && rockRoll
-        // Hyperspace replaces ShipManager::DamageArea (CustomCrew.cpp, priority 9999) with its own body; where
-        // it differs from 1.6.14, the HS rule is noted below.
-        val hsArea = xyz.znix.xftl.hs.HS.active
-
-        // Reverse Ion Field (ION_ARMOR): a chance to negate the incoming
-        // ion damage entirely. Hull, system and crew damage are all
-        // unaffected. This covers weapon ion on any room (including ion
-        // against the shield system itself) and ion bombs; the pulsar rolls
-        // per-pulse via the same [ionArmourNegates] helper. On a proc
-        // vanilla shows the same 'RESIST' popup as Rock Plating, tinted
-        // with the ion damage-number blue; any hull/system components of
-        // the hit still show their own numbers.
-        // Hyperspace CustomShips.cpp ShipManager::DamageSystem: the room's sys/ion damage resist chances (Room_Extend)
-        // roll before the native body (ion armour); DAMAGE_SYSTEM below still receives the hit as it came.
-        val resisted = if (xyz.znix.xftl.hs.HS.active) damage.copy().also { xyz.znix.xftl.weapons.BeamDamageRules.hsSystemResist(this, target, it) } else damage
-        val ionNegated = resisted.ionDamage > 0 && ionArmourNegates()
-        val appliedIonDamage = if (ionNegated) 0 else resisted.ionDamage
-
-        crewWeaponDamage(target, damage.effectiveCrewDamage.f, damage)
 
         // ShipManager::DamageArea (1.6.14 0x4a6100, 1.6.9 0x499fb0) rolls the fire, then (without one) the breach,
         // before the system and hull damage. Fire and breach are mutually exclusive. A Rock Plating proc stops a
         // breach, except a certain one (breachChance 10 exactly: Heavy Crystal II, the Anti-Ship Battery's shot).
         // In 1.6.14 that breach also ends the proc, so the hull damage goes through and no RESIST shows; Hyperspace's
         // DamageArea breaches and keeps the proc (no hull damage, RESIST).
+        // Both rolls are random32() % 10 against the 0-10 chance (Hyperspace's CustomCrew.cpp DamageArea too), and a
+        // fire is Spreader_Fire::StartInRoom(room, 2) (0x76cc20): two fires, two draws each, perhaps on one cell.
         var rockProc = hullArmorNegates
         if (!sys.debugFlags.noDmg.set) {
-            if (ftl.browser.BrowserRandom.rollChance(damage.fireChance)) {
-                // Spawns two fires (or possibly only one, if they both roll on the same cell).
-                target.spawnFire()
-                target.spawnFire()
-            } else if (ftl.browser.BrowserRandom.rollChance(damage.breachChance)) {
+            if (ftl.browser.BrowserRandom.below(10) < damage.fireChance / 10) {
+                target.startFires(2)
+            } else if (ftl.browser.BrowserRandom.below(10) < damage.breachChance / 10) {
                 if (!rockProc || damage.breachChance == 100) {
                     target.spawnBreach()
                     if (!hsArea) rockProc = false
@@ -2574,19 +2704,52 @@ class Ship(
                 (hsArea || casingSystem.damagedEnergyLevels < casingSystem.energyLevels) &&
                 (damage.hullDamage > 0 || damage.effectiveSysDamage > 0)
 
-        // The numbers, in the native order: ShipManager::DamageSystem (1.6.14 0x4a4ab0) shows the ion armour's RESIST
-        // or the ion number, then the system damage number (Damage.iSystemDamage: what a hit adds to its hull
-        // damage) of the room's system; DamageArea then shows RESIST when Rock Plating stopped damage or the System
-        // Casing took the system damage (the casing passes DamageSystem no hull or system damage), else the hull
-        // number. Hyperspace's DamageArea shows its RESIST or hull number only for a hit with hull damage, so a
-        // casing proc on system-only damage shows nothing there.
-        if (ionNegated)
-            target.showDamageText("text_resist", DAMAGE_COLOUR_ION, textPos)
-        val shownSysDamage = if (casingNegates) 0 else resisted.effectiveSysDamage - damage.hullDamage.coerceAtLeast(0)
-        if (target.system != null) {
-            if (appliedIonDamage > 0) target.showDamageText(appliedIonDamage, DAMAGE_COLOUR_ION, textPos)
-            if (shownSysDamage > 0) target.showDamageText(shownSysDamage, DAMAGE_COLOUR_SYSTEM, textPos)
+        // DamageArea then calls ShipManager::DamageSystem (1.6.14 0x4a4ab0) for the room, one without a system too, with
+        // the hit as the casing left it (a proc passes no hull or system damage): after the fire, breach and casing
+        // rolls and before the hull strike (both editions). [BeamDamageRules.damageSystem] is that function with
+        // Hyperspace's hooks: DAMAGE_SYSTEM first (a pre-empt skips everything below it), the room's system and ion
+        // resist rolls, then the Reverse Ion Field roll (only with the augment), every system of the room in vSystemList
+        // order taking the damage, and the ion and system numbers at the room's centre.
+        val systemDamage = damage.copy()
+        if (casingNegates) {
+            systemDamage.pureSysDamage = 0
+            systemDamage.hullDamage = 0
         }
+        xyz.znix.xftl.weapons.BeamDamageRules.damageSystem(this, target, systemDamage)
+
+        // DamageArea's hull path (both 1.6.14 and Hyperspace's): iLastDamage = the hull damage, also 0
+        val lastDamage = nativeLastDamage
+        if (!rockProc) nativeLastDamage = hullDamage
+
+        if (!sys.debugFlags.noDmg.set) {
+            if (!rockProc) {
+                health -= hullDamage
+                xyz.znix.xftl.game.GameHaptics.hullDamage(this, hullDamage)
+
+                // The player's last hull damage drives the screen shake (ShipManager +0x49c).
+                if (sys.player === this)
+                    sys.shakeForHullDamage(hullDamage)
+
+                // Crystal Vengeance (CRYSTAL_SHARDS, 0x4a5df0): only hull damage that gets through rolls a shard, from
+                // DamageArea's location, before the lockdown (1.6.14 0x4a6100 and Hyperspace's rewrite alike).
+                if (hullDamage > 0) checkCrystalAugment(hitPos ?: target.pixelCentre)
+            }
+            if (damage.lockdown) {
+                // DamageArea locks the room from its centre, not from the hit: 1.6.14 0x4a6100 calls
+                // Ship::LockdownRoom (0x494f50) with Ship::GetRoomCenter (0x48c4d0), and Hyperspace's rewrite does the
+                // same (CustomCrew.cpp DamageArea: GetRoomCenter). Ship::LockdownRoom (CustomLockdowns.cpp) applies the
+                // current weapon's customLockdown, else CustomLockdownDefinition::currentLockdown (a death effect's or a
+                // power's, set by the caller).
+                val custom = if (!hsArea) null else (xyz.znix.xftl.hs.weapons.HsDamage.current?.def?.lockdownDef
+                    ?: xyz.znix.xftl.hs.ship.HsLockdowns.current?.takeIf { it != xyz.znix.xftl.hs.ship.HsLockdowns.defaults() })
+                if (custom != null) xyz.znix.xftl.hs.ship.HsLockdowns.lockdown(target, custom)
+                else target.lockdown()
+            }
+        }
+
+        // DamageArea's own number comes last, after DamageSystem's: RESIST when Rock Plating stopped damage or the
+        // System Casing took the system damage, else the hull number. Hyperspace's DamageArea shows its RESIST or
+        // hull number only for a hit with hull damage, so a casing proc on system-only damage shows nothing there.
         if ((rockProc && damage.hullDamage > 0) || (casingNegates && (!hsArea || damage.hullDamage > 0)))
             target.showDamageText("text_resist", Colour.white, textPos)
         else if (!rockProc && hullDamage > 0)
@@ -2595,55 +2758,43 @@ class Ship(
         // without hull damage (an ion shot) leaves it as the last hull hit left it, so that number shows again. The
         // player's is cleared every frame (CommandGui::OnLoop reads it through GetLastDamage 0x49c8a0 for the shake),
         // an enemy's is not. Hyperspace's DamageArea shows numbers only for a hit with hull damage.
-        else if (!hsArea && rockProc && damage.hullDamage == 0 && !casingNegates && nativeLastDamage > 0)
-            target.showDamageText(nativeLastDamage, Colour.white, textPos)
-        // DamageArea's hull path (both 1.6.14 and Hyperspace's): iLastDamage = the hull damage, also 0
-        if (!rockProc) nativeLastDamage = hullDamage
+        else if (!hsArea && rockProc && damage.hullDamage == 0 && !casingNegates && lastDamage > 0)
+            target.showDamageText(lastDamage, Colour.white, textPos)
+    }
 
-        if (sys.debugFlags.noDmg.set)
-            return
-
-        if (!rockProc) {
-            health -= hullDamage
-            xyz.znix.xftl.game.GameHaptics.hullDamage(this, hullDamage)
-
-            // The player's last hull damage drives the screen shake (ShipManager +0x49c).
-            if (sys.player === this)
-                sys.shakeForHullDamage(hullDamage)
-        }
-        // Hyperspace ShipManager::DamageSystem: DAMAGE_SYSTEM may pre-empt the system damage. DamageArea calls DamageSystem
-        // for every room it hits, one without a system too, as in Hyperspace.
-        if (!(xyz.znix.xftl.hs.HS.luaActive && xyz.znix.xftl.hs.weapons.HsWeaponsLua.damageSystem(this, target.id, damage)))
-            target.system?.dealDamage(if (casingNegates) 0 else resisted.effectiveSysDamage, appliedIonDamage)
-        if (damage.lockdown) {
-            // ShipManager::DamageArea runs with currentLockdown = the weapon's customLockdown (CustomLockdowns.cpp Ship::LockdownRoom)
-            val custom = if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.weapons.HsDamage.current?.def?.lockdownDef else null
-            if (custom != null) xyz.znix.xftl.hs.ship.HsLockdowns.lockdown(target, custom, hitPos?.x?.toFloat(), hitPos?.y?.toFloat())
-            else target.lockdown(hitPos?.x?.toFloat(), hitPos?.y?.toFloat())
-        }
-
-        // Crystal Vengeance (CRYSTAL_SHARDS, 0x4a5df0): only hull damage that gets through rolls a shard.
-        if (hullDamage > 0 && !rockProc) checkCrystalAugment(target.pixelCentre)
+    /**
+     * ShipManager::DamageHull(amount, force) (1.6.14 0x49ba00) as an event calls it (force): Ship::DamageHull takes the
+     * hull damage, capped at the hull left (a negative amount repairs, capped at the hull missing), and iLastDamage keeps
+     * what it took; the player's drives the screen shake (CommandGui::OnLoop 0x536770). No Rock Plating, no number.
+     */
+    fun nativeDamageHull(amount: Int): Int {
+        val taken = if (amount < 1) -minOf(-amount, maxHealth - health) else minOf(amount, health)
+        health = (health - taken).coerceIn(0, maxHealth)
+        nativeLastDamage = taken
+        if (sys.player === this)
+            sys.shakeForHullDamage(taken)
+        return taken
     }
 
     /**
      * ShipManager::CheckCrystalAugment (1.6.14 0x4a5df0): rolls rand%100 < value*100 to break off a CRYSTAL_1
      * shard at the ship being fought. It's a neutral projectile, so ANY defence drone (including ours - a vanilla
      * quirk) can shoot it. DamageArea passes the room's centre here and DamageBeam the beam's current point.
+     * The draws, in the original's order: the roll; the target's GetRandomTargettingPoint(false) (0x49b450,
+     * random32() % RoomCount); the heading, random32() % 360; Projectile::Initialize's three sound picks (in the
+     * shard's constructor); then one of CRYSTAL_1's launch sounds, random32() % size, played.
      */
     fun checkCrystalAugment(spawnPos: IPoint) {
         val enemy = sys.getEnemyOf(this)
         if (enemy != null && !enemy.isGone) {
             val shardChance = getAugmentValue(AugmentBlueprint.CRYSTAL_SHARDS)
             if (shardChance > 0f && ftl.browser.BrowserRandom.rollChance((shardChance * 100).toInt())) {
-                val shard = VengeanceShardProjectile(enemy.rooms.random(ftl.browser.BrowserRandom))
-
-                // Launch like a weapon does: aim far past the ±800 ship
-                // space boundary (in the enemy-facing direction), so the
-                // shard crosses it and switches into the enemy's space
-                // before reaching its intermediate target.
-                val endPos = spawnPos + weaponFireDirection * 5000
-                shard.setInitialPath(spawnPos, endPos)
+                val room = ftl.browser.BrowserRandom.pick(enemy.rooms)
+                val heading = (ftl.browser.BrowserRandom.nextBits(31) % 360).toFloat()
+                val shard = VengeanceShardProjectile(room)
+                shard.launch(spawnPos, heading)
+                shard.type.launchSounds?.sounds?.takeIf { it.isNotEmpty() }
+                    ?.let { it[ftl.browser.BrowserRandom.nextBits(31) % it.size]?.play() }
                 projectiles.add(shard)
             }
             // Hyperspace: the <crystalShard> functions of custom augments (CheckCrystalAugment hook).
@@ -2697,8 +2848,11 @@ class Ship(
         if (xyz.znix.xftl.hs.HS.active && dmg.hsSelfId != -1 && dmg.hsSelfId == xyz.znix.xftl.hs.crew.HsCrew.ex(crew).selfId)
             return false
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.weapons.HsDamage.crewDamaged(crew)
+        // DamageCrew compares the crew member's iShipId with Damage::ownerId; a Damage whose owner ship is gone (a
+        // boarder's death explosion after its ship was destroyed) keeps only the id.
         val owner = dmg.ownerShip
-        val sameShip = owner != null && crewHomeShip(crew) === owner
+        val sameShip = if (owner != null) crewHomeShip(crew) === owner
+            else dmg.hsOwnerId != -1 && xyz.znix.xftl.hs.crew.HsCrew.shipId(crew) == dmg.hsOwnerId
         if (sameShip && !dmg.friendlyFire)
             return false
 
@@ -2887,6 +3041,12 @@ class Ship(
      */
     fun updateScriptedPowerLimits() {
         for (system in systems) {
+            // a status names a system by its id: of several artillery only systemKey's, the one added last, takes it
+            if (system is xyz.znix.xftl.systems.Artillery && ftl.browser.BrowserEnemyTargeting.systemNamed(this, system.codename) !== system) {
+                system.scriptedPowerLimit = null
+                system.scriptedPowerLoss = 0
+                continue
+            }
             val limit = sys.currentBeacon.powerLimitEffects[system.codename]
             system.scriptedPowerLimit = limit
             system.scriptedPowerLoss = sys.currentBeacon.powerLossEffects[system.codename] ?: 0
@@ -3241,8 +3401,9 @@ class Ship(
                 if (hardpoints[slot].weapon != null)
                     continue
 
-                hardpoints[slot].weapon = item.buildInstance(this)
-                xyz.znix.xftl.shipgen.ShipConstructionDraws.weapon()
+                val instance = item.buildInstance(this)
+                hardpoints[slot].weapon = instance
+                xyz.znix.xftl.shipgen.ShipConstructionDraws.weapon(instance)
                 cargoUpdated()
                 return true
             }
@@ -3358,8 +3519,11 @@ class Ship(
      * One arm gives a 50% chance, two or more are a total immunity - the
      * native roll (Shields::PulsarDamage 0x6329c0, ShipManager::DamageSystem
      * 0x4a4ab0) is int(value * 10) >= rand % 10 + 1.
+     * Without the augment nothing is drawn: DamageSystem, Shields::CollisionReal (0x6336f0, the super shield) and
+     * PulsarDamage ask HasAugmentation("ION_ARMOR") (0x46a150) before the roll.
      */
     fun ionArmourNegates(): Boolean {
+        if (!hasAugment(AugmentBlueprint.ION_ARMOR)) return false
         val armour = getAugmentValue(AugmentBlueprint.ION_ARMOR)
         return (armour * 10f).toInt() >= ftl.browser.BrowserRandom.nextInt(10) + 1
     }
@@ -3407,6 +3571,61 @@ class Ship(
             val freeSpot = findSpaceForCrew(conflict.room, conflict.mode)
             conflict.setTargetRoom(freeSpot.room)
         }
+    }
+
+    /**
+     * ShipManager::DamageArea's miss (1.6.14 0x4a6100; with Hyperspace also DAMAGE_AREA's MISS in CustomDamage.cpp and
+     * the dodge of its rewrite in CustomCrew.cpp): a cloaked ship adds the Damage's iDamage to damageCloaked, which Lua
+     * reads and the player's ACH_STEALTH_AVOID counts. A projectile's miss at the hull is this miss; its dodge at the
+     * shield is [collisionMovingDodged].
+     */
+    fun damageAreaMissed(iDamage: Int) {
+        if (!isCloakActive) return
+        browserDamageCloaked += iDamage
+    }
+
+    /**
+     * The end of ShipManager::CollisionMoving (1.6.14 0x4a5250, 0x4a5535..0x4a5591; 1.6.9 0x499990 the same; Hyperspace
+     * only zeroes a beam's ion before it): when the response is a dodge (type 3, ShipManager::CollisionShield 0x4a32b0's
+     * MISS at the shield) and the ship is cloaked (0x49b100: a cloaking system, turned on), the Damage's iDamage is added
+     * to damageCloaked, as DamageArea's miss at the hull does ([damageAreaMissed]). The other writer of the field; the
+     * sun (SunDamage 0x4a4e80) never touches it.
+     */
+    fun collisionMovingDodged(iDamage: Int) {
+        if (!isCloakActive) return
+        browserDamageCloaked += iDamage
+    }
+
+    /**
+     * ShipManager::damageCloaked (+0x890), one field: the player's is ACH_STEALTH_AVOID's counter
+     * ([ftl.browser.BrowserAchievementProgress.cloakedDamageAvoided]), so a script's write counts there too (OnLoop
+     * 0x4abd40 reads the field); another ship's is kept with its Lua state.
+     */
+    var browserDamageCloaked: Int
+        get() = when {
+            this === sys.player -> sys.browserAchievements.cloakedDamageAvoided
+            xyz.znix.xftl.hs.HS.active -> xyz.znix.xftl.hs.lua.HsShipLuaState.of(this).ints[xyz.znix.xftl.hs.lua.LuaApi.A_ShipManager_damageCloaked] ?: 0
+            else -> 0
+        }
+        set(value) {
+            if (this === sys.player) sys.browserAchievements.cloakedDamageAvoided = value
+            else if (xyz.znix.xftl.hs.HS.active)
+                xyz.znix.xftl.hs.lua.HsShipLuaState.of(this).ints[xyz.znix.xftl.hs.lua.LuaApi.A_ShipManager_damageCloaked] = value
+        }
+
+    /**
+     * ShipManager::DamageArea(location, [dmg], forceHit) as ShipManager::UpdateCrewMembers (1.6.14 0x4aa670) calls it
+     * without Hyperspace for a crew member's room damage (the ion intruder's pulse, the Zoltan's death blast), forced: a
+     * point outside every room does nothing; a jumping ship dodges it (GetDodged answers so before any roll, no miss
+     * text while jumping, and a cloaked ship counts the iDamage in damageCloaked); else the room takes it.
+     */
+    fun crewDamageArea(location: IPoint, dmg: Damage) {
+        val room = xyz.znix.xftl.hs.crew.HsCrewRoomDamage.roomAt(this, location) ?: return
+        if (browserJumping) {
+            damageAreaMissed(dmg.hullDamage)
+            return
+        }
+        damage(room, dmg, location)
     }
 
     /**
@@ -4135,6 +4354,12 @@ class Ship(
         /** The ExplosionAnimation tracker's length (Ship constructor 0x48b570). */
         const val DESTRUCTION_TIME: Float = 3f
 
+        /**
+         * ExplosionAnimation::OnInit (1.6.14 0x4927a0, 1.6.9 0x487f10) gives the player's ship (id 0) a 6 s tracker: its gibs
+         * drift twice as long and the game over (CommandGui::CheckGameover, Ship::DestroyedDone) waits for it.
+         */
+        const val PLAYER_DESTRUCTION_TIME: Float = 6f
+
         /** A jump-out's tracker (Ship::SetDestroyed / ExplosionAnimation::SetJumpOut: 4.0). */
         const val DESTRUCTION_JUMP_TIME: Float = 4f
 
@@ -4176,10 +4401,11 @@ class Ship(
                 return
             }
 
-            // This is used for flak
+            // This is used for flak, and the wreck's double-size blasts (Animation::OnRender under GL_Scale: nearest)
             g.pushTransform()
             g.translate(pos.x.f, pos.y.f)
             g.scale(scaling, scaling)
+            g.nativeNearest()
             frame.draw()
             g.popTransform()
         }

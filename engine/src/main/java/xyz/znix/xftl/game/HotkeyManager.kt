@@ -161,7 +161,8 @@ class HotkeyButton(val id: String, val keyID: Int, val text: GameText) {
             // but there's not really a good solution for that.
             HotkeyButton("lbracket", Input.KEY_LBRACKET, GameText.literal("[")),
             HotkeyButton("rbracket", Input.KEY_RBRACKET, GameText.literal("]")),
-            HotkeyButton("hash", Input.KEY_HASH, GameText.literal("# or \\")),
+            // Settings::GetHotkeyName (1.6.9 0x57cd90): key 92's name is a single backslash.
+            HotkeyButton("hash", Input.KEY_HASH, GameText.literal("\\")),
             HotkeyButton("semicolon", Input.KEY_SEMICOLON, GameText.literal(";")),
             HotkeyButton("apostrophe", Input.KEY_APOSTROPHE, GameText.literal("'")),
             HotkeyButton("comma", Input.KEY_COMMA, GameText.literal(",")),

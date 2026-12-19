@@ -23,13 +23,19 @@ internal object GameplayParityCombatRulesChecks {
             val autopilot = autopilot(main, container)
             val beam = beamSpeed(main, container)
             val bomb = missedBomb(main, container)
-            // These two leave the native draws as they found them, so the later steps see the same sequence.
+            // These leave the native draws as they found them, so the later steps see the same sequence.
             val native = NativeRandom.snapshot()
             val ion = try { shieldIonRepower(main, container) } finally { NativeRandom.restore(native) }
+            // vanilla's Zoltan race (as zoltanBonus in GameplayParityCombat3Checks); under Hyperspace the every-frame
+            // CheckForRepower makes the reset at once, which the hs-systems units hold
+            val zoltan = BrowserGameplayParityDiagnostics.vanillaOnly("Zoltan-filled repair") {
+                try { zoltanFilledRepair(main, container) } finally { NativeRandom.restore(native) }
+            }
             val dodge = try {
                 BrowserGameplayParityDiagnostics.vanillaOnly("dodge table") { dodgeTable(main, container) }
             } finally { NativeRandom.restore(native) }
-            return "combat rules ok: $manning, $autopilot, $beam, $bomb, $ion, $dodge"
+            val onTop = try { zoltanOnTop(main, container) } finally { NativeRandom.restore(native) }
+            return "combat rules ok: $manning, $autopilot, $beam, $bomb, $ion, $zoltan, $dodge, $onTop"
         } finally {
             BrowserRandom.restore(rng)
         }
@@ -172,7 +178,121 @@ internal object GameplayParityCombatRulesChecks {
         check(shields.powerSelected == 2 && shields.targetPower == 4) { "One damage on 4: power ${shields.powerSelected} target ${shields.targetPower}" }
         shields.repair(1f)
         check(shields.powerSelected == 4 && shields.targetPower == 4) { "Repaired: power ${shields.powerSelected} target ${shields.targetPower}" }
-        return "shield ion and damage repower"
+
+        // The climb takes a pair at once: Shields::ForceIncreasePower (0x630940), which CheckForRepower1 calls, asks the
+        // reactor for the whole step (2 bars from an even total), so with one bar free the repaired shields get none,
+        // and their power becomes the player's: a bar freed later is not climbed to (in HS, shields
+        // on 0 bars with one reactor bar free).
+        shields.addDamage(2)
+        check(shields.powerSelected == 2 && shields.targetPower == 4) { "Two damage on 4: power ${shields.powerSelected} target ${shields.targetPower}" }
+        player.purchasedReactorPower = 3
+        player.updateAvailablePower()
+        repeat(2) { shields.repair(1f) }
+        check(shields.powerSelected == 2 && shields.targetPower == 2) {
+            "Repaired with one bar free: power ${shields.powerSelected} target ${shields.targetPower} (want 2 and 2)"
+        }
+        player.purchasedReactorPower = 8
+        player.updateAvailablePower()
+        shields.powerLimitChanged()
+        check(shields.powerSelected == 2) { "Shields climbed to a freed bar after the refusal: ${shields.powerSelected}" }
+        return "shield ion and damage repower, pairs only"
+    }
+
+    /**
+     * A damaged system a Zoltan fills (ShipSystem::CheckForRepower1 0x63ac40, which PartialRepair 0x63af10 runs after
+     * each repaired bar): engines of 4 bars on 4, two bars of damage, a Zoltan standing in the room. SetBonusPower
+     * (0x63b180) only cuts a reactor bar under the cap, so the player's power stays 4. The first repaired bar climbs one
+     * reactor bar, and with the Zoltan's bar the engines are full again under the new cap, so the default
+     * ForceIncreasePower's room check (0x63aa80) ends the loop and powerState.first (2 reactor bars) becomes the
+     * player's power; the next SetBonusPower (the Zoltan at its final goal is permanentPower) raises it to the 3 bars
+     * the engines have. So the second repaired bar is not climbed to, and when the Zoltan leaves (ShipSystem::OnLoop
+     * 0x63aff0: the bonus dropped, CheckForRepower1) the reactor takes its bar back: 3 bars, one bar left unpowered.
+     * The calls without frames, as in the original game (vanilla only): Hyperspace's every-frame CheckForRepower makes
+     * the reset as soon as the Zoltan fills the engines (the hs-systems units hold that).
+     */
+    private fun zoltanFilledRepair(main: MainGame, container: GameContainer): String {
+        val state = BrowserGameplayParityDiagnostics.fresh(main, container)
+        val ship = state.player
+        val engines = ship.engines!!
+        val room = engines.room!!
+        val other = ship.rooms.first { it != room && it.system == null && it.crew.isEmpty() }
+        for (crew in room.crew.toList()) { crew.jumpTo(other, xyz.znix.xftl.math.ConstPoint.ZERO); crew.nextTargetPos = null }
+        room.updateCrewInRoom(); other.updateCrewInRoom()
+        ship.purchasedReactorPower = 25
+        engines.energyLevels = 4
+        engines.damagedEnergyLevels = 0
+        ship.updateAvailablePower()
+        repeat(4) { engines.increasePower() }
+        check(engines.powerSupplied == 4 && engines.targetPower == 4) { "Engines not on 4: ${engines.powerSupplied}/${engines.targetPower}" }
+        engines.addDamage(2)
+        check(engines.powerSupplied == 2 && engines.targetPower == 4) { "Two damage on 4: ${engines.powerSupplied} target ${engines.targetPower}" }
+
+        val zoltan = ship.addCrewMemberInRoom(
+            xyz.znix.xftl.crew.LivingCrewInfo.generateRandom(state.blueprintManager["energy"] as xyz.znix.xftl.crew.CrewBlueprint, state), room, false
+        )
+        room.updateCrewInRoom(); ship.updateAvailablePower()
+        val reactor = { engines.powerSupplied - engines.forcedPower }
+        check(zoltan.pathingTarget == null && zoltan.standingPosition != null) { "The Zoltan is not at its final goal" }
+        check(engines.powerSupplied == 2 && engines.forcedPower == 1) { "Zoltan on the damaged engines: ${engines.powerSupplied}, bonus ${engines.forcedPower}" }
+
+        engines.repair(1f)
+        check(engines.powerSupplied == 3 && reactor() == 2) { "One bar repaired: ${engines.powerSupplied} bars, ${reactor()} from the reactor" }
+        engines.repair(1f)
+        check(engines.powerSupplied == 3 && reactor() == 2 && engines.targetPower == 3) {
+            "Both bars repaired with the Zoltan in: ${engines.powerSupplied} bars, ${reactor()} from the reactor, player's power " +
+                "${engines.targetPower} (want 3, 2 and 3)"
+        }
+        zoltan.jumpTo(other, xyz.znix.xftl.math.ConstPoint.ZERO); zoltan.nextTargetPos = null
+        room.updateCrewInRoom(); other.updateCrewInRoom(); ship.updateAvailablePower()
+        check(engines.powerSupplied == 3 && engines.forcedPower == 0) { "After the Zoltan left: ${engines.powerSupplied} bars (want 3)" }
+        return "Zoltan-filled engines repaired to 3 of 4"
+    }
+
+    /**
+     * A Zoltan standing on top of the reactor bars: ShipManager::OnLoop's SetBonusPower (0x63b180, every frame, the
+     * Zoltan at its final goal is permanentPower) makes the whole power the player's (lastUserPower), and when it leaves
+     * ShipSystem::OnLoop (0x63aff0: the bonus fell) runs CheckForRepower1 (0x63ac40), which climbs the reactor to it:
+     * engines of 4 on 2 bars end on 3 reactor bars (as in the original). Shields::OnLoop
+     * (0x6342b0) takes an odd player's power down by one each frame, so the shields' Zoltan bar is not climbed to: 2 bars
+     * and a Zoltan keep the player's 2 (3 right after a SetBonusPower call, then 2 again).
+     */
+    private fun zoltanOnTop(main: MainGame, container: GameContainer): String {
+        val state = BrowserGameplayParityDiagnostics.fresh(main, container)
+        val ship = state.player
+        ship.purchasedReactorPower = 25
+        val energy = state.blueprintManager["energy"] as xyz.znix.xftl.crew.CrewBlueprint
+        val out = ArrayList<String>()
+        for (system in listOf<xyz.znix.xftl.systems.MainSystem>(ship.engines!!, ship.shields!!)) {
+            val name = if (system is xyz.znix.xftl.systems.Shields) "shields" else "engines"
+            val room = system.room!!
+            val other = ship.rooms.first { it != room && it.system == null && it.crew.isEmpty() }
+            for (crew in room.crew.toList()) { crew.jumpTo(other, xyz.znix.xftl.math.ConstPoint.ZERO); crew.nextTargetPos = null }
+            room.updateCrewInRoom(); other.updateCrewInRoom()
+            system.energyLevels = 4
+            system.damagedEnergyLevels = 0
+            ship.updateAvailablePower()
+            while (system.powerSelected > 2) system.decreasePower()
+            while (system.powerSelected < 2) system.increasePower()
+            check(system.powerSupplied == 2 && system.targetPower == 2) { "$name not on 2: ${system.powerSupplied}/${system.targetPower}" }
+            // under Hyperspace only the first crew member of the implicit 'energy' race is an EnergyAlien (see
+            // zoltanRegistry in GameplayParityPsB3Checks); earlier checks made others, so each starts as at a launch
+            if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.crew.CustomCrewManager.forgetImplicit("energy")
+            val zoltan = ship.addCrewMemberInRoom(xyz.znix.xftl.crew.LivingCrewInfo.generateRandom(energy, state), room, false)
+            room.updateCrewInRoom()
+            repeat(3) { state.updateGameState(.05f) }
+            val want = if (system is xyz.znix.xftl.systems.Shields) 2 else 3
+            check(zoltan.pathingTarget == null && system.powerSupplied == 3 && system.forcedPower == 1 && system.targetPower == want) {
+                "Zoltan on $name at 2 of 4: ${system.powerSupplied} bars, bonus ${system.forcedPower}, player's power ${system.targetPower} (want 3, 1 and $want)"
+            }
+            zoltan.jumpTo(other, xyz.znix.xftl.math.ConstPoint.ZERO); zoltan.nextTargetPos = null
+            room.updateCrewInRoom(); other.updateCrewInRoom()
+            repeat(3) { state.updateGameState(.05f) }
+            check(system.forcedPower == 0 && system.powerSupplied == want) {
+                "After the Zoltan left $name: ${system.powerSupplied} reactor bars (want $want)"
+            }
+            out += "$name $want"
+        }
+        return "Zoltan on top: ${out.joinToString()}"
     }
 
     /**

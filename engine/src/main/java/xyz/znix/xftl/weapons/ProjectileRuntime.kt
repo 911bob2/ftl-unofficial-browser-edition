@@ -131,14 +131,72 @@ object ProjectileRuntime {
 
     /**
      * Projectile::OnRender (1.6.14 0x45d290), as OnRenderProjectiles calls it: flashTracker.Update() (time 2,
-     * looping, started by the Projectile constructor 0x4598e0) by SpeedFactor / 16, then OnRenderSpecific. Only HS
-     * scripts can see the tracker (Projectile.flashTracker), so it runs only under HS.
+     * looping, started by the Projectile constructor 0x4598e0) by SpeedFactor / 16, then OnRenderSpecific, then the
+     * target disc of a body that broadcasts its target ([broadcast]).
      */
     @JvmStatic
     fun render(projectile: IProjectile, g: xyz.znix.xftl.rendering.Graphics, space: Ship) {
-        if (xyz.znix.xftl.hs.HS.active && projectile is AbstractProjectile)
-            projectile.nativeFields.flashTracker.advance(xyz.znix.xftl.hs.lua.LuaFps.speedFactor * .0625f)
+        flash(projectile, space)
         projectile.render(g, space)
+        broadcast(projectile, g, space)
+    }
+
+    /**
+     * OnRenderProjectiles (0x41a8b0) walks every body of the world, not just those of the space it draws: a body of
+     * the other space that passes this pass's layer test ([nativeLayer]) gets Projectile::OnRender too, whose
+     * OnRenderSpecific draws nothing there (another space) but whose tracker moves and whose target disc draws. So
+     * with both ships present a body's flashTracker moves twice a frame (the player's flak: its own space's layer 2,
+     * the target's layer 1).
+     */
+    @JvmStatic
+    fun renderForeign(g: xyz.znix.xftl.rendering.Graphics, space: Ship, layer: Int) {
+        val sys = space.sys
+        val other = (if (space === sys.player) sys.enemy else sys.player) ?: return
+        if (other === space || other.projectiles.isEmpty()) return
+        val spaceId = xyz.znix.xftl.hs.weapons.HsWeapons.shipId(space)
+        for (p in other.projectiles.toList()) {
+            if (p !is AbstractProjectile) continue
+            if (!nativeLayer(p.hsOwnerId, p.hsDestinationSpaceId, p.nativeForceRenderLayer(), spaceId, layer)) continue
+            flash(p, space)
+            broadcast(p, g, space)
+        }
+    }
+
+    /**
+     * flashTracker.Update(): SpeedFactor / 16 a call, while paused too (it runs in the render). Outside Hyperspace
+     * only a body that broadcasts its target shows its tracker, so only one that has its native fields moves it.
+     */
+    private fun flash(projectile: IProjectile, space: Ship) {
+        if (projectile !is AbstractProjectile) return
+        val fields = if (xyz.znix.xftl.hs.HS.active) projectile.nativeFields else projectile.nativeFieldsOrNull ?: return
+        val dt = if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaFps.speedFactor * .0625f
+            else minOf(space.sys.renderingDeltaTime, .5f * .0625f)
+        fields.flashTracker.advance(dt)
+    }
+
+    /**
+     * The end of Projectile::OnRender (0x45d290): a body with bBroadcastTarget (the player's real flak pieces,
+     * ProjectileFactory::Update 0x40dc80), drawn in its destination space's pass and not missed, draws a red disc of
+     * radius 5 at its target point (cast to int), alpha flashTracker.GetAlphaLevel(false) (0x5bc000) * 0.5
+     * (GL_DrawCircle 0x5b8970). So the aimed room shows a disc per real piece, pulsing 0 to 0.5 every 60 frames
+     * while both ships are there (the tracker moves twice a frame), from the shot until the pieces land.
+     */
+    private fun broadcast(projectile: IProjectile, g: xyz.znix.xftl.rendering.Graphics, space: Ship) {
+        if (projectile !is AbstractProjectile) return
+        val fields = projectile.nativeFieldsOrNull ?: return
+        val missed = (projectile as? AbstractWeaponProjectile)?.nativeMissed ?: (projectile.hsExt?.missed == true)
+        if (!fields.broadcastTarget || missed) return
+        if (projectile.hsDestinationSpaceId != xyz.znix.xftl.hs.weapons.HsWeapons.shipId(space)) return
+        val target = projectile.nativeBroadcastPoint
+        val x = (if (target is xyz.znix.xftl.math.FPoint) target.xf else target.x.toFloat()).toInt()
+        val y = (if (target is xyz.znix.xftl.math.FPoint) target.yf else target.y.toFloat()).toInt()
+        val t = fields.flashTracker
+        val half = t.time * .5f
+        val level = if (half > 0f) (half - kotlin.math.abs(t.currentTime - half)) / half else 0f
+        val previous = g.colour
+        g.colour = xyz.znix.xftl.rendering.Colour(1f, 0f, 0f, (level * .5f).coerceIn(0f, 1f))
+        g.fillOval(x - 5f, y - 5f, 10f, 10f)
+        g.colour = previous
     }
 
     fun added(projectile: AbstractProjectile, space: Ship) {
@@ -216,7 +274,9 @@ object ProjectileRuntime {
                 continue
             }
             if (!drone.canCollideWith(projectile)) continue
-            projectile.startDeathAnimation()
+            // SpaceDrone::CollisionMoving (0x420c90) answers 1 when the drone does not dodge: the shot dies and plays
+            // its own hitSolidSound (Projectile::CollisionCheck 0x459550).
+            projectile.nativeContactHit()
             drone.hitProjectile(projectile)
         }
         if (projectile.deathAnimationRunning) return
@@ -247,6 +307,9 @@ object ProjectileRuntime {
             if (incoming == ProjectileContact.DESTROYED) {
                 projectile.hitOtherProjectile(space)
                 projectile.hsDead = true
+                // The checking body took response 1 (Projectile::CollisionCheck 0x459550): its own hitSolidSound. The
+                // body it hit dies without a sound (CollisionMoving 0x4564e0 / 0x420c90 play none).
+                projectile.nativeHitSolidSound()
             }
         }
     }

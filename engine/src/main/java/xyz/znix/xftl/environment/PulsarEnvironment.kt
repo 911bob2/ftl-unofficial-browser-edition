@@ -184,22 +184,23 @@ class PulsarEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironment
         hasPlayedWarning = false
     }
 
-    // ShipManager's pulsar hit (0x4a36b0) and Shields::PulsarDamage (0x6329c0).
+    // ShipManager::PulsarDamage (1.6.14 0x4a36b0, 1.6.9 0x498c40) and Shields::PulsarDamage (0x6329c0).
     private fun dealIonDamage(ship: Ship) {
         // ShipManager::GetIsJumping: a ship in its jump (bJumping) takes no pulse.
         if (ship.browserJumping) return
-        val resistDamage = ship.ionArmourNegates()
+        // Hyperspace's PulsarDamage hook: a ship without systems is left alone (the original would divide by zero).
+        if (ship.systems.isEmpty()) return
+        // The Reverse Ion Field roll (random32() % 10 + 1 <= value * 10) is made only with the augment installed.
+        val resistDamage = ship.hasAugment(xyz.znix.xftl.augments.AugmentBlueprint.ION_ARMOR) && ship.ionArmourNegates()
         val shields = ship.shields
 
-        // A Reverse Ion Field proc against raised shields negates the pulse.
-        if (resistDamage && shields != null && (shields.powerSupplied > 0 || ship.superShield > 0)) {
+        // A proc shows RESIST at raised shields, and then at the two systems the pulse picks.
+        if (resistDamage && shields != null && (shields.powerSupplied > 0 || ship.superShield > 0))
             shields.room!!.showDamageText("text_resist", Constants.DAMAGE_COLOUR_ION)
-            return
-        }
 
-        // Super-shields block all incoming damage
+        // Super shields lose random32() % 2 + 3 and take the whole pulse.
         if (ship.superShield > 0 && !resistDamage) {
-            ship.superShield -= (3..4).random(ftl.browser.BrowserRandom)
+            ship.superShield -= 3 + ftl.browser.BrowserRandom.below(2)
             return
         }
 
@@ -214,9 +215,10 @@ class PulsarEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironment
             hits = 1
         }
 
+        // Each pick is random32() % count over every system, drawn again while it is the system hit just before.
         repeat(hits) {
-            val candidates = ship.systems.filter { it !== last }.ifEmpty { ship.systems }
-            val system = candidates.random(ftl.browser.BrowserRandom)
+            var system: AbstractSystem
+            do system = ftl.browser.BrowserRandom.pick(ship.systems) while (system === last && ship.systems.size > 1)
             dealSystemIon(system, resistDamage)
             last = system
         }

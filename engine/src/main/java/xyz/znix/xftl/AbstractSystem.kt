@@ -180,6 +180,30 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
     @JvmField
     var hsHackLevel: Int = 0
 
+    /**
+     * The hack level the system hands its weapons and drones each loop: bUnderAttack ? iHackEffect : 0
+     * (WeaponSystem::OnLoop 1.6.14 0x637277 through ProjectileFactory::SetHacked 0x40cc80, ArtillerySystem::OnLoop
+     * 0x634f20, DroneSystem::OnLoop 0x639a50 through Drone::SetHacked). Above 1 a weapon drains instead of charging
+     * (ProjectileFactory::Update 0x40dcf7) and a drone is stunned (Drone::GetStunned 0x76a4c0). A script's
+     * SetHackingLevel without a hacking drone or bUnderAttack leaves it 0.
+     */
+    val armamentHackLevel: Int
+        get() = if (xyz.znix.xftl.hs.lua.LuaAdaptersWP5Systems.underAttack(this))
+            xyz.znix.xftl.hs.lua.LuaAdaptersWP5Systems.hackEffect(this) else 0
+
+    /**
+     * ShipManager::IsSystemHacked2 (0x49fc80): the system's iHackEffect while bUnderAttack is set, else 0. The hacking
+     * system's loop (0x62dc80) sets both on its landed drone's system while it has power: 1, or 2 during the pulse
+     * (unpowered, ShipSystem::StopHacking clears both). ShipManager::OnLoop hands it to the system's room each loop
+     * (iHackLevel, and fHacked above 1: RoomHackSparks).
+     */
+    val underAttackHackLevel: Int
+        get() {
+            if (hackedBy?.isPoweredUp == true) return if (isHackActive) 2 else 1
+            // Hyperspace: a script's SetHackingLevel with the system's bUnderAttack set.
+            return if (hsHackLevel > 0 && xyz.znix.xftl.hs.lua.LuaAdaptersWP5Systems.underAttack(this)) hsHackLevel else 0
+        }
+
     /** Hyperspace: interiorImage, On, Manned, MannedFancy written by a script (null until the first write). */
     @JvmField var hsLuaInterior: Array<xyz.znix.xftl.hs.lua.LuaPrimitive?>? = null
 
@@ -346,6 +370,7 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
         }
         // Hyperspace: ShipSystem::constructor (System_Extend.cpp) fires CONSTRUCT_SHIP_SYSTEM.
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.systems.HsSystemState.constructed(this)
+        else xyz.znix.xftl.hs.systems.HsSystemState.vanillaInstalled(this)
     }
 
     /** Hyperspace Lua (ShipSystem::fRepairOverTime / PartialRepair): the repair progress, 0..1 (cleared if undamaged). */
@@ -357,19 +382,71 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
     /** What the system draws on its room's floor while the room is in sight, under breaches and walls (Room.renderSystemPart). */
     open fun drawRoomFloor(g: Graphics) {}
 
-    /** The system icon, after the ship's walls (ShipSystem::OnRender; Room.renderSystemIcon). */
+    /**
+     * ShipSystem::iHackEffect (+0x1a8) as the icon reads it: a landed hacking drone's 1, or 2 in its pulse, while its
+     * hacking system has power (HackingSystem::OnLoop 1.6.14 0x62dc80; ShipSystem::StopHacking 0x63a2c0 clears it
+     * otherwise), else a Hyperspace script's SetHackingLevel.
+     */
+    internal val iconHackEffect: Int
+        get() = if (hackedBy?.isPoweredUp == true) (if (isHackActive) 2 else 1) else hsHackLevel
+
+    /** ShipSystem::bUnderAttack (+0x1ac): set with the drone's level while its hacking system has power, else a script's. */
+    internal val iconUnderAttack: Boolean
+        get() = hackedBy?.isPoweredUp == true || hsState?.underAttack == true
+
+    /**
+     * The system's selectedState (Selectable +4, ShipSystem::GetSelected 1.6.14 0x77a710), which its system box keeps: the
+     * room icon's yellow outline (ShipSystem::OnRender 0x63a310), the box icon's glow (RenderSystemSymbol 0x63e030) and
+     * the power bars' (0x63c310). SystemBox::MouseMove (0x4e2d20) sets it every frame while the system is not locked
+     * ([boxLocked]): the box's icon square under the mouse, or a power hotkey in the last 0.15 s, for a box the player can
+     * click (Clickable 0x7569a0: bNeedsPower) or any box of the enemy's. Nothing else sets it on the mouse layout:
+     * hovering the room selects the Room, not the system (Ship::HighlightRoom 0x48ed20).
+     */
+    var boxSelected = false
+        private set
+
+    /** SystemBox::keyPressed (+0x1bc): 0.15 s from a power hotkey (SystemBox::KeyDown 0x4dc9e0, SystemControl's 0x4dd1e0). */
+    private var boxKeyPressed = 0f
+
+    /** ShipSystem::GetLocked (0x63bc00): an ion or cooldown lock, a permanent lock, or iHackEffect >= 2. */
+    internal val boxLocked: Boolean
+        get() = isIonised || hasPermanentLock || iconHackEffect >= 2
+
+    /** ShipSystem::Clickable (0x7569a0) is GetNeedsPower: bNeedsPower, false for piloting, sensors, doors and the battery. */
+    internal val boxClickable: Boolean
+        get() = hsState?.bNeedsPower ?: (this is MainSystem)
+
+    /**
+     * SystemBox::MouseMove (0x4e2d20) after its hover test, once a frame: nothing while the system is locked (the hotkey's
+     * time stands too); else the hotkey's time runs down by the frame's [dt] (CFPS::GetSpeedFactor, paused too) and the
+     * system is selected by [hover] or the time left, for a box the player can click or an enemy's ([playerBox] false).
+     */
+    internal fun boxMouseMove(hover: Boolean, playerBox: Boolean, dt: Float) {
+        if (boxLocked) return
+        if (boxKeyPressed > 0f) boxKeyPressed -= dt
+        boxSelected = (boxClickable || !playerBox) && (hover || boxKeyPressed > 0f)
+    }
+
+    /** A power hotkey reached the system's box (SystemBox::KeyDown, SystemControl::OnKeyDown's power_<n>): 0.15 s. */
+    internal fun boxHotkey() {
+        boxKeyPressed = 0.15f
+    }
+
+    /** The system icon, after the ship's walls (ShipSystem::OnRender 1.6.14 0x63a310; Room.renderSystemIcon). */
     open fun drawRoom(g: Graphics) {
         // Draw the system icon
         val room = room!!
         val img = room.ship.sys.getImg(blueprint.roomIconPath)
 
-        // A locked system's icon blinks blue, on for the middle half of a 0.75s loop kept even while paused.
-        roomIconBlink = (roomIconBlink + room.ship.sys.renderingDeltaTime) % ROOM_ICON_BLINK_TIME
-        val half = ROOM_ICON_BLINK_TIME / 2
-        val blinkOn = (half - abs(roomIconBlink - half)) / half > 0.5f
+        // ShipSystem::OnRender first advances the system's flash tracker (+0x184: 0.75 s, looping, started by the
+        // constructor 0x642370) every rendered frame, paused too.
+        roomIconBlink = flashStep(roomIconBlink, room.ship.sys.renderingDeltaTime)
+        val alpha = flashAlpha(roomIconBlink)
 
+        // The icon: blue while the tracker's alpha is above 0.5 for an ion lock, a permanent lock or iHackEffect >= 2
+        // (bUnderAttack or not), else by health.
         val colour = when {
-            (isIonised || hasPermanentLock || isHackActive) && blinkOn -> Constants.SYSTEM_IONISED
+            (isIonised || hasPermanentLock || iconHackEffect >= 2) && alpha > 0.5f -> Constants.SYSTEM_IONISED
             damagedEnergyLevels == energyLevels -> Constants.SYSTEM_BROKEN
             damagedEnergyLevels > 0 -> Constants.SYSTEM_DAMAGED
             else -> Constants.SYSTEM_NORMAL
@@ -379,14 +456,30 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
         val iconY = (room.offsetY + (room.pixelHeight / 2f - img.height / 2f).toInt()).f
         img.draw(iconX, iconY, colour)
 
-        // A hacking drone's target: its outline purple, blinking until the hack pulse holds it on.
-        if (isHackActive || (hackedBy != null && !blinkOn)) {
-            room.ship.sys.getImgIfExists(blueprint.roomIconPath.removeSuffix(".png") + "2.png")
-                ?.draw(iconX, iconY, Constants.SYSTEM_HACKED)
+        // The outline (s_<name>_overlay2.png): purple and steady while iHackEffect >= 1; bUnderAttack without a level
+        // draws it while the alpha is below 0.5. Otherwise it is yellow while the system is selected ([boxSelected]).
+        val outline = when {
+            iconHackEffect >= 1 || (iconUnderAttack && alpha < 0.5f) -> Constants.SYSTEM_HACKED
+            boxSelected -> Constants.SYSTEM_SELECTED
+            else -> null
+        }
+        if (outline != null) {
+            room.ship.sys.getImgIfExists(blueprint.roomIconPath.removeSuffix(".png") + "2.png")?.draw(iconX, iconY, outline)
         }
     }
 
     private var roomIconBlink = 0f
+
+    /**
+     * The system box icon's blue half of the same blink: ShipSystem::RenderSystemSymbol (1.6.14 0x63e030) reads the
+     * system's flashTracker (0.75 s loop, advanced by the room render) and draws s_<name>_blue1.png while its alpha is
+     * above 0.5, for a permanent lock or iHackEffect >= 2 (and an ion lock where no lock ring replaces the icon).
+     */
+    protected val boxIconBlue: Boolean
+        get() {
+            if (!(isIonised || hasPermanentLock || iconHackEffect >= 2)) return false
+            return flashAlpha(roomIconBlink) > 0.5f
+        }
 
     open fun dealDamage(damage: Int, ionDamage: Int) {
         // Add the specified amount of damage, but avoid having more damage than we have power (which
@@ -413,7 +506,7 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
         if (ionDamage > 0) hsLuaPermanentLock = false
         addLockUnits(ionDamage)
 
-        powerLimitChanged()
+        powerCapChanged()
         xyz.znix.xftl.game.GameHaptics.systemDamage(ship, broken, damage, ionDamage)
     }
 
@@ -422,7 +515,7 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
         val applied = if (xyz.znix.xftl.hs.HS.active)
             xyz.znix.xftl.hs.weapons.HsWeaponHooks.systemAddDamage(this, amount) ?: return else amount
         damagedEnergyLevels = (damagedEnergyLevels + applied).coerceIn(0, energyLevels)
-        if (updatePower) powerLimitChanged()
+        if (updatePower) powerCapChanged()
     }
 
     /**
@@ -477,6 +570,20 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
     open fun powerLimitChanged() {
         powerStateChanged()
     }
+
+    /**
+     * [powerLimitChanged] for a change the original follows with CheckMaxPower alone, not ShipSystem::CheckForRepower1
+     * (0x63ac40): AddDamage (1.6.14 0x63ab30), an ion hit (IonDamage locks the system first, and CheckForRepower1 returns
+     * for a locked one), a loaded game.
+     */
+    open fun powerCapChanged() = powerLimitChanged()
+
+    /**
+     * ShipSystem::CheckMaxPower (1.6.14 0x63b430; the weapons' 0x637540, the drones' 0x639fd0): the power above
+     * GetMaxPower goes, and nothing climbs back (in Hyperspace engines on 2 bars under the player's 4
+     * with 4 reactor bars free stay on 2).
+     */
+    open fun checkMaxPower() = powerStateChanged()
 
     /**
      * Hyperspace erosion's system part (ShipManager::UpdateEnvironment, ErosionEffect.cpp), [amount] in the engine's
@@ -631,27 +738,32 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
 
         // Hovered, the original draws the icon's "2" variant (its strokes filled) three
         // times, so the small amount of glow around the image becomes a lot stronger.
+        // RenderSystemSymbol has only one blue picture (blue1), drawn three times as well.
         fun drawIcon() {
+            val blue = boxIconBlue
+            val colour = if (blue) "blue" else iconColourName
             if (hoverGlow) {
-                val icon = game.getImg("img/icons/s_${codename}_${iconColourName}2.png")
+                val icon = game.getImg("img/icons/s_${codename}_${colour}${if (blue) 1 else 2}.png")
                 icon.draw(iconX, iconY)
                 icon.draw(iconX, iconY)
                 icon.draw(iconX, iconY)
             } else {
-                game.getImg("img/icons/s_${codename}_${iconColourName}1.png").draw(iconX, iconY)
+                game.getImg("img/icons/s_${codename}_${colour}1.png").draw(iconX, iconY)
             }
         }
 
         if (!drawPower) {
-            // TODO handle when the system is ionised
             drawIcon()
             return
         }
 
-        if (!isIonised) {
-            // TODO flash blue when hacking/mind control/cloaking/backup battery is active
-            drawIcon()
-        } else {
+        // SystemBox::OnRender (1.6.14 0x4d8eb0) draws the power boxes with their marks first (RenderPowerBoxes
+        // 0x63c310), then the icon, or the ion lock ring in its place: the icon's glow lies over the bottom bar.
+        fun drawIconOrLock() {
+            if (!isIonised) {
+                drawIcon()
+                return
+            }
             // Levels are rounded up, so <5s shows 1, <10s shows 2, etc.
             val levels = min(9, ceil(ionTimer / TIME_PER_ION).toInt())
 
@@ -768,6 +880,8 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
             tooltipLift += manningIconLift
         }
         drawnTooltipTop = topBarY - tooltipLift
+
+        drawIconOrLock()
     }
 
     open fun createTooltip(): ITooltipProvider {
@@ -1054,7 +1168,7 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
 
         loadSystem(elem, refs)
 
-        powerLimitChanged()
+        powerCapChanged()
     }
 
     /**
@@ -1086,6 +1200,21 @@ abstract class AbstractSystem(val blueprint: SystemBlueprint) {
          */
         const val TIME_PER_ION = 5f
         private const val ROOM_ICON_BLINK_TIME = 0.75f
+
+        /**
+         * AnimationTracker::Update (1.6.14 0x5ba8e0) on a looping tracker: back to 0 from the end, add the frame's
+         * time, and stop at the end; so each loop holds the end for one frame and drops what ran past it.
+         */
+        internal fun flashStep(time: Float, dt: Float): Float {
+            val t = (if (time == ROOM_ICON_BLINK_TIME) 0f else time) + dt
+            return if (t > ROOM_ICON_BLINK_TIME) ROOM_ICON_BLINK_TIME else t
+        }
+
+        /** AnimationTracker::GetAlphaLevel(false) (0x5bc000): up from 0 to 1 at half way and back down. */
+        internal fun flashAlpha(time: Float): Float {
+            val half = ROOM_ICON_BLINK_TIME / 2
+            return (half - abs(time - half)) / half
+        }
 
         /** The 30-degree segments of a lock's ring still shown at [ionTimer] (12 at the start of each 5 s, at least 1). */
         @JvmStatic

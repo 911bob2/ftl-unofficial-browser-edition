@@ -86,7 +86,11 @@ object BrowserCrewAchievementDiagnostics {
             // shots fly too.
             repeat(240) {
                 if (victim.health > 0f) {
+                    // The attacker's share of the ship's crew loop (ShipManager::UpdateCrewMembers 0x4aa670): its own
+                    // loop, then the pass that gives it its target. The victim stands still, so the blow that kills it
+                    // is the attacker's, never a fire's.
                     attacker.update(.05f)
+                    attacker.crewLoopTarget(room.ship.crew.toList())
                     for (shot in room.ship.crewShots.toList()) {
                         if (!shot.update(.05f)) room.ship.crewShots.remove(shot)
                     }
@@ -108,8 +112,15 @@ object BrowserCrewAchievementDiagnostics {
             attacker.jumpTo(room, ConstPoint.ZERO); victim.jumpTo(room, ConstPoint.ZERO)
             attacker.nextTargetPos = null; victim.nextTargetPos = null
             room.updateCrewInRoom(); room.ship.updateCrewReservedSlots()
-            repeat(10) { attacker.update(.05f); victim.update(.05f) }
-            check(victim.currentAction.isAttackAction && victim.enemyToAttack === attacker) { "BrowserCrewAchievementDiagnostics.kt:99" }
+            // The ship's crew loop gives the two their targets once they stand at their slots (ReadyToFight); the fight
+            // shows a loop later.
+            repeat(60) { if (!(victim.currentAction.isAttackAction && victim.enemyToAttack === attacker)) room.ship.updateCrew(.05f) }
+            check(victim.currentAction.isAttackAction && victim.enemyToAttack === attacker) {
+                "BrowserCrewAchievementDiagnostics.kt:99 victim ${victim.currentAction} target ${victim.enemyToAttack?.mode} at " +
+                    "${victim.standingPosition} path ${victim.pathingTarget}; attacker ${attacker.mode} ${attacker.currentAction} at " +
+                    "${attacker.standingPosition} path ${attacker.pathingTarget}, same room ${attacker.room === victim.room}, " +
+                    "aboard ${room.ship.crew.size}"
+            }
             state.debugFlags.noCrewDamage.set = false
             room.spawnFireAt(0)
             return attacker to victim

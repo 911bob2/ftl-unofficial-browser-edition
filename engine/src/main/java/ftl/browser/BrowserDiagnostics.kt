@@ -93,8 +93,15 @@ object BrowserDiagnostics {
             guns.forEach { it.timeCharged = it.chargeTime }
             (guns.first { it.type.missilesUsed == 0 } as xyz.znix.xftl.weapons.IRoomTargetingWeapon).fire { enemy.rooms.first() }
             check(state.browserAchievements.has(BrowserAchievementProgress.Action.FIRED_SHOT) && !state.browserAchievements.has(BrowserAchievementProgress.Action.USED_MISSILE)) { "BrowserDiagnostics.kt:93" }
-            (guns.first { it.type.missilesUsed > 0 } as xyz.znix.xftl.weapons.IRoomTargetingWeapon).fire { enemy.rooms.first() }
-            check(state.browserAchievements.has(BrowserAchievementProgress.Action.USED_MISSILE)) { "Fired missiles were not recorded" }
+            // "used_missile" comes with the missile's spend (WeaponSystem::OnLoop 0x637190 after SpendMissiles 0x40d4d0):
+            // without Hyperspace once the volley's last target leaves, a weapons-system loop after the shot
+            val launcher = guns.first { it.type.missilesUsed > 0 }
+            if (!launcher.isPowered) state.player.weapons!!.setWeaponPower(launcher, true)
+            val missiles = state.player.missilesCount
+            (launcher as xyz.znix.xftl.weapons.IRoomTargetingWeapon).fire { enemy.rooms.first() }
+            repeat(3) { if (state.player.missilesCount == missiles) state.player.weapons!!.update(0f) }
+            check(state.player.missilesCount < missiles) { "BrowserDiagnostics.kt:101 the launcher spent no missile" }
+            check(state.browserAchievements.has(BrowserAchievementProgress.Action.USED_MISSILE)) { "Spent missiles were not recorded" }
             state.playerCrew.first().health = 0f; state.player.update(0f)
             check(state.browserAchievements.has(BrowserAchievementProgress.Action.LOST_CREW)) { "Player crew death was not recorded" }
 
@@ -510,7 +517,8 @@ object BrowserDiagnostics {
         val battleHp = if (!xyz.znix.xftl.hs.HS.active) 150f else xyz.znix.xftl.hs.crew.CustomCrewManager.definitionOrNull("battle")?.maxHealth?.toFloat() ?: 150f
         check(pawn.maxHealth == battleHp && pawn.health == battleHp && (xyz.znix.xftl.hs.HS.active || pawn.attackDamageMult == 1.2f)) { "BrowserDiagnostics.kt:498 ${pawn.maxHealth} ${pawn.health} ${pawn.attackDamageMult}" }
         if (!xyz.znix.xftl.hs.HS.active) check(!pawn.canRepair && !pawn.canManSystem && !pawn.canPunch && !pawn.playerControllable && pawn.canFight) { "BrowserDiagnostics.kt:499" }
-        val targetRoom = state.player.rooms.first { it != pawn.room && it.cellCount >= 2 }
+        // A room nobody stands in, so the boarder's hurt is the drone's alone.
+        val targetRoom = state.player.rooms.first { it != pawn.room && it.cellCount >= 2 && it.crew.isEmpty() }
         val intruder = (state.blueprintManager["rock"] as xyz.znix.xftl.crew.CrewBlueprint).spawn(targetRoom, xyz.znix.xftl.crew.AbstractCrew.SlotType.INTRUDER)
         intruder.jumpTo(state.player.findSpaceForCrew(targetRoom, intruder.mode))
         state.player.crew.add(intruder)
@@ -522,7 +530,8 @@ object BrowserDiagnostics {
         state.player.rooms.forEach { it.update(0f) }
         // A crew laser deals its damage when it lands (0x4881c0), so the ship's crew shots fly too.
         repeat(140) {
-            pawn.update(.05f)
+            // The ship's crew loop, which gives the drone its target (ShipManager::UpdateCrewMembers 0x4aa670)
+            state.player.updateCrew(.05f)
             for (shot in state.player.crewShots.toList()) {
                 if (!shot.update(.05f)) state.player.crewShots.remove(shot)
             }
@@ -530,7 +539,7 @@ object BrowserDiagnostics {
         check(intruder.health < intruder.maxHealth) { "Battle drone did not fight a boarder" }
         check(drones.setDronePower(1, false)) { "BrowserDiagnostics.kt:511" }
         val health = intruder.health
-        repeat(100) { pawn.update(.05f) }
+        repeat(100) { state.player.updateCrew(.05f) }
         check(intruder.health == health) { "Unpowered battle drone kept fighting" }
         // A powered drone's damage survives a save, with or without a mod's race. (An unpowered one is a different matter under
         // Hyperspace: it returns at full health on redeploying, CrewDrone::SetDeployed.)
@@ -730,7 +739,8 @@ object BrowserDiagnostics {
         repeat(3) {
             main.changeHangarMode(false, "PLAYER_SHIP_HARD_3", Difficulty.HARD)
             val hangar = main.currentState as xyz.znix.xftl.hangar.SelectShipState
-            check(!hangar.advancedEdition && hangar.selectedShipId == "PLAYER_SHIP_HARD") { "BrowserDiagnostics.kt:691" }
+            // The original's AE-off button (hangar click handler 0x4eff20) keeps the shown layout: the C stays, dimmed.
+            check(!hangar.advancedEdition && hangar.selectedShipId == "PLAYER_SHIP_HARD_3" && hangar.aeLocked && !hangar.canStart) { "BrowserDiagnostics.kt:691" }
             check(main.gameContent.blueprintManager.blueprints["PLAYER_SHIP_HARD_3"] == null) { "BrowserDiagnostics.kt:692" }
             main.update(container, 0f); main.render(container, graphics)
             main.changeHangarMode(true, "PLAYER_SHIP_HARD_3", Difficulty.HARD)
@@ -772,7 +782,7 @@ object BrowserDiagnostics {
             val launched = main.currentState as? InGameState
             check(launched != null && launched.difficulty == Difficulty.EASY) { "Quick difficulty/Start required a draw" }
         } finally { main.profile.restore(eligibilityProfile) }
-        return "$hangarReport; repeated hangar AE switching, unavailable layout fallback, mode-specific blueprints, saved-run mode for Continue/restore, separate persistent hangar preference, quick difficulty/Start click without a draw, locked/off-target/right-click rejection and new runs in both modes"
+        return "$hangarReport; repeated hangar AE switching, the C layout kept (dimmed) with AE off, mode-specific blueprints, saved-run mode for Continue/restore, separate persistent hangar preference, quick difficulty/Start click without a draw, locked/off-target/right-click rejection and new runs in both modes"
     }
     /**
      * Close what is open. A box can have options the player cannot pick, or be a menu that leads back to itself (Multiverse's

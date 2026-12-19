@@ -147,6 +147,32 @@ class PathFinder(val ship: Ship) {
 
     private fun otherSide(door: Door, room: Room): Room? = if (door.left == room) door.right else door.left
 
+    companion object {
+        /**
+         * The rooms ShipGraph::FindPath (0x4643c0, its search 0x463880) gives a distance to from [start], the test of
+         * CrewMember::CheckRoomPath (0x47ab70). The graph's doors are the ship's vDoorList, the doors between rooms (the
+         * layout reader 0x4919e0 keeps a door to space in vOuterAirlocks), and the search goes from door to door, a sealed
+         * door only costing 1000 more: a room is out of reach only when no chain of doors between rooms leads to it.
+         */
+        @JvmStatic
+        fun reachableRooms(start: Room): Set<Room> {
+            val seen = HashSet<Room>()
+            val queue = ArrayDeque<Room>()
+            seen += start
+            queue += start
+            while (queue.isNotEmpty()) {
+                val room = queue.removeFirst()
+                for (door in room.doors) {
+                    if (door.isAirlock)
+                        continue
+                    val other = (if (door.left === room) door.right else door.left) ?: continue
+                    if (seen.add(other)) queue += other
+                }
+            }
+            return seen
+        }
+    }
+
     /** Point distance (0x5a47a0): the square root of the integer squared distance, truncated. */
     private fun pixelDistance(a: IPoint, b: IPoint): Int {
         val dx = a.x - b.x

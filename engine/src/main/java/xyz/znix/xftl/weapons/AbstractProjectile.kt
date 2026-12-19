@@ -118,6 +118,16 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
     private var nativeFieldsState: ProjectileNativeFields? = null
     val nativeFields: ProjectileNativeFields
         get() = nativeFieldsState ?: ProjectileNativeFields().also { nativeFieldsState = it }
+    /** The native fields if something has made them already. */
+    internal val nativeFieldsOrNull: ProjectileNativeFields? get() = nativeFieldsState
+
+    /**
+     * Projectile::target, which the broadcast disc marks: the point in the destination space. Under Hyperspace and
+     * once in the target's space that is [targetPos]; a vanilla shot still in its owner's space flies at a far
+     * point, so its destination point is [calculateTargetPosition].
+     */
+    internal val nativeBroadcastPoint: IPoint
+        get() = if (xyz.znix.xftl.hs.HS.active || hasSwitched) targetPos else calculateTargetPosition()
 
     /**
      * The blueprint part of Projectile::Initialize (1.6.14 0x45a430), in both engines: one name from each of the
@@ -257,19 +267,46 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
         return response
     }
 
-    /** Native CollisionCheck consumes the mutable result after the receiver's CollisionMoving hook. */
+    /**
+     * Native CollisionCheck consumes the mutable result after the receiver's CollisionMoving hook. Projectile::
+     * CollisionCheck (1.6.14 0x459550, 1.6.9 0x4505a0) plays one of the body's own sound fields with each response,
+     * whatever it hit (a ship's shield, a drone, another projectile): hitSolidSound (+0x224) for a hit (1), which a
+     * drone's (SpaceDrone::CollisionMoving 0x420c90) or a projectile's (Projectile::CollisionMoving 0x4564e0) is,
+     * hitShieldSound (+0x23c) when a shield stops the body (2), missSound (+0x254) for a dodge (3).
+     */
     fun nativeApplyCollision(response: ProjectileCollisionResponse, damage: Damage) {
         when (response.type) {
-            1 -> { startDeathAnimation(); hsExt?.missed = true }
+            1 -> { startDeathAnimation(); hsExt?.missed = true; playNativeSound(nativeFields.hitSolidSound) }
             2 -> {
                 hsExt?.hitTarget = true
                 if (damage.hsShieldPiercing < response.damage || response.superDamage > 0) {
                     startDeathAnimation(); hsExt?.missed = true
+                    playNativeSound(nativeFields.hitShieldSound)
                 }
             }
-            3 -> hsExt?.missed = true
+            3 -> { hsExt?.missed = true; playNativeSound(nativeFields.missSound) }
         }
     }
+
+    /**
+     * PlaySoundMix(name, -1) (0x5d5160) for one of the body's own sound fields (Projectile::Initialize's 0x45a430
+     * picks, or a script's write): no draw; an empty name plays nothing.
+     */
+    protected fun playNativeSound(name: String) {
+        if (name.isEmpty()) return
+        (targetShip ?: hsCurrentSpace)?.sys?.sounds?.getSampleOrWarn(name)?.play()
+    }
+
+    /**
+     * Response 1 from a body without a native CollisionMoving (the vanilla contact with a flying drone or a pod): the
+     * body dies and plays its own hitSolidSound, as Projectile::CollisionCheck (0x459550) does.
+     */
+    internal fun nativeContactHit() {
+        startDeathAnimation()
+        nativeHitSolidSound()
+    }
+
+    internal fun nativeHitSolidSound() = playNativeSound(nativeFields.hitSolidSound)
 
     // Helper for maths
     val Float.squared get() = this * this
@@ -606,7 +643,7 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
 
     /** [AbstractWeaponProjectile.hsDamageArea]'s body for any projectile, with its damage given (PDSFire's CollisionCheck). */
     fun hsDamageAreaWith(receiver: Ship, room: Room?, location: IPoint, forceHit: Boolean, damage: Damage,
-                         missDeadEnemies: Boolean, appliesAreaDamage: Boolean): Boolean {
+                         missDeadEnemies: Boolean): Boolean {
         return xyz.znix.xftl.hs.weapons.HsDamage.with(hsExt, this) {
             var force = forceHit
             var result: Boolean? = null
@@ -618,10 +655,14 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
                     2 -> false
                     else -> receiver.pickMissed(0, missDeadEnemies)
                 } else if (evasion == 2) {
+                    // CustomDamage.cpp's MISS reproduces DamageArea's miss: its text, and damageCloaked on a cloaked ship
                     if (!receiver.browserJumping) receiver.showDamageTextAt(location, "text_miss", Colour.white)
+                    receiver.damageAreaMissed(damage.hullDamage)
                     result = false
                 } else force = evasion == 1
             }
+            // CustomDamage.cpp keeps the shipFriendlyFire DAMAGE_AREA left for DAMAGE_AREA_HIT.
+            val friendlyFire = xyz.znix.xftl.hs.crew.HsCrewRoomDamage.shipFriendlyFire
             // CustomShips.cpp ShipManager::DamageArea: the room's hull resist (A's BeamDamageRules.hsHullResist).
             var dmg = damage
             var resist = false
@@ -630,18 +671,25 @@ abstract class AbstractProjectile(targetShip: Ship?, val hsNativeProjectile: Boo
                 resist = xyz.znix.xftl.weapons.BeamDamageRules.hsHullResist(room, copy)
                 if (resist) dmg = copy
             }
-            if (result == null && room == null) result = false
-            if (result == null && (receiver.browserJumping || !force) && receiver.pickMissed(0, missDeadEnemies)) {
-                receiver.sys.browserAchievements.damageDodged(receiver, damage.hullDamage)
+            // CustomCrew.cpp's priority 200 hook: with shipFriendlyFire off, the ship's own damage reaches only the crew.
+            val crewOnly = if (result == null && xyz.znix.xftl.hs.HS.active)
+                xyz.znix.xftl.hs.crew.HsCrewRoomDamage.ownShipCrewOnly(receiver, room, dmg) else null
+            if (crewOnly == false) result = false
+            if (result == null && crewOnly == null && room == null) result = false
+            if (result == null && crewOnly == null && (receiver.browserJumping || !force) &&
+                receiver.pickMissed(0, missDeadEnemies)) {
+                receiver.sys.browserAchievements.damageDodged(receiver)
+                receiver.damageAreaMissed(damage.hullDamage)
                 if (!receiver.browserJumping) receiver.showDamageTextAt(location, "text_miss", Colour.white)
                 result = false
             }
             if (result == null) {
-                if (appliesAreaDamage) receiver.damage(room!!, dmg)
+                // DamageArea shows its hull number or RESIST at the location (1.6.14 0x4a6100, CustomCrew.cpp's rewrite)
+                if (crewOnly == null) receiver.damage(room!!, dmg, location)
                 // custom->sourceShipId is the projectile's ownerId (UpdateProjectile hook), with or without that ship
                 xyz.znix.xftl.hs.weapons.HsDamage.areaHit(receiver, room, location, hsOwnerId)
                 result = !(xyz.znix.xftl.hs.HS.luaActive &&
-                    xyz.znix.xftl.hs.weapons.HsWeaponsLua.damageAreaHit(receiver, this, location, dmg))
+                    xyz.znix.xftl.hs.weapons.HsWeaponsLua.damageAreaHit(receiver, this, location, dmg, friendlyFire))
             }
             if (resist && result == true) receiver.showDamageTextAt(room!!.pixelCentre, "text_resist", Colour.white)
             result
@@ -820,7 +868,14 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
     /** HS: Damage::crystalShard of the shots this projectile deals (custom crystal shards). */
     @JvmField var hsCrystalShard = false
 
-    private val defaultMissSound = target.ship.sys.sounds.getSample("miss")
+    /**
+     * Projectile::CollisionCheck (1.6.14 0x459550, 1.6.9 0x4505a0) and BombProjectile::CollisionCheck play one of the
+     * body's own sound fields through PlaySoundMix (0x5d5160, volume -1): hitSolidSound (+0x224) for a hit,
+     * hitShieldSound (+0x23c) when a shield stops it, missSound (+0x254) for a dodge or a point outside every room.
+     * Those are the names Projectile::Initialize (0x45a430) picked from the blueprint lists (or a script wrote), so a
+     * hit or a miss draws nothing; an empty name (no list) plays nothing.
+     */
+    protected fun playOwnSound(name: String) = playNativeSound(name)
 
     init {
         // Hyperspace Projectile::Initialize(bp): the projectile's extend name, custom damage and accuracy.
@@ -837,6 +892,8 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
     /** Diagnostics: a hit with DamageArea's forceHit, and whether the shot missed. */
     internal fun diagnosticForceHit() { missed = false }
     internal fun diagnosticMissed(): Boolean = missed == true
+    /** Projectile::missed: the shot's dodge roll went against it (it flies on past the ship). */
+    internal val nativeMissed: Boolean get() = missed == true || hsExt?.missed == true
 
     // Used by defence drones.
     var firedByDrone: Boolean = false
@@ -851,14 +908,17 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
 
     /** Consume the real native response, separately from the receiver's damage copy and callbacks. */
     internal fun applyNativeShieldResponse(response: ProjectileCollisionResponse, damage: Damage) {
+        // The response's sound is [nativeApplyCollision]'s: a stopped body's own hitShieldSound (+0x23c: Initialize's
+        // pick from the blueprint list, an asteroid's "hitShield1-3", a script's: an asteroid
+        // a layer stops plays one of those), a dodged one's missSound.
         nativeApplyCollision(response, damage)
         if (response.type == 2) {
             missed = false // Native hitTarget forces the later hull contact without another dodge roll.
-            if (deathAnimationRunning) type.hitShieldSounds?.get()?.play()
         } else if (response.type == 3) {
             missed = true
-            ship.sys.browserAchievements.damageDodged(ship, damage.hullDamage)
-            (type.missSounds?.get() ?: defaultMissSound).play()
+            // ShipManager::CollisionShield's dodge (0x4a32b0): CollisionMoving already counted it in damageCloaked
+            // (ShieldCollisionRules.moving); Projectile::CollisionCheck adds nothing
+            ship.sys.browserAchievements.damageDodged(ship)
         }
     }
 
@@ -871,6 +931,12 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
             return
         }
 
+        // Projectile::CollisionCheck (1.6.14 0x459550) tests the target point only while the body is not marked missed
+        // (+0x220): a shot the shield's dodge roll missed already played its missSound and flies on silently. In
+        // 1.6.14 a Flak I volley's six pieces play three miss and three flakImpact; a piece aimed outside every
+        // room that dodged at the shield does not miss a second time.
+        if (missed == true) return
+
         // ShipManager::DamageArea (1.6.14 0x4a6100) looks the room up before its dodge roll and returns false
         // without one when the point is in no room; Projectile::CollisionCheck (0x459550) then asks
         // ValidTargetLocation, which a ship never overrides (Collideable: true): the shot misses and flies on.
@@ -882,11 +948,11 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
         }
         if (room == null) {
             missed = true
-            (type.missSounds?.get() ?: defaultMissSound).play()
+            playOwnSound(nativeFields.missSound)
             return
         }
 
-        resolveMissed()
+        resolveMissed(areaMiss = true)
 
         if (missed == true)
             return
@@ -976,13 +1042,13 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
                 if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.weapons.HsWeaponsLua.shieldCollision(ship, this, damage, Point(position))
             }
             if (!xyz.znix.xftl.weapons.ProjectileRuntime.nativeMotion(this)) ship.playCentredAnimation(deathAnimationSpec(ship), position)
-            type.hitShieldSounds?.get()?.play()
+            playOwnSound(nativeFields.hitShieldSound)
             return
         }
         ship.attackShields(computeDamage(), position, superShieldIonRoll)
 
         if (!xyz.znix.xftl.weapons.ProjectileRuntime.nativeMotion(this)) ship.playCentredAnimation(deathAnimationSpec(ship), position)
-        type.hitShieldSounds?.get()?.play()
+        playOwnSound(nativeFields.hitShieldSound)
     }
 
     override fun hitOtherProjectile(currentSpace: Ship) {
@@ -1011,31 +1077,29 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
         if (hsDamageArea(space, room, targetPos, missed == false)) {
             hsHullHit(space, hullBefore)
             if (!xyz.znix.xftl.weapons.ProjectileRuntime.nativeMotion(this)) space.playCentredAnimation(deathAnimationSpec(space), target.pixelCentre)
-            type.hitShipSounds?.get()?.play()
+            playOwnSound(nativeFields.hitSolidSound)
             finishImpact()
             return
         }
         missed = true
         hsExt?.missed = true
-        (type.missSounds?.get() ?: defaultMissSound).play()
+        playOwnSound(nativeFields.missSound)
     }
 
     /** Hyperspace reached the target without [hitHull]: what a body does with the hit besides the damage. */
     protected open fun hsHullHit(space: Ship, hullBefore: Int) {}
 
-    /** Whether ShipManager::DamageArea applies this body's damage to the room (a fake burst piece's is all zero). */
-    protected open val hsAppliesAreaDamage: Boolean get() = true
-
     protected open fun hitHull() {
         if (xyz.znix.xftl.hs.HS.active) {
             hsDamageArea(ship, target, targetPos, false)
             if (!xyz.znix.xftl.weapons.ProjectileRuntime.nativeMotion(this)) ship.playCentredAnimation(deathAnimationSpec(ship), target.pixelCentre)
-            type.hitShipSounds?.get()?.play()
+            playOwnSound(nativeFields.hitSolidSound)
             return
         }
-        ship.damage(target, computeDamage(), hitPos = targetPos)
+        // DamageArea (1.6.14 0x4a6100) shows the hull number or RESIST at the location, the shot's target point
+        ship.damage(target, computeDamage(), textPos = targetPos)
         if (!xyz.znix.xftl.weapons.ProjectileRuntime.nativeMotion(this)) ship.playCentredAnimation(deathAnimationSpec(ship), target.pixelCentre)
-        type.hitShipSounds?.get()?.play()
+        playOwnSound(nativeFields.hitSolidSound)
     }
 
     /**
@@ -1047,9 +1111,13 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
      * damage effects and DAMAGE_AREA_HIT, whose pre-empt reports a miss.
      */
     protected fun hsDamageArea(receiver: Ship, room: Room?, location: IPoint, forceHit: Boolean): Boolean =
-        hsDamageAreaWith(receiver, room, location, forceHit, computeDamage(), missDeadEnemies, hsAppliesAreaDamage)
+        hsDamageAreaWith(receiver, room, location, forceHit, computeDamage(), missDeadEnemies)
 
-    private fun resolveMissed() {
+    /**
+     * [areaMiss]: the roll is DamageArea's at the hull, else the shield's (CollisionShield's, at the end of
+     * CollisionMoving); a miss of either counts in damageCloaked on a cloaked ship.
+     */
+    private fun resolveMissed(areaMiss: Boolean = false) {
         // DamageArea's forceHit (hitTarget, after a shield hit) skips the dodge roll, except on a jumping ship.
         if (missed == false && target.ship.browserJumping) missed = null
         if (missed != null)
@@ -1062,9 +1130,11 @@ abstract class AbstractWeaponProjectile(val type: AbstractWeaponBlueprint, targe
         } else target.ship.pickMissed(-type.accuracyModifier, missDeadEnemies)
 
         if (missed == true) {
-            target.ship.sys.browserAchievements.damageDodged(target.ship, computeDamage().hullDamage)
-            val missSound = type.missSounds?.get() ?: defaultMissSound
-            missSound.play()
+            target.ship.sys.browserAchievements.damageDodged(target.ship)
+            // DamageArea's miss and CollisionMoving's dodge at the shield add the same to damageCloaked
+            if (areaMiss) target.ship.damageAreaMissed(computeDamage().hullDamage)
+            else target.ship.collisionMovingDodged(computeDamage().hullDamage)
+            playOwnSound(nativeFields.missSound)
 
             target.ship.showDamageTextAt(position, "text_miss", Colour.white)
 

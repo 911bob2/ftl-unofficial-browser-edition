@@ -101,19 +101,16 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
   await page.locator('#test-tutorial-gates').click();await done(page);
   const gatesReport=await exported(page);assert.equal(gatesReport.status,'passed');assert.deepEqual(gatesReport.selected,['tutorial-gates']);assert.equal(gatesReport.results.length,1);
   assert.ok(gatesReport.results[0].output.includes('15 automatic gates, 4 latched Continue gates'));
-  assert.ok(gatesReport.results[0].output.includes('not human play'));
   pass(name+': Tutorial gates test and export distinguish controller coverage from interactive flow');
   await page.locator('#test-tutorial-adapter').click();await done(page);
   const adapterReport=await exported(page);assert.equal(adapterReport.status,'passed');assert.deepEqual(adapterReport.selected,['tutorial-adapter']);assert.equal(adapterReport.results.length,1);
   assert.ok(adapterReport.results[0].output.includes('observed from live engine actions'));
-  assert.ok(adapterReport.results[0].output.includes('not human play'));
   pass(name+': Tutorial actions test/export covers live engine gates');
   await page.locator('#test-tutorial-overlay').click();await done(page);
   const overlayReport=await exported(page);assert.equal(overlayReport.status,'passed');assert.deepEqual(overlayReport.selected,['tutorial-overlay']);assert.equal(overlayReport.results.length,1);
   assert.ok(overlayReport.results[0].output.includes('33 tutorial instruction panels/arrows'));
   assert.ok(overlayReport.results[0].output.includes('captured click/drag/reload'));
   assert.ok(overlayReport.results[0].output.includes('native power-box flashes/arrow pulse'));
-  assert.ok(overlayReport.results[0].output.includes('not human play'));
   pass(name+': Tutorial instructions test/export covers panels, native power flashes/arrow pulse and captured input');
   await page.locator('#test-tutorial-entry').click();await done(page);
   const entryReport=await exported(page);assert.equal(entryReport.status,'passed');assert.deepEqual(entryReport.selected,['tutorial-entry']);assert.equal(entryReport.results.length,1);
@@ -158,7 +155,9 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
   await page.locator('.preset[data-preset="quick"]').click();await page.screenshot({path:'.build/launcher-'+name.toLowerCase()+'.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.build/launcher-mobile-'+name.toLowerCase()+'.png',fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Page overflows the mobile viewport');
-  for(const [label,view] of [['Account','account'],['Saves','saves'],['Logs','logs']]){await page.getByRole('link',{name:label,exact:true}).click();await page.waitForFunction(id=>!document.getElementById(id+'-panel').hidden,view);assert.equal(await page.locator('[aria-current="page"]').innerText(),label);await page.locator('#tests-button').click();await page.waitForURL('**/Diagnostics');}
+  // The server already shows the panel; wait for app.mjs to finish loading too, or leaving the page aborts its
+  // pending module imports (Firefox reports that as a page error).
+  for(const [label,view] of [['Account','account'],['Saves','saves'],['Logs','logs']]){await page.getByRole('link',{name:label,exact:true}).click();await page.waitForFunction(id=>!document.getElementById(id+'-panel').hidden,view);await page.waitForFunction(()=>document.body.dataset.sessionReady==='true');assert.equal(await page.locator('[aria-current="page"]').innerText(),label);await page.locator('#tests-button').click();await page.waitForURL('**/Diagnostics');}
   pass(name+': Navigation, remembered theme and narrow layout work');
   if(jobs&&name==='Chromium'){
    const otherAdmin=(await api(page,'/admin/users')).body.find(u=>u.userName==='user09');

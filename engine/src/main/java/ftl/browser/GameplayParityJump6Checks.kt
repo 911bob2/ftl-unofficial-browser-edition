@@ -73,7 +73,7 @@ internal object GameplayParityJump6Checks {
 
     /**
      * The flash: p = fade / 0.75, 64 + 1200 p px up to p = 0.5 then 1200 (1 - p), none at either end. It runs along
-     * the middle line of the player's hull from stern to bow, and up the enemy's hull from the bottom.
+     * the middle line of the player's rooms' box (ShipGraph::shipBox) from left to right, and up the enemy's from the bottom.
      */
     private fun flareCurve(main: MainGame, container: GameContainer): String {
         check(InGameState.browserJumpFlareProgress(0.375f) == 0.5f && InGameState.browserJumpFlareProgress(0.75f) == 1f) {
@@ -83,22 +83,25 @@ internal object GameplayParityJump6Checks {
                 InGameState.browserJumpFlareSize(0.25f) == 364f && InGameState.browserJumpFlareSize(0.5f) == 600f &&
                 InGameState.browserJumpFlareSize(0.75f) == 300f) { "flare size curve" }
 
+        // Along ShipGraph::shipBox, the rooms' box (not the hull image's rect)
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
         val player = state.player
+        val (px, py, pw, ph) = player.shipBox()
         val (sternX, sternY) = player.jumpFlareCentre(0f)
         val (bowX, bowY) = player.jumpFlareCentre(1f)
-        check(sternX == player.hullOffset.x.toFloat() && bowX == (player.hullOffset.x + player.hullWidth).toFloat()) {
-            "player flash runs from $sternX to $bowX over a hull at ${player.hullOffset.x} of ${player.hullWidth}"
+        check(sternX == px.toFloat() && bowX == (px + pw).toFloat()) {
+            "player flash runs from $sternX to $bowX over a rooms' box at $px of $pw"
         }
-        check(sternY == player.hullCentreY && bowY == player.hullCentreY) { "player flash off the middle line: $sternY, $bowY" }
+        check(sternY == (py + ph / 2).toFloat() && bowY == sternY) { "player flash off the middle line: $sternY, $bowY" }
 
         state.debugSpawnShip(state.eventManager.getShip("PIRATE"), Difficulty.NORMAL, 3, 71)
         val enemy = state.enemy!!
+        val (ex, ey, ew, eh) = enemy.shipBox()
         val (bottomX, bottomY) = enemy.jumpFlareCentre(0f)
         val (topX, topY) = enemy.jumpFlareCentre(1f)
-        check(bottomX == enemy.hullCentreX && topX == enemy.hullCentreX) { "enemy flash off the hull centre: $bottomX, $topX" }
-        check(bottomY == (enemy.hullOffset.y + enemy.hullHeight).toFloat() && topY == enemy.hullOffset.y.toFloat()) {
-            "enemy flash runs from $bottomY to $topY over a hull at ${enemy.hullOffset.y} of ${enemy.hullHeight}"
+        check(bottomX == (ex + ew / 2).toFloat() && topX == bottomX) { "enemy flash off the box's centre: $bottomX, $topX" }
+        check(bottomY == (ey + eh).toFloat() && topY == ey.toFloat()) {
+            "enemy flash runs from $bottomY to $topY over a rooms' box at $ey of $eh"
         }
         return "flare"
     }
@@ -460,7 +463,8 @@ internal object GameplayParityJump6Checks {
 
     /**
      * The hangar's Advanced Edition toggle only flips the choice: the button state, the saved setting and the
-     * hangar's own contents (28 ships with AE, 18 without) change at once, and the game content, which is slow
+     * hangar's own contents change at once (28 layouts on offer either way: with AE off the original keeps the Lanius
+     * and the C layouts, dimmed and not startable, ShipBuilder::OnRender 0x4edb80), and the game content, which is slow
      * to build, is left alone until a run starts. Flipping back and forth reuses the loaded blueprints; a
      * run started with the content's own mode never rebuilds it, and one started with the other mode rebuilds it
      * to match.
@@ -487,7 +491,7 @@ internal object GameplayParityJump6Checks {
             }
             check(BrowserFiles.enableAE == other) { "the loader's mode is ${BrowserFiles.enableAE}, not $other" }
             check(main.gameContent === contentBefore && contentBefore.enableAdvancedEdition == mode) { "the toggle rebuilt the game content" }
-            check(flipped.ships.size == if (other) 28 else 18) { "the hangar holds ${flipped.ships.size} ships with AE $other" }
+            check(flipped.ships.size == 28) { "the hangar holds ${flipped.ships.size} ships with AE $other" }
             check((flipped.blueprints.blueprints["PLAYER_SHIP_HARD_3"] != null) == other) { "AE-only ship in the wrong mode" }
             main.render(container, graphics)
 
@@ -495,7 +499,7 @@ internal object GameplayParityJump6Checks {
             val blueprints = flipped.blueprints
             flipped.changeMode(!other)
             val back = main.currentState as SelectShipState
-            check(back.advancedEdition == !other && back.ships.size == if (other) 18 else 28) { "toggling back" }
+            check(back.advancedEdition == !other && back.ships.size == 28) { "toggling back" }
             back.changeMode(other)
             val again = main.currentState as SelectShipState
             check(again.blueprints === blueprints && again.advancedEdition == other) { "the blueprints were loaded again" }
@@ -519,7 +523,7 @@ internal object GameplayParityJump6Checks {
                 "the run did not start in AE $other"
             }
             check((switched.content.blueprintManager.blueprints["PLAYER_SHIP_HARD_3"] != null) == other) { "the run's blueprints are not AE $other" }
-            return "AE toggle deferred (hangar ${if (other) 28 else 18} ships, content rebuilt at the start)"
+            return "AE toggle deferred (hangar 28 ships either way, content rebuilt at the start)"
         } finally {
             main.changeHangarMode(mode, xyz.znix.xftl.game.ShipProgression.KESTREL, Difficulty.NORMAL)
             main.profile.lastAdvancedEdition = savedPreference

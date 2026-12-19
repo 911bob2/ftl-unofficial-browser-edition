@@ -91,6 +91,8 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
                 val spec = minis[idx % minis.size]
                 val projectile = hsConstruct(point.first, idx) { FlakProjectile(point.first, spec, point.second) }
                 stopAtRandomFrame(projectile)
+                // `if (!fake) proj->bBroadcastTarget = iShipId == 0;`
+                if (!spec.fake) projectile.nativeFields.broadcastTarget = xyz.znix.xftl.hs.weapons.HsWeapons.shipId(ship) == 0
                 hsQueue += projectile
             }
         }
@@ -137,6 +139,8 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
                     target.ship.projectiles += projectile
                     projectile.drawUnderShip = false
                     projectile.firedByDrone = true
+                    // `projectile->bBroadcastTarget = type == 1 && iShipId == 0` for a real piece (a combat drone's)
+                    if (!spec.fake) projectile.nativeFields.broadcastTarget = xyz.znix.xftl.hs.weapons.HsWeapons.shipId(ship) == 0
                     projectile.setInitialPath(from, projectile.calculateTargetPosition())
                 }
             }
@@ -161,7 +165,8 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
         /**
          * ProjectileFactory::Update (1.6.14 0x40dc80) BURST branch: first one point per mini projectile,
          * target + (cos, sin)(random32() % 360 degrees) * sqrt(random32() / 2^31) * radius (the angle drawn first);
-         * then every mini projectile becomes a LaserBlast to its point, stopped at a random32() % frames frame.
+         * then every mini projectile becomes a LaserBlast to its point, stopped at a random32() % frames frame; a real
+         * piece of the player's gets bBroadcastTarget.
          */
         override fun fireFrameHit() {
             val target = waitingToFireAt!!
@@ -177,6 +182,9 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             for ((i, spec) in minis.withIndex()) {
                 val projectile = FlakProjectile(rooms?.getOrNull(i) ?: target, spec, offsets[i])
                 stopAtRandomFrame(projectile)
+                // A real piece of the player's (the factory's ship id 0) broadcasts its target (Projectile::OnRender
+                // 0x45d290 marks it with a pulsing red disc).
+                if (!spec.fake) projectile.nativeFields.broadcastTarget = xyz.znix.xftl.hs.weapons.HsWeapons.shipId(ship) == 0
 
                 // For the swarm missile this function will be called multiple
                 // times, so we can't pick our own angle in this function.
@@ -227,9 +235,11 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             val minis = miniSpecs
             if (minis.isEmpty() || possibleTargets.isEmpty()) return
             val pieces = if (aimed) List(minis.size) { possibleTargets.first() }
-                else List(minis.size) { possibleTargets.random(ftl.browser.BrowserRandom) }
+                else List(minis.size) { ftl.browser.BrowserRandom.pick(possibleTargets) }
             artilleryPieceRooms = pieces
             hsOnePointPerAim = !aimed
+            // then ProjectileFactory::Fire (the player's aim drew at the click)
+            if (!aimed) aimDraw()
             try {
                 fireArtilleryVolley(origin, listOf(pieces.first()), if (aimed) listOf(pieces.first()) else pieces)
             } finally {
@@ -283,7 +293,6 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
         override val collisionsEnabled: Boolean get() = !spec.fake
 
         override val deathAnimationScale: Float get() = if (spec.fake) 0.25f else 1f
-        override val hsAppliesAreaDamage: Boolean get() = !spec.fake
 
         init { nativeBurstFlight() }
 
@@ -330,29 +339,32 @@ class FlakBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
         }
 
         override fun hitShields() {
+            // A fake piece's zero damage takes no layer (Shields::CollisionReal 0x6336f0 attacks only with hull
+            // damage), but the layers still stop it, and Projectile::CollisionCheck (0x459550) has no fake test: it
+            // plays its own hitShieldSound as a real piece does.
             if (!spec.fake) {
                 if (xyz.znix.xftl.hs.HS.active)
                     xyz.znix.xftl.hs.weapons.HsDamage.with(hsExt, this) { ship.attackShields(computeDamage(), position, superShieldIonRoll) }
                 else ship.attackShields(computeDamage(), position, superShieldIonRoll)
-
-                // Surely there would be way too much sound if all the fake
-                // bits of flak hit.
-                type.hitShieldSounds?.get()?.play()
             }
+            playOwnSound(nativeFields.hitShieldSound)
         }
 
         override fun hitHull() {
-            // Check what room (if any) we've actually hit.
-            // Fake projectiles are there for the visuals only, so exclude
-            // them too.
+            // Check what room (if any) we've actually hit. A fake piece is a LaserBlast with zero damage, and neither
+            // ShipManager::DamageArea (1.6.14 0x4a6100) nor Hyperspace's (CustomCrew.cpp) tests for it: it runs the
+            // whole area hit, so each crew member in the room rolls the stun chance, then the fire roll and (without a
+            // fire) the breach roll are drawn, with Rock Plating and System Casing rolled as for any hit.
             val targetPos = calculateTargetPosition()
             val hitRoom = ship.rooms.firstOrNull { it.containsShipSpace(targetPos) }
-            if (!spec.fake && hitRoom != null) {
+            if (hitRoom != null) {
                 if (xyz.znix.xftl.hs.HS.active) hsDamageArea(ship, hitRoom, targetPos, false)
                 else ship.damage(hitRoom, computeDamage())
             }
             // The impact is the body's own death animation (at its position), started by the shared impact code.
-            if (!spec.fake) type.hitShipSounds?.get()?.play()
+            // Projectile::CollisionCheck (0x459550) has no fake test: a fake piece is a LaserBlast with zero damage,
+            // which DamageArea (0x4a6100) still reports as a hit, so it plays its own hitSolidSound as well.
+            playOwnSound(nativeFields.hitSolidSound)
         }
 
         override fun calculateTargetPosition(): IPoint {

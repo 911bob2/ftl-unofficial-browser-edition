@@ -137,7 +137,10 @@ fun HsCrew.nameTransform(crew: LivingCrew, ex: CrewExtend) {
     }
 }
 
-/** HsDamage as the engine's [Damage] (native Damage chances are tenths). */
+/**
+ * HsDamage as the engine's [Damage] (native Damage chances are tenths), owned by [owner] (Damage::ownerId its id, else
+ * [d]'s), with [d]'s iShieldPiercing, selfId and bFriendlyFire as scripts see them.
+ */
 fun HsCrew.toDamage(d: HsDamage, owner: Ship?): Damage {
     val r = Damage()
     r.hullDamage = d.iDamage
@@ -152,65 +155,33 @@ fun HsCrew.toDamage(d: HsDamage, owner: Ship?): Damage {
     r.lockdown = d.bLockdown
     r.ownerShip = owner
     r.friendlyFire = d.bFriendlyFire
+    r.hsOwnerId = if (owner != null) shipIdOf(owner) else d.ownerId
+    r.hsShieldPiercing = d.iShieldPiercing
+    r.hsSelfId = d.selfId
+    r.hsFriendlyFire = d.bFriendlyFire
+    r.hsCrystalShard = d.crystalShard
     return r
 }
 
 /**
- * ShipManager::DamageArea for crew effects (death explosions, activated powers): with shipFriendlyFire false
- * (CustomCrew.cpp DamageArea hook, priority 200) damage on the owner's own ship only reaches the crew of the room,
- * each through DamageCrew with the whole Damage: (max(0, iDamage) + iPersDamage) x 15 health (an
- * intruder loses 45 to damage 1 + persDamage 2), no system, hull, fire or breach.
+ * Hyperspace's CrewMember::GetRoomDamage hook outside the crew loop: an armed death explosion (triggerExplosion, not yet
+ * exploded) goes off once. With the race's death effect, its stat boosts go to every crew member of both ships, its room
+ * stat boosts to the room, its crew spawn at the crew member's position and its event is queued, and it sets
+ * [HsCrewRoomDamage.shipFriendlyFire] to the effect's; the result is the effect's Damage (ownerId the power owner, selfId
+ * the crew member's, iShieldPiercing 0), which the caller hands to ShipManager::DamageArea at the crew member's
+ * position. Null (the default Damage) when nothing goes off.
  */
-fun HsCrew.damageArea(ship: Ship, room: xyz.znix.xftl.layout.Room, dmg: Damage, shipFriendlyFire: Boolean) {
-    if (!shipFriendlyFire && dmg.ownerShip === ship) {
-        val crewDamage = dmg.effectiveCrewDamage.toFloat()
-        dmg.hullDamage = 0; dmg.ionDamage = 0; dmg.pureSysDamage = 0; dmg.noSysDamage = true; dmg.noCrewDamage = true
-        dmg.fireChance = 0; dmg.breachChance = 0; dmg.emptyRoomBonus = 0
-        ship.crewWeaponDamage(room, crewDamage, dmg)
-    } else if (dmg.hullDamage != 0 || dmg.ionDamage != 0 || dmg.pureSysDamage != 0 || dmg.pureCrewDamage != 0 ||
-        dmg.fireChance != 0 || dmg.breachChance != 0 || dmg.stunDuration != 0f || dmg.stunChance != 0 || dmg.lockdown
-    ) {
-        ship.damage(room, dmg)
-    }
-}
-
-/**
- * ShipManager::UpdateCrewMembers (CustomCrew.cpp) after the crew loop: an activated power's damage
- * (ActivatedPower::GetPowerDamage: owner = power owner, selfId = the user's) hits the room at the effect position on
- * the power's ship, once (powerActivated is cleared).
- */
-fun HsCrew.powerDamageArea(p: ActivatedPower) {
-    if (!p.powerActivated) return
-    p.powerActivated = false
-    val crew = p.crew
-    val current = crew.room.ship
-    val ship = if (p.powerShip == shipIdOf(current)) current else shipById(crew, p.powerShip) ?: return
-    val room = ship.rooms.firstOrNull { it.containsPixelInclusive(p.effectWorldPosX.toInt(), p.effectWorldPosY.toInt()) } ?: return
-    val hd = p.powerDamage()
-    val dmg = toDamage(hd, shipById(crew, hd.ownerId))
-    dmg.hsSelfId = hd.selfId
-    // DamageArea runs with currentLockdown = the power's customLockdown
-    val custom = p.def.customLockdown
-    if (dmg.lockdown && custom != xyz.znix.xftl.hs.ship.HsLockdowns.defaults()) {
-        dmg.lockdown = false
-        xyz.znix.xftl.hs.ship.HsLockdowns.lockdown(room, custom, p.effectWorldPosX, p.effectWorldPosY)
-    }
-    damageArea(ship, room, dmg, p.def.shipFriendlyFire)
-}
-
-/**
- * CrewMember::GetRoomDamage while dying (ShipManager::UpdateCrewmembers applies it with DamageArea at the crew
- * member's position): the death explosion and its stat boosts, spawns and event, once.
- */
-fun HsCrew.deathExplosion(crew: AbstractCrew, ex: CrewExtend) {
-    if (!ex.triggerExplosion || ex.exploded) return
+fun HsCrew.explosion(crew: AbstractCrew, ex: CrewExtend): Damage? {
+    if (!ex.triggerExplosion || ex.exploded) return null
     ex.exploded = true
     ex.calculateStat(CrewStat.DEATH_EFFECT, ex.definition())
-    if (!ex.hasDeathExplosion) return
+    if (!ex.hasDeathExplosion) return null
     val e = ex.deathEffectChange
     val ship = crew.room.ship
-    val owner = shipById(crew, ex.powerOwner)
-    damageArea(ship, crew.room, toDamage(e.damage, owner), e.shipFriendlyFire)
+    val owner = ex.powerOwner
+    val dmg = toDamage(e.damage.copy(ownerId = owner, selfId = ex.selfId), shipById(crew, owner))
+    dmg.hsShieldPiercing = 0
+    HsCrewRoomDamage.shipFriendlyFire = e.shipFriendlyFire
     if (e.statBoosts.isNotEmpty()) {
         for (id in 0..1) {
             val s = shipById(crew, id) ?: continue
@@ -230,6 +201,7 @@ fun HsCrew.deathExplosion(crew: AbstractCrew, ex: CrewExtend) {
     }
     val shipId = ex.shipId
     if (e.event[shipId].isNotEmpty()) queueEvent(e.event[shipId])
+    return dmg
 }
 
 // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 src/game/Ship/CrewSpawn.cpp

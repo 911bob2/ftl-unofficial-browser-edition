@@ -10,7 +10,7 @@ import kotlin.math.abs
 /**
  * The touch HUD's power drag (TouchPowerDrag, used by TouchHud's system boxes): the iPad's step up to eight levels, and
  * past eight (Hyperspace systems, Multiverse's Sylvan Transport: shields 16, weapons 14, drones 13) a step that keeps the
- * finger on the bar it set. The emulator check is in docs/ANDROID.md.
+ * finger on the bar it set; the flick on release. The emulator check is in docs/ANDROID.md.
  */
 class TouchPowerDragTest {
     /** Where the box draws bar [k]'s top, from the bottom bar's, the way MainSystem.drawPowerBars stacks them. */
@@ -77,6 +77,39 @@ class TouchPowerDragTest {
             // The whole column: the finger ends on the top bar.
             assertEquals(drawnOffset(rows - 1, rows, paired), step * (rows - 1), onBar)
         }
+    }
+
+    @Test
+    fun aDragThatEndsAfterOneMoveIsNoFlick() {
+        // The drag's start counts as a second before the finger's time: 30 px in 16 ms after it is 29.5 px/s.
+        val f = TouchPowerDrag.Flick()
+        f.start(400, 10_000)
+        f.move(370, 10_016)
+        assertEquals(-30f / 1.016f, f.velocity, 0.01f)
+        assertNull(f.target(8))
+    }
+
+    @Test
+    fun aFlickIsTheLastMovesSpeed() {
+        val f = TouchPowerDrag.Flick()
+        f.start(400, 10_000)
+        f.move(395, 10_016)
+        f.move(365, 10_032)
+        // 30 px in 16 ms: 1875 px/s up gives all the power, down none.
+        assertEquals(-1875f, f.velocity, 0.01f)
+        assertEquals(8, f.target(8))
+        f.move(395, 10_048)
+        assertEquals(0, f.target(8))
+        // Under 1200 px/s: the drag's own level stands.
+        f.move(410, 10_064)
+        assertEquals(937.5f, f.velocity, 0.01f)
+        assertNull(f.target(8))
+        // A drag that starts past the 18 px threshold starts at rest.
+        f.start(300, 20_000)
+        f.move(300, 20_000)
+        assertEquals(0f, f.velocity, 0f)
+        f.move(270, 20_016)
+        assertEquals(8, f.target(8))
     }
 
     @Test

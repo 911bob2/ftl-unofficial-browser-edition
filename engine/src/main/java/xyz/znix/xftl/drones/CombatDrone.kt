@@ -280,7 +280,7 @@ class CombatDrone(type: DroneBlueprint) : AbstractExternalDrone(type, true) {
                 val endRoom = if (targetShip.rooms.size < 2) target else {
                     var room: Room
                     do {
-                        room = targetShip.rooms.random(ftl.browser.BrowserRandom)
+                        room = ftl.browser.BrowserRandom.pick(targetShip.rooms)
                         DroneRuntime.trace?.out?.append(" Gb")
                     } while (room == target)
                     room
@@ -303,7 +303,7 @@ class CombatDrone(type: DroneBlueprint) : AbstractExternalDrone(type, true) {
     private fun pickNewTarget() {
         // PickTarget (0x422ff0): the target is ShipManager::GetRandomTargettingPoint
         // (0x49b450), a uniformly random room's centre (rand % roomCount).
-        target = targetShip.rooms.random(ftl.browser.BrowserRandom)
+        target = ftl.browser.BrowserRandom.pick(targetShip.rooms)
         DroneRuntime.trace?.out?.append(" G")
         nativeAimNewTarget()
 

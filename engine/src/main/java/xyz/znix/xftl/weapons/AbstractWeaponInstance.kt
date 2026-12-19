@@ -48,6 +48,13 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
     // addition to the one represented by timeCharged.
     var extraCharges: Int = 0
 
+    /**
+     * ProjectileFactory::goalChargeLevel (+0x634) as the constructor (0x40bff0) drew it, random32() % chargeLevels + 1,
+     * when the weapon was built through [xyz.znix.xftl.shipgen.ShipConstructionDraws.weapon]; null for one built
+     * another way. The enemy AI starts from it.
+     */
+    @JvmField var constructionChargeGoal: Int? = null
+
     // For chain weapons, this is the number of volleys we've fired since
     // the weapon was powered off. This is limited to the maximum number
     // of shots that have an effect.
@@ -79,23 +86,158 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
     /** A Lua write of ProjectileFactory::iAmmo, read back until the next ship loop copies the missile count again. */
     @JvmField var hsLuaAmmo: Int? = null
 
-    /** ProjectileFactory::SpendMissiles as Hyperspace changes it (free missiles, replicator roll). */
+    /**
+     * ProjectileFactory::SpendMissiles as Hyperspace changes it (free missiles, replicator roll). Its only caller is
+     * WeaponSystem::OnLoop (1.6.14 0x637190), for the weapons of the weapon system: an artillery's factory never spends
+     * the ship's missiles, and a drone's weapon has no factory at all (SpaceDrone fires its blueprint).
+     */
     fun hsSpendMissiles() {
+        if (browserArtillery != null) return
         val n = hsSpendMissile
         hsSpendMissile = 0
-        if (!ship.sys.debugFlags.infiniteMissiles.set && n > 0 && xyz.znix.xftl.hs.weapons.HsWeapons.spendsMissiles(type)) {
-            val spent = xyz.znix.xftl.hs.weapons.HsWeapons.spendMissiles(this, n)
-            ship.missilesCount = max(0, ship.missilesCount - spent)
+        if (ship.hardpoints.none { it.weapon === this }) return
+        if (n <= 0 || !xyz.znix.xftl.hs.weapons.HsWeapons.spendsMissiles(type)) return
+        if (ship.sys.debugFlags.infiniteMissiles.set) {
+            browserMissilesUsed(n)
+            return
+        }
+        val spent = xyz.znix.xftl.hs.weapons.HsWeapons.spendMissiles(this, n)
+        ship.missilesCount = max(0, ship.missilesCount - spent)
+        browserMissilesUsed(spent)
+    }
+
+    /**
+     * WeaponSystem::OnLoop (1.6.14 0x637190, 0x637222..0x6373d9) after SpendMissiles: a result above 0 on ship 0 sets
+     * the achievement flag "used_missile" that ACH_NO_MISSILES tests (0x4368e0), the flag's only writer. A volley the
+     * Explosive Replicator (or Hyperspace's freeMissileChance) made free does not count, nor an artillery's or a drone's
+     * shot.
+     */
+    private fun browserMissilesUsed(spent: Int) {
+        if (spent > 0 && ship.isPlayerShip)
+            ship.sys.browserAchievements.record(ftl.browser.BrowserAchievementProgress.Action.USED_MISSILE)
+    }
+
+    /** The artillery system this weapon is the factory of, else null. */
+    @JvmField var browserArtillery: Artillery? = null
+
+    /**
+     * ProjectileFactory::iAmmo (+0x118) of an artillery's factory: 0 from the constructor (1.6.14 0x40bff0), and only
+     * WeaponSystem::OnLoop copies the ship's missiles into it, so it stays 0 unless a script writes it.
+     */
+    val browserArtilleryAmmo: Int get() = hsLuaAmmo ?: 0
+
+    /**
+     * Without Hyperspace, the targets of the volley still to leave: ProjectileFactory::Update (1.6.14 0x40dc80), run
+     * by WeaponSystem::OnLoop (0x637190), takes one a frame and keeps the charge level until the last is gone (a
+     * beam's two targets go at once). While some are left ProjectileFactory::Fire (0x40d9a0) returns at once: an aim
+     * given then neither draws nor changes the volley or lastTargets. Hyperspace's Update takes the volley at once.
+     */
+    var browserTargetsLeft: Int = 0
+        private set
+
+    /** The aim the volley leaving was fired at (its lastTargets): what autofire fires at again afterwards. */
+    @JvmField var browserVolleyAim: Any? = null
+
+    /** ProjectileFactory::iSpendMissile (+0x614) without Hyperspace: set when Update takes the volley's last target. */
+    private var browserSpendMissile = 0
+
+    /** The volley just fired leaves over [targets] frames (ProjectileFactory::NumTargetsRequired 0x40d5f0). */
+    protected fun browserVolleyLeaves(targets: Int) {
+        browserTargetsLeft = if (xyz.znix.xftl.hs.HS.active) 0 else max(1, targets)
+        browserSpendMissile = 0
+    }
+
+    /**
+     * One frame of ProjectileFactory::Update for the volley leaving: it takes a target while powered (unpowered the
+     * targets are dropped), and when it takes the last of a laser, missile or bomb volley it sets iSpendMissile to the
+     * blueprint's missiles (a beam's pair goes at once and sets nothing).
+     */
+    internal fun browserTakeTarget() {
+        if (browserTargetsLeft <= 0) return
+        if (!isPowered) {
+            browserTargetsLeft = 0
+            return
+        }
+        if (--browserTargetsLeft == 0 && type.missilesUsed > 0 && type !is BeamBlueprint)
+            browserSpendMissile = type.missilesUsed
+    }
+
+    /** A cancelled volley (no power, a jump): its targets are gone, nothing is spent. */
+    protected fun browserVolleyDropped() {
+        browserTargetsLeft = 0
+        browserSpendMissile = 0
+    }
+
+    /**
+     * ProjectileFactory::SpendMissiles (1.6.14 0x40d4d0) without Hyperspace, from WeaponSystem::OnLoop after the
+     * frame's Update: nothing unless iSpendMissile is set; then the Explosive Replicator's draw, only for a ship with
+     * the augment (HasEquipment 0x46d350), keeping the missiles when random32() & 1 is 0 (the augment's value is not
+     * read); otherwise they come off the ship's count and count as used ([browserMissilesUsed]).
+     */
+    internal fun browserSpendMissiles() {
+        val n = browserSpendMissile
+        if (n < 1) return
+        browserSpendMissile = 0
+        if (ship.sys.debugFlags.infiniteMissiles.set) {
+            browserMissilesUsed(n)
+            return
+        }
+        val replicator = ship.hasAugment(AugmentBlueprint.EXPLOSIVE_REPLICATOR)
+        if (!replicator || (ftl.browser.BrowserRandom.nextBits(31) and 1) != 0) {
+            ship.missilesCount = max(0, ship.missilesCount - n)
+            browserMissilesUsed(n)
+        } else {
+            // As in vanilla: a proc flashes a '0' by the missile
+            // counter, where a consumed volley flashes '-N'.
+            ship.replicatorProcPopups++
         }
     }
 
+    /**
+     * ProjectileFactory::QueuedShots (0x40d110): shots of the volley not out yet. WeaponSystem::OnLoop switches a
+     * missile launcher off for want of missiles (and PowerWeapon refuses it) only when there are none.
+     */
+    open val browserQueuedShots: Boolean get() = false
+
+    /**
+     * WeaponSystem::OnLoop's and PowerWeapon's (0x636230) missile test: a weapon that uses missiles, a ship with none
+     * left and no shot of the volley still to go.
+     */
+    val browserOutOfMissiles: Boolean get() = type.missilesUsed != 0 && ship.missilesCount < 1 && !browserQueuedShots
+
     /** ProjectileFactory::SetHacked from Lua: iHackLevel until WeaponSystem::OnLoop sets it again (next frame). */
     @JvmField var hsLuaHackLevel: Int? = null
+
+    /**
+     * ProjectileFactory::iHackLevel: a script's SetHacked until its system's next loop, else what the weapons system (or
+     * the artillery it belongs to) hands it ([xyz.znix.xftl.AbstractSystem.armamentHackLevel]). WeaponBox::StatusColor
+     * (1.6.14 0x506afe), WeaponControl's SelectArmament (0x5692f9) and OnLoop (0x56c3f9) test it above 1.
+     */
+    val hackLevel: Int
+        get() = hsLuaHackLevel ?: ((browserArtillery ?: ship.weapons)?.armamentHackLevel ?: 0)
 
     /** Hyperspace: the cooldown modifier last set through WEAPON_COOLDOWN_MOD (ProjectileFactory::cooldownModifier). */
     @JvmField var hsCooldownMod = 1f
     /** ProjectileFactory::currentFiringAngle as a script wrote it. */
     @JvmField var hsFiringAngle: Double? = null
+
+    /**
+     * ProjectileFactory::currentEntryAngle (+0x13c), in whole degrees: 0 from the constructor (0x40bff0), then what the
+     * last [aimDraw] drew. Every projectile the factory builds takes it as its entry angle; a volley autofire starts
+     * again from lastTargets keeps it.
+     */
+    @JvmField var currentEntryAngle: Float = 0f
+
+    /**
+     * ProjectileFactory::Fire's draw (1.6.14 0x40d9a0; Hyperspace calls it after its pinpoint hook): currentEntryAngle =
+     * random32() % 360, one draw each time the weapon is given targets, whatever its type (beams and bombs too). Fire
+     * is called by the player's aim (WeaponControl::Fire 0x56bd40, from CombatControl::SelectTarget), by the enemy's
+     * CombatAI::UpdateWeapons (0x62c000) and by ArtillerySystem::OnLoop (0x634f20); never when a volley goes off, and
+     * not for autofire's next volleys (ProjectileFactory::Update refills targets from lastTargets).
+     */
+    fun aimDraw(rand: Random = ftl.browser.BrowserRandom) {
+        currentEntryAngle = (rand.nextBits(31) % 360).toFloat()
+    }
 
     /**
      * ProjectileFactory::radius: the blueprint's radius when the weapon is made. A weapon targeted at a room with a
@@ -176,6 +318,9 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
     val maxExtraCharges get() = maxTotalCharges - 1
 
     val animation = type.getLauncher(ship.sys)
+
+    /** WeaponAnimation::hackSparks and its iHackLevel: the sparks over a launcher in a hacking pulse. */
+    val hackSparks = WeaponHackSparks(this)
 
     private val boostAnim = animation.boostAnim?.startSingle(ship.sys)
 
@@ -272,6 +417,7 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
      * is cancelled, as the ship it was aimed at no longer exists.
      */
     open fun onJump() {
+        browserVolleyDropped()
     }
 
     protected fun damageCloak() {
@@ -287,7 +433,7 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
     protected fun fire() {
         if (ship.isPlayerShip) {
             ship.sys.browserAchievements.record(ftl.browser.BrowserAchievementProgress.Action.FIRED_SHOT)
-            if (type.missilesUsed > 0) ship.sys.browserAchievements.record(ftl.browser.BrowserAchievementProgress.Action.USED_MISSILE)
+            // a missile counts as used when it is spent, not when the shot goes ([browserMissilesUsed])
         }
         timeCharged = 0f
         extraCharges = 0
@@ -301,26 +447,14 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
             chainCount = (chainCount + 1).coerceIn(0..type.boost!!.maxCount)
         }
 
-        // Deduct a missile (or multiple), if this weapon uses them
-        // This really shouldn't be going negative here, but guard
-        // it just in case.
+        // The missiles: Hyperspace's Update sets iSpendMissile as it builds the volley, and WeaponSystem::OnLoop's
+        // SpendMissiles takes them the same frame; without it they are spent when the volley's last target goes
+        // (browserTakeTarget, browserSpendMissiles from Weapons.update).
         if (xyz.znix.xftl.hs.HS.active) {
             // ProjectileFactory::Update sets iSpendMissile; a queued launcher spends it after building its volley
             // (WeaponSystem::OnLoop's SpendMissiles), so CONSTRUCT_PROJECTILE sees and may change it.
             hsSpendMissile = if (type.missilesUsed > 0) type.missilesUsed else 0
             if (this !is xyz.znix.xftl.weapons.HsProjectileQueue) hsSpendMissiles()
-        } else if (!ship.sys.debugFlags.infiniteMissiles.set && type.missilesUsed > 0) {
-            // Explosive Replicator: each volley has a chance to consume
-            // no ammo (vanilla: "50 percent chance of not using a missile",
-            // rolled once per volley - multi-shot weapons pay once too).
-            val replicator = ship.getAugmentValue(AugmentBlueprint.EXPLOSIVE_REPLICATOR)
-            if (replicator <= ftl.browser.BrowserRandom.nextFloat()) {
-                ship.missilesCount = max(0, ship.missilesCount - type.missilesUsed)
-            } else {
-                // As in vanilla: a proc flashes a '0' by the missile
-                // counter, where a consumed volley flashes '-N'.
-                ship.replicatorProcPopups++
-            }
         }
     }
 
@@ -343,11 +477,39 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
     val chargeAnimFrame: Int
         get() = if (chargeProgress < 1f) (animation.chargedFrame * chargeAnimLevel).toInt() else animation.chargedFrame
 
+    /**
+     * The launcher's alpha in this draw. ShipManager's weapon pass (0x4a1fc0) hands ProjectileFactory::OnRender the
+     * ship's cloak alpha (Ship::GetCloakAlpha 0x48d070: 0.5 + 0.5 x the uncloaked part, so 0.5 while cloaked), and
+     * WeaponAnimation::OnRender (0x461690) draws the launcher frames and the boost lights with it; the charge glow
+     * keeps its own alpha. See [renderOnShip].
+     */
+    protected var launcherAlpha: Float = 1f
+
+    /**
+     * [render] on the ship's own mount, with the ship's cloak alpha (Weapons and Artillery drawBackground), then the hack
+     * sparks at alpha 1 (WeaponAnimation::OnRender 0x461a18); [mountMirror] is the mount's mirror.
+     */
+    fun renderOnShip(g: Graphics, mountMirror: Boolean) {
+        launcherAlpha = 1f - (ship.cloaking?.cloakFade ?: 0f) / 2f
+        try {
+            render(g)
+        } finally {
+            launcherAlpha = 1f
+        }
+        hackSparks.render(g, mountMirror)
+    }
+
+    /** WeaponAnimation::OnRender on a gib: [render], then the hack sparks if they still run. */
+    fun renderOnGib(g: Graphics, mountMirror: Boolean) {
+        render(g)
+        hackSparks.render(g, mountMirror)
+    }
+
     open fun render(g: Graphics) {
         val level = chargeAnimLevel
         val frame = chargeAnimFrame
         val launcher = animation.spriteAt(ship.sys, frame)
-        launcher.draw(0f, 0f)
+        launcher.draw(0f, 0f, launcherAlpha)
 
         renderChainChargeLights()
 
@@ -367,13 +529,13 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
         // For charge weapons, draw on the indicator lights
         if (boostAnim != null && maxTotalCharges > 1 && totalReadyCharges > 0) {
             // 0 indicates one extra charge, so we have to -1.
-            boostAnim.spriteAt(totalReadyCharges - 1).draw()
+            boostAnim.spriteAt(totalReadyCharges - 1).draw(0f, 0f, launcherAlpha)
         }
 
         // For chain weapons, draw the progress
         if (boostAnim != null && type.boost != null && chainCount > 0) {
             // 0 indicates one shot already fired, so -1.
-            boostAnim.spriteAt(chainCount - 1).draw()
+            boostAnim.spriteAt(chainCount - 1).draw(0f, 0f, launcherAlpha)
         }
     }
 
@@ -525,6 +687,7 @@ abstract class AbstractWeaponInstance(type: AbstractWeaponBlueprint, val ship: S
     }
 
     open fun bindToArtillery(artillery: Artillery) {
+        browserArtillery = artillery
     }
 
     open fun saveToXML(elem: Element, refs: ObjectRefs) {

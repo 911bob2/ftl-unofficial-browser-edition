@@ -199,8 +199,18 @@ class Clonebay(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
         (hsBottom?.image ?: bottomImage).draw(x, y)
 
+        // CloneSystem's floor render (0x6447d0): while the bay is powered and its clone animation runs (CloneSystem::
+        // OnLoop 0x645780 runs it while someone waits in the queue and the bay is powered and not hacked, and stops it
+        // otherwise), the "<species>_clone" strip of the first one waiting, at the clone's progress (Animation::
+        // SetProgress 0x5bb4c0: frame min(n - 1, n * progress)) and 8 px below the tub's corner (the slot's centre less
+        // 17 and 9, the tub's less 17 and 17), then the gas. An unpowered bay shows neither.
         val currentCrew = queue.firstOrNull()
-        if (currentCrew != null) {
+        if (currentCrew != null && isEnabled) {
+            val strip = ship.sys.animations.getOrNull("${currentCrew.codename}_clone")
+            if (strip != null && strip.length > 0) {
+                val frame = (strip.length * cloneProgress).toInt().coerceIn(0, strip.length - 1)
+                strip.spriteAt(ship.sys, frame).draw(x, y + 8)
+            }
             (hsGas?.image ?: gasImage).draw(x, y)
         }
 
@@ -261,11 +271,9 @@ class Clonebay(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                 xyz.znix.xftl.rendering.NativeFonts.font(game::getFont, 24)
                     .printCenter(centreX.f, cy - 24f, "+" + (queue.size - 2), Colour.white)
             } else {
-                g.pushTransform()
-                g.translate(left.f, cy - 30f)
-                g.scale(2f, 2f)
-                queue[crewIdx].drawPortrait(0, 0, false)
-                g.popTransform()
+                // Twice its size, sampled nearest as the touch game samples every scaled picture but its ship view
+                // (a stretched draw: a scaled transform would sample it linearly).
+                queue[crewIdx].drawPortrait(left, cy - 30, false, 2f)
             }
             if (index == rows - 1 && isDying) {
                 val h = (dyingProgress * 40).toInt().f

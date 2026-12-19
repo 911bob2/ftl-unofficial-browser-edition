@@ -83,6 +83,12 @@ internal object GameplayParityR32ChargeChecks {
         check(art.powerSupplied == p) { "power ${art.powerSupplied}, wanted $p" }
     }
 
+    /** A hacking pulse on [art] as a landed drone's leaves it, or its end: iHackEffect 2 with bUnderAttack. */
+    private fun hack(art: Artillery, on: Boolean) {
+        art.hsHackLevel = if (on) 2 else 0
+        xyz.znix.xftl.hs.systems.HsSystemState.of(art).underAttack = if (on) true else null
+    }
+
     private fun run(main: MainGame, container: GameContainer, state: InGameState, seconds: Float) {
         var left = seconds
         while (left > 1e-4f) {
@@ -131,10 +137,12 @@ internal object GameplayParityR32ChargeChecks {
         stage = "hacked"
         power(state, art, 2)
         art.browserSetCharge(0.5f)
-        art.hsHackLevel = 2
+        // a hacking pulse as a landed drone's leaves it: iHackEffect 2 with bUnderAttack (ArtillerySystem::OnLoop hands the
+        // weapon bUnderAttack ? iHackEffect : 0)
+        hack(art, true)
         val before = charge(art)
         run(main, container, state, 4f)
-        art.hsHackLevel = 0
+        hack(art, false)
         check(near(charge(art), before - 4f, 0.1f)) { "hacked: ${f2(before)} -> ${f2(charge(art))} in 4 s, ${f2(before - 4f)}" }
         stage = ""
         return "alone: ${rates.joinToString("/") { f2(it).toString() }} charge s/s at 1..4 bars, full at ${f2(full)} s and held, unpowered and hacked drain"
@@ -324,7 +332,7 @@ internal object GameplayParityR32ChargeChecks {
             for (p in 1..4) { power(state, art, p); art.browserSetCharge(0f); row("set"); go(5f, "A$p") }
             power(state, art, 4); art.browserSetCharge(0f); row("set"); go(26f, "B")
             power(state, art, 0); row("set"); go(4f, "C")
-            power(state, art, 2); art.browserSetCharge(0.5f); art.hsHackLevel = 2; row("set"); go(4f, "D"); art.hsHackLevel = 0
+            power(state, art, 2); art.browserSetCharge(0.5f); hack(art, true); row("set"); go(4f, "D"); hack(art, false)
             power(state, art, 4)
             state.debugSpawnShip(state.eventManager.getShip("PIRATE"), Difficulty.NORMAL, 0, 71)
             state.debugFlags.noEnemyFire.set = true

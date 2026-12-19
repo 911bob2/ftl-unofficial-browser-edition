@@ -43,10 +43,17 @@ object ShieldCollisionRules {
             ship.nativeSetSuperShield(before - absorbed)
             if (negated) ship.showDamageTextAt(point, "text_resist", Constants.DAMAGE_COLOUR_ION)
             if (absorbed != 0) ship.showDamageTextAt(point, absorbed, Constants.DAMAGE_COLOUR_ZOLTAN)
+            // CollisionReal (0x6336f0) starts shieldsDown at the hit for any damage to the super shield (superShieldDown
+            // set: the hole shows the super shield)
+            if (absorbed > 0) ship.shields?.startDown(point.xf.toInt(), point.yf.toInt(), true)
+            // ... and ends with "shieldsDown" when no layer is up after the hit (Shields.playShieldsDown)
+            if ((ship.shields?.activeShields ?: 0) == 0) ship.shields?.playShieldsDown()
         } else if (damage.hullDamage > 0 && damage.hsShieldPiercing < result.damage) {
             // CollisionReal handles the bubble; ShipManager::CollisionMoving applies ion afterward.
             val bubble = damage.copy(); bubble.ionDamage = 0
             ship.attackShields(bubble, null)
+            // ... and starts shieldsDown at the hit when it takes a layer (the hole the player's bubble opens there)
+            ship.shields?.startDown(point.xf.toInt(), point.yf.toInt(), false)
         }
         if (HS.active) HsDamage.shieldHit(ship, false)
         return result
@@ -60,6 +67,15 @@ object ShieldCollisionRules {
     /** Local damage/response members live throughout PRE and POST. Source damage is a separate value. */
     fun moving(ship: Ship, start: FPoint, finish: FPoint, incoming: Damage, raytrace: Boolean = false,
                getDodged: () -> Boolean): ProjectileCollisionResponse {
+        val response = movingResponse(ship, start, finish, incoming, raytrace, getDodged)
+        // Every way out of ShipManager::CollisionMoving ends at 0x4a5535: a dodge (type 3) on a cloaked ship adds the
+        // caller's iDamage to damageCloaked (0x4a5591)
+        if (response.type == 3) ship.collisionMovingDodged(incoming.hullDamage)
+        return response
+    }
+
+    private fun movingResponse(ship: Ship, start: FPoint, finish: FPoint, incoming: Damage, raytrace: Boolean,
+                               getDodged: () -> Boolean): ProjectileCollisionResponse {
         if (!raytrace) return segment(ship, start, finish, incoming, false, getDodged)
         // Native ShipManager::CollisionMoving 499990: advance by five pixels, retaining the original
         // start for each shield check. Stop only when distance to finish increases; a sample may pass finish.

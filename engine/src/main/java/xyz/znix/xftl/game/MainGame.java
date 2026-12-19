@@ -79,6 +79,8 @@ public class MainGame implements Game {
     public InGameState startTutorialSession() {
         if (isTutorialRunning() || !(currentState instanceof MainMenuState))
             throw new IllegalStateException("Tutorial must start from the main menu");
+        // WorldManager::CreateNewGame makes the tutorial's world too: AchievementTracker::ResetFlags clears the "New!" marks.
+        profile.resetAchievementFlags();
         TutorialSession previous = new TutorialSession(this);
         SaveProfile temporary = SaveProfile.createBlank();
         temporary.load(previous.profile.save());
@@ -374,13 +376,20 @@ return false;
 
     /** Diagnostics deliberately cover locked layouts without changing profile progress. */
     public void startDiagnosticGame(String ship, Difficulty difficulty) {
+        startDiagnosticGame(ship, difficulty, null);
+    }
+
+    /** A diagnostic game on {@code customised}, a layout edited from the ship's (null: the ship's own). */
+    public void startDiagnosticGame(String ship, Difficulty difficulty, EditableShip customised) {
         // The generation stream starts from the wall clock; a diagnostic game takes its seed from the (restorable)
         // simulation stream instead, so a seeded run builds the same map, events and ships every run.
         ftl.browser.NativeRandom.seed(ftl.browser.NativeRandom.freshSeed());
-        startConfiguredRun(new RunConfiguration(ship, difficulty, content.enableAdvancedEdition), null);
+        startConfiguredRun(new RunConfiguration(ship, difficulty, content.enableAdvancedEdition), customised);
     }
 
     private void startConfiguredRun(RunConfiguration config, EditableShip customised) {
+        // WorldManager::CreateNewGame: AchievementTracker::ResetFlags (0x430f70) clears every "New!" mark.
+        profile.resetAchievementFlags();
         useAdvancedEdition(config.getAdvancedEdition());
         // A new run replaces any saved one
         deleteRunSave();

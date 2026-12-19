@@ -87,6 +87,13 @@ object HsEventsLua {
         override val potentialChoice get() = -1
     }
 
+    /** ShipBuilder::introScreen: the hangar's own ChoiceBox, which it draws every frame (CHOICE_BOX), closed and empty. */
+    object HangarIntroBox : ChoiceBoxText {
+        override var mainText = ""
+        override val choiceEntries: List<ChoiceEntry> get() = emptyList()
+        override val potentialChoice get() = -1
+    }
+
     /**
      * CommandGui::choiceBox: one ChoiceBox member that every CreateChoiceBox fills and keeps after it closes (HS reads and
      * writes `commandGui->choiceBox` itself, CustomEvents.cpp and CustomAugments.cpp; POST_CREATE_CHOICEBOX passes that
@@ -162,6 +169,8 @@ object HsEventsLua {
                     t.values[A.A_SystemTemplate_systemId] = systemId(p.systemName).toDouble()
                     t.values[A.A_SystemTemplate_powerLevel] = p.startingPower.toDouble()
                     t.values[A.A_SystemTemplate_maxPower] = (p.aiMaxPower ?: -1).toDouble()
+                    // the room the layout gives it (Multiverse's hangar preview groups the uninstalled systems by it)
+                    (LuaStructs.member(t, A.A_SystemTemplate_location) as? ListView)?.add(p.room.id.toDouble())
                     // A ship built later starts from the written levels.
                     t.onWrite = {
                         p.startingPower = (t.values[A.A_SystemTemplate_powerLevel] as? Double ?: 0.0).toInt()

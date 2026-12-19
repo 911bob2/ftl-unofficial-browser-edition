@@ -64,7 +64,7 @@ object HsWeaponHooks {
 
     /** Constructors push exactly the base userdata type; derived virtuals and members are not ready yet. */
     fun constructProjectile(projectile: Any) = construct(A.EV_CONSTRUCT_PROJECTILE, projectile, A.T_Projectile)
-    fun constructSpaceDrone(drone: Any) = construct(A.EV_CONSTRUCT_SPACEDRONE, drone, A.T_SpaceDrone)
+    fun constructSpaceDrone(drone: Any) { if (!xyz.znix.xftl.hs.ship.HsHangarShip.quiet) construct(A.EV_CONSTRUCT_SPACEDRONE, drone, A.T_SpaceDrone) }
 
     private fun construct(event: Int, value: Any, baseType: Int) {
         if (!HS.luaActive || !HsLua.hasInt[event]) return

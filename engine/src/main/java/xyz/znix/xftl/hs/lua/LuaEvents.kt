@@ -67,10 +67,26 @@ object LuaEvents {
         try { shipLoop(ship) } finally { generation = prev; generatingShip = prevShip }
     }
 
-    /** The ship [shipLoopDuringGeneration] is building: not yet the enemy, but its power manager already answers for id 1. */
+    /**
+     * The start of that ShipManager::OnLoop: Hyperspace's hook (CustomCrew.cpp) sets every system's bonus power first,
+     * through SET_BONUS_POWER ([xyz.znix.xftl.hs.systems.HsSystemsLua.loopBonusPower]).
+     */
+    @JvmStatic
+    fun bonusDuringGeneration(ship: Ship) {
+        val prev = generation
+        val prevShip = generatingShip
+        generation = true
+        generatingShip = ship
+        try { xyz.znix.xftl.hs.systems.HsSystemsLua.loopBonusPower(ship) } finally { generation = prev; generatingShip = prevShip }
+    }
+
+    /**
+     * The ship [shipLoopDuringGeneration] or GENERATOR_CREATE_SHIP_POST ([xyz.znix.xftl.hs.events.HsGeneratorEvents.post])
+     * is building: not yet the enemy, but its power manager already answers for id 1.
+     */
     @JvmStatic
     var generatingShip: Ship? = null
-        private set
+        internal set
 
     /** CrewMember::OnLoop (priority -100), after super(). */
     @JvmStatic
@@ -199,7 +215,7 @@ object LuaEvents {
 
     /**
      * CommandGui::MouseMove hook (InternalEvents.cpp, GUI_MOUSE_MOVE chain event with (x, y)): runs for every call of
-     * the original, a mouse move and each frame's CommandGui::OnLoop one; true when a callback pre-empted it.
+     * the original, which is CommandGui::OnLoop's once a frame; true when a callback pre-empted it.
      */
     @JvmStatic
     fun guiMouseMove(x: Int, y: Int): Boolean {

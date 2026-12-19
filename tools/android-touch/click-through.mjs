@@ -2,13 +2,14 @@
 // input, no gRPC). See docs/TESTS.md.
 //   node tools/android-touch/click-through.mjs --serial emulator-5554 --out <dir>
 // Needs the debug build on the main menu with no window open (a vanilla or modded setup). A button acts when the finger
-// lifts on the button it went down on, as the original's touch buttons do; a finger slid off it, or onto another button,
-// taps nothing; what a tap closes or opens gets nothing of it:
+// lifts on it, wherever the finger came down on the buttons (and, on the bare menu, beside them), as the original's touch
+// buttons do; a finger slid off every button taps nothing; what a tap closes or opens gets nothing of it:
 // - the options' Close tapped where a menu button lies under it (back on the menu, nothing tapped there), then Close
-//   held and slid onto each menu button (nothing acts, the options stay);
-// - the menu: Statistics tapped (open), a menu button held and slid off it, or onto another one (nothing acts);
-// - Game Over (a new run, the console's gameover): Main Menu held and slid onto where the menu's button will be (Game Over
-//   stays), Main Menu tapped (the menu, nothing tapped there), Hangar tapped (the hangar, its list closed, the ship kept).
+//   held and slid off every button of the options (nothing acts, the options stay);
+// - the menu: Statistics tapped (open), a menu button held and slid off it (nothing acts), or onto Options (the options
+//   open), a finger from beside the buttons lifted on Options (the options open);
+// - Game Over (a new run, the console's gameover): Main Menu held and slid off every button (Game Over stays), Main Menu
+//   tapped (the menu, nothing tapped there), Hangar tapped (the hangar, its list closed, the ship kept).
 // The game reads its screen from touchstate (state, snapshot: the website's debug snapshot with the buttons' places).
 import { Device, sleep } from './device.mjs';
 
@@ -85,13 +86,12 @@ check(onMenu(s), `Close tapped ${hit ? `over ${hit} ` : ''}returns to the main m
 if (!onMenu(s)) throw new Error('not back on the menu');
 
 o = await openOptions();
-for (const name of ['tutorial', 'stats', 'options', 'credits', 'start', 'continue'].filter((n) => menu[n]?.active)) {
-    slide(o, ...centre(o.snapshot.close), ...centre(menu[name]));
-    s = await settled();
-    if (!check(inOptions(s), `Close held and lifted on ${name}: nothing acts, the options stay`, where(s))) {
-        d.frame(`${shape}-click-fail-${name}`);
-        throw new Error('the options went');
-    }
+// The top left corner of the screen: no button of the options there.
+slide(o, ...centre(o.snapshot.close), 4, 4);
+s = await settled();
+if (!check(inOptions(s), 'Close held and lifted off every button: nothing acts, the options stay', where(s))) {
+    d.frame(`${shape}-click-fail-close`);
+    throw new Error('the options went');
 }
 d.frame(`${shape}-click-options-slid-off`);
 tap(o, ...centre(o.snapshot.close));
@@ -99,20 +99,25 @@ s = await settled();
 check(onMenu(s), 'Close tapped: the main menu', where(s));
 
 // ---- the menu's buttons ----------------------------------------------------------------------------------------------
-const other = ['credits', 'tutorial', 'options'].find((n) => menu[n]?.active);
-slide(s, ...centre(menu.stats), Math.round(s.canvasW * 0.1), Math.round(s.canvasH * 0.1));
+const corner = [Math.round(s.canvasW * 0.1), Math.round(s.canvasH * 0.1)];
+if (under(menu, ...corner)) throw new Error(`a menu button at ${corner}`);
+slide(s, ...centre(menu.stats), ...corner);
 s = await settled();
 check(onMenu(s), 'Statistics held and slid off it: nothing acts', where(s));
-slide(s, ...centre(menu.stats), ...centre(menu[other]));
-s = await settled();
-check(onMenu(s), `Statistics held and slid onto ${other}: nothing acts`, where(s));
+for (const [from, what] of [[centre(menu.stats), 'Statistics held'], [corner, 'a finger from beside the buttons']]) {
+    slide(s, ...from, ...centre(menu.options));
+    o = await until('the options', (x) => inOptions(x) && x.snapshot?.close).catch(() => null) ?? await d.state();
+    if (!check(inOptions(o), `${what} and lifted on Options: the options`, where(o))) break;
+    tap(o, ...centre(o.snapshot.close));
+    s = await until('the menu', onMenu).catch(() => null) ?? await d.state();
+}
 tap(s, ...centre(menu.stats));
 s = await until('the statistics', (x) => x.state === 'BrowserStatisticsState').catch(() => null) ?? await d.state();
 d.frame(`${shape}-click-stats`);
 check(s.state === 'BrowserStatisticsState', 'Statistics tapped: the statistics', where(s));
 if (s.state === 'BrowserStatisticsState') {
-    // Back, at the bottom right of the 1280x720 screen.
-    tap(s, 1150, 650);
+    // CLOSE, at the bottom right of the statistics' 1024 wide block, centred on the canvas (TouchMode.hudX).
+    tap(s, Math.round((s.canvasW - 1024) / 2) + 930, 717);
     s = await until('the menu', onMenu).catch(() => null) ?? await d.state();
     check(onMenu(s), "the statistics' Back tapped: the main menu", where(s));
 }
@@ -122,17 +127,35 @@ async function gameOver() {
     d.console('newrun');
     await until('a run', (x) => x.flight, 30000);
     await sleep(2000);
+    // The new run's event boxes closed first, each by its highest choice that takes, mostly the way out (Multiverse's
+    // start beacon keeps a task menu up whose first choice is refused and whose last is Nevermind).
+    const look = (x) => JSON.stringify([x?.window, x?.snapshot?.window, x?.snapshot?.windowRect]);
+    for (let i = 0; i < 20; i++) {
+        const s = await until('the run', () => true);
+        if (!s.window) break;
+        for (let k = 9; k >= 1; k--) {
+            d.shell(`input keyevent KEYCODE_${k}`);
+            await sleep(500);
+            const t = await until('the run', () => true);
+            if (!t.window || look(t) !== look(s)) break;
+        }
+    }
+    // An injected key brings up the on-screen keyboard (no hardware keyboard), over Game Over's buttons: Back hides it
+    // (the game gets that Back only when no keyboard shows).
+    for (let i = 0; i < 3 && /mInputShown=true/.test(d.shell('dumpsys input_method')); i++) {
+        d.shell('input keyevent KEYCODE_BACK');
+        await sleep(800);
+    }
     d.console('gameover LOOSE_HULL');
     return until('Game Over', (x) => x.snapshot?.window === 'GameOverWindow');
 }
 let g = await gameOver();
 d.frame(`${shape}-click-gameover`);
 let buttons = g.snapshot.clickTargets.windowButtons; // restart, hangar, main menu, quit, stats
-const target = ['stats', 'tutorial', 'credits', 'options'].find((n) => menu[n]?.active);
-// The menu's buttons on its own canvas: Game Over is in flight, on the same touch canvas.
-slide(g, ...centre(buttons[2]), ...centre(menu[target]));
+// The top left corner: no button of Game Over there.
+slide(g, ...centre(buttons[2]), 4, 4);
 s = await settled();
-check(s.snapshot?.window === 'GameOverWindow', `Game Over's Main Menu held and lifted where the menu's ${target} is: nothing acts`, where(s));
+check(s.snapshot?.window === 'GameOverWindow', "Game Over's Main Menu held and lifted off every button: nothing acts", where(s));
 tap(g, ...centre(buttons[2]));
 s = await until('the menu', (x) => x.state === 'MainMenuState').catch(() => null) ?? await d.state();
 s = await settled();

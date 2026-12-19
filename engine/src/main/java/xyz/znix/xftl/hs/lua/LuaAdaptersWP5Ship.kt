@@ -272,7 +272,9 @@ object LuaAdaptersWP5Ship {
         flag(A.A_ShipManager_bInvincible, false)
         flag(A.A_ShipManager_enemyDamagedUncloaked, false)
         intField(A.A_ShipManager_failedDodgeCounter, 0)
-        intField(A.A_ShipManager_damageCloaked, 0)
+        // damageCloaked: the ship's one counter, the player's ACH_STEALTH_AVOID one (Ship.browserDamageCloaked)
+        LuaReg.num(A.A_ShipManager_damageCloaked, NumGet { o -> sm(o).browserDamageCloaked.toDouble() },
+            NumSet { o, v -> sm(o).browserDamageCloaked = v.toInt() })
         LuaReg.num(A.A_ShipManager_iCustomizeMode, NumGet { 0.0 })
         // superBarrage: the barrage projectiles a PrepareSuperBarrage made (HsBoss)
         LuaReg.obj(A.A_ShipManager_superBarrage, ObjGet { o ->
@@ -334,7 +336,7 @@ object LuaAdaptersWP5Ship {
         LuaReg.method(A.M_ShipManager_GetRandomRoomCenter, LuaMethod {
             val s = self()
             if (s.rooms.isEmpty()) return@LuaMethod pointf(-1f, -1f)
-            val r = s.rooms[ftl.browser.BrowserRandom.nextInt(s.rooms.size)]
+            val r = ftl.browser.BrowserRandom.pick(s.rooms)
             pointf((r.offsetX + r.pixelWidth / 2).toFloat(), (r.offsetY + r.pixelHeight / 2).toFloat())
         })
         // GetAvailablePower: PowerManager::GetAvailablePower = (reactor, unused)
@@ -1590,7 +1592,10 @@ class HsShipLuaState {
     companion object {
         /**
          * ShipManager::vSystemList: OnInit adds the starting systems in the order of the blueprint's `<systemList>`
-         * (ShipBlueprint::systems); a system installed later (AddSystem, a store) goes to the end.
+         * (ShipBlueprint::systems); a system installed later (AddSystem, a store) goes to the end. Systems made at once
+         * (a new ship, a loaded one) take [xyz.znix.xftl.ai.systemOrderKey]'s order: the starting ones in the list's
+         * order, then those a save adds (ShipManager's load, 1.6.14 0x4b22f0, calls AddSystem for each system id in
+         * turn that the blueprint did not start with).
          */
         @JvmStatic
         fun systemList(ship: Ship): List<xyz.znix.xftl.AbstractSystem> {
@@ -1602,10 +1607,7 @@ class HsShipLuaState {
             keep += ship.systems; keep += st.ghosts
             order.retainAll { it in keep }
             val fresh = ship.systems.filter { s -> order.none { it === s } }
-            if (fresh.isNotEmpty()) {
-                val names = ship.type.systems.map { it.systemName }
-                order += fresh.sortedBy { s -> names.indexOf(s.blueprint.name).let { if (it < 0) Int.MAX_VALUE else it } }
-            }
+            if (fresh.isNotEmpty()) order += fresh.sortedBy { xyz.znix.xftl.ai.systemOrderKey(it) }
             return order
         }
 
@@ -1673,7 +1675,7 @@ private fun removeAugmentation(s: Ship, name: String) {
 object LuaShipEvents {
     @JvmStatic
     fun constructShipManager(ship: Ship) {
-        if (!HS.luaActive || !HsLua.hasInt[A.EV_CONSTRUCT_SHIP_MANAGER]) return
+        if (!HS.luaActive || !HsLua.hasInt[A.EV_CONSTRUCT_SHIP_MANAGER] || xyz.znix.xftl.hs.ship.HsHangarShip.quiet) return
         ret.obj(ship, A.T_ShipManager)
         LuaJs.fire(A.EV_CONSTRUCT_SHIP_MANAGER, 1, 0)
         LuaJs.pop(1)
@@ -1681,7 +1683,7 @@ object LuaShipEvents {
 
     @JvmStatic
     fun constructRoom(room: Room) {
-        if (!HS.luaActive || !HsLua.hasInt[A.EV_CONSTRUCT_ROOM]) return
+        if (!HS.luaActive || !HsLua.hasInt[A.EV_CONSTRUCT_ROOM] || xyz.znix.xftl.hs.ship.HsHangarShip.quiet) return
         ret.obj(room, A.T_Room)
         LuaJs.fire(A.EV_CONSTRUCT_ROOM, 1, 0)
         LuaJs.pop(1)

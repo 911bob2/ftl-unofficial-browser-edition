@@ -598,7 +598,7 @@ class StoreWindow(
     private fun holdFullAugmentTooltip(g: Graphics, box: BuyButton, augment: xyz.znix.xftl.augments.AugmentBlueprint?) {
         if (augment == null || !mouseOn(box)) return
         augmentFullTooltip.shown = when {
-            !augment.stackable && ship.augments.contains(augment) -> game.translator["have_augment"]
+            !augment.stackable && hasAugment(augment) -> game.translator["have_augment"]
             ship.augments.size < ship.augmentSlotCount -> return
             xyz.znix.xftl.hs.HS.active -> xyz.znix.xftl.hs.ship.HsEquipment.maxAugmentsText(game.translator["max_augments"], ship.type.name)
                 .replace("\\1", ship.augmentSlotCount.toString())
@@ -606,6 +606,14 @@ class StoreWindow(
         }
         g.tooltip = augmentFullTooltip
     }
+
+    /**
+     * AugmentStoreBox::CanHold's "the ship has it" test. Hyperspace (CustomEquipment.cpp 192-242) asks
+     * ShipObject::HasAugmentation, which also counts augments whose function is this one (CustomAugments.cpp 330-355):
+     * Multiverse's Advanced Navigator holds Long-Ranged Scanners.
+     */
+    private fun hasAugment(augment: xyz.znix.xftl.augments.AugmentBlueprint): Boolean =
+        if (ship.hs != null) xyz.znix.xftl.hs.ship.HsAugments.count(ship, augment.name) > 0 else ship.augments.contains(augment)
 
     /**
      * The confirm text SystemStoreBox::Activate (1.6.14 0x519250) shows before a vanilla store sells [system], or null to
@@ -1039,7 +1047,8 @@ class StoreWindow(
             val augment = store.augments.getOrNull(i)
 
             val buttonPos = pos + ConstPoint(5, 17 + i * 53)
-            buyButtons.add(object : BuyButton(buttonPos, images, ConstPoint(345, 27)) {
+            // AugmentStoreBox has no OnRender of its own: StoreBox::OnRender's price at (345,14), as the systems'.
+            buyButtons.add(object : BuyButton(buttonPos, images, ConstPoint(345, 26)) {
                 override val blueprint: Blueprint? get() = augment
 
                 override val price: Int get() = augment?.cost ?: 0
@@ -1048,7 +1057,7 @@ class StoreWindow(
                     get() {
                         // Don't let the player buy multiple of a non-stackable augment.
                         if (augment?.stackable == false) {
-                            if (ship.augments.contains(augment))
+                            if (hasAugment(augment))
                                 return true
                         }
 
@@ -1266,7 +1275,8 @@ class StoreWindow(
                 ButtonImageSet.select2(game, "img/storeUI/store_subsystems") else ButtonImageSet.select2(game, "img/storeUI/store_systems")
             else -> ButtonImageSet.select2(game, "img/storeUI/store_weapons")
         },
-        when (box.category) { 0, 1 -> ConstPoint(42, 98); 3 -> ConstPoint(33, 89); 4 -> ConstPoint(345, 26); else -> ConstPoint(345, 27) }
+        // CustomStoreBox::OnRender (CustomStoreBox.cpp 117): systems and augments both print the price at (345, 14).
+        when (box.category) { 0, 1 -> ConstPoint(42, 98); 3 -> ConstPoint(33, 89); else -> ConstPoint(345, 26) }
     ) {
         override val blueprint: Blueprint? get() = box.blueprint
         override val empty: Boolean get() = box.count <= 0 || box.blueprint == null
@@ -1291,7 +1301,7 @@ class StoreWindow(
                     1 -> return !canHoldDrone()
                     2 -> {
                         val augment = box.blueprint as xyz.znix.xftl.augments.AugmentBlueprint
-                        if (!augment.stackable && ship.augments.contains(augment)) return true
+                        if (!augment.stackable && hasAugment(augment)) return true
                         return ship.augments.size >= ship.augmentSlotCount
                     }
                     3 -> return !xyz.znix.xftl.hs.ship.HsShipState.canFitCrew(ship, game.playerCrew.size, box.blueprint!!.name)

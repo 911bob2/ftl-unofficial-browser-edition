@@ -24,6 +24,9 @@ class BrowserTutorialController(private val definition: BrowserTutorialDefinitio
     var canContinue = definition.steps.firstOrNull()?.continueButton ?: false
         private set
     val step get() = definition.steps.getOrNull(index) ?: NO_STEP
+
+    /** The place of the step named [id] in the lesson, as [index] counts; 0 for a step the lesson does not have. */
+    fun stepIndex(id: String): Int = definition.steps.indexOfFirst { it.id == id }.coerceAtLeast(0)
     // Native AllowJumping 0x004113b0 and AllowUpgrades 0x00411440.
     // Opening is restricted; an already-open lesson window stays interactive.
     // Hyperspace <disableDefaultTutorial> (CustomTutorial.cpp): the lesson state is replaced by CustomTutorialState's flags.

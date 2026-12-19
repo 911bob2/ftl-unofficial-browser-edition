@@ -122,8 +122,22 @@ abstract class AbstractExternalDrone(
         private set
 
     protected var stunRotationAnimation: Float = 0f
-    private var stunSparksAnimation: FTLAnimation? = null
-    private var stunSparksMirror: Boolean = false
+
+    /**
+     * SpaceDrone::hackSparks (+0x274), the sparks on a stunned drone: "stun_spark_big" (10 frames of 70 x 70, 1 s) masked
+     * by the constructor (0x426930) to MaskX(0, 32), MaskY(0, 32), not mirrored. Its tracker: running (+0x2a4), the time
+     * and done flag; [stunSparksFrame] is currentFrame. See [stunSparksLoop] and [renderStunSparks].
+     */
+    internal var stunSparksRunning: Boolean = false
+        private set
+    private var stunSparksTime: Float = 0f
+    private var stunSparksDone: Boolean = true
+    internal var stunSparksFrame: Int = 0
+        private set
+
+    /** hackSparks.bAlwaysMirror (+0x2f8): false until the first cycle ends, then each cycle's pick. */
+    internal var stunSparksMirror: Boolean = false
+        private set
 
     protected val game: InGameState get() = ownerShip.sys
 
@@ -213,7 +227,7 @@ abstract class AbstractExternalDrone(
 
         if (isStunned) {
             stunRotationAnimation += Math.toRadians(480.0).toFloat() * dt
-            stunSparksAnimation?.update(dt)
+            stunSparksLoop(dt)
             measuredVelocity = ConstFPoint.ZERO
             // A stunned drone drifts like an unpowered one (SpaceDrone::UpdatePoweredDown 0x427be0).
             val lastX = flightController.position.xf
@@ -225,6 +239,9 @@ abstract class AbstractExternalDrone(
             return
         }
         stunRotationAnimation = 0f
+        // SpaceDrone::UpdatePoweredDown runs for an unpowered drone too, and stops the sparks when it is not stunned; a
+        // powered drone's loop leaves them as they were.
+        if (!isPowered) stunSparksStop()
 
         val lastX = flightController.position.xf
         val lastY = flightController.position.yf
@@ -338,7 +355,7 @@ abstract class AbstractExternalDrone(
         g.popTransform()
 
         // If we're ion-stunned or being hacked, draw sparks on top
-        renderStunSparks()
+        renderStunSparks(x, y)
     }
 
     private fun renderExplosion(g: Graphics, explosion: FTLAnimation) {
@@ -351,36 +368,66 @@ abstract class AbstractExternalDrone(
         )
     }
 
-    private fun renderStunSparks() {
-        if (!isStunned) {
-            stunSparksAnimation = null
-            return
+    /** AnimationTracker::Stop(false) (0x5bbef0): not running, time 0; the frame stays. */
+    private fun stunSparksStop() {
+        stunSparksRunning = false
+        stunSparksTime = 0f
+    }
+
+    /**
+     * SpaceDrone::UpdatePoweredDown (1.6.14 0x427be0) for a stunned drone: a powered one starts stopped sparks
+     * (Animation::Start(true)), an unpowered one stops them, then Animation::Update (the time by the frame's, done past
+     * 1 s); sparks that are done start again with bAlwaysMirror = rand() & 1 (the masks set again to 32 x 32).
+     *
+     * The original draws the mirror from its one shared stream; here it comes from [VisualRandom], as every pick that
+     * only shows does, so the sparks never move a combat draw.
+     */
+    private fun stunSparksLoop(dt: Float) {
+        val spec = game.animations.getOrNull(STUN_SPARKS)
+        val duration = spec?.totalTime ?: 1f
+        val frames = spec?.length ?: 1
+        if (isPowered) {
+            if (!stunSparksRunning) {
+                stunSparksDone = false
+                stunSparksRunning = true
+                stunSparksTime = 0f
+                stunSparksFrame = 0
+            }
+        } else {
+            stunSparksStop()
         }
-
-        if (stunSparksAnimation == null || stunSparksAnimation?.isStopped == true) {
-            stunSparksAnimation = game.animations["stun_spark_big"].startSingle(game)
-
-            // See doc/hacking for details about this
+        if (stunSparksRunning) {
+            stunSparksTime += dt
+            if (stunSparksTime > duration) {
+                stunSparksDone = true
+                stunSparksTime = duration
+            }
+        }
+        stunSparksFrame = if (!stunSparksRunning || duration <= 0f) 0
+        else ((stunSparksTime / duration) * frames).toInt().coerceIn(0, frames - 1)
+        if (stunSparksRunning && stunSparksDone) {
             stunSparksMirror = VisualRandom.nextBoolean()
+            stunSparksDone = false
+            stunSparksTime = 0f
+            stunSparksFrame = 0
         }
+    }
 
-        val sparks = stunSparksAnimation!!.currentFrame
-        val pos = flightController.position
-
-        // Use the top-right corner rather than the top-left
-        // as FTL appears to, since this looks much better.
-        var x1 = sparks.width - 32
-        var x2 = sparks.width - 0
-
-        if (stunSparksMirror) {
-            val tmp = x1
-            x1 = x2
-            x2 = tmp
-        }
-
+    /**
+     * RenderDrone's last part (DefenseDrone 0x422c40, CombatDrone 0x4228a0, ...): while the drone is stunned, the sparks'
+     * current frame at (-16, -16) from its centre, not turned with it, at alpha 1 (Animation::OnRender 0x5bc470 draws a
+     * stopped animation too): the frame's left 32 columns and bottom 32 rows (a mask's rows count from the strip's
+     * bottom, GL_CreateImagePartialPrimitive), flipped across when mirrored. ([x], [y]): where the drone is drawn.
+     */
+    private fun renderStunSparks(x: Float, y: Float) {
+        if (!isStunned) return
+        val spec = game.animations.getOrNull(STUN_SPARKS) ?: return
+        val sparks = spec.spriteAt(game, stunSparksFrame.coerceIn(0, spec.length - 1))
+        val size = STUN_SPARKS_MASK.f
+        val top = spec.sheet.frameHeight - size
         sparks.draw(
-            pos.x - 16f, pos.y - 16f, pos.x + 16f, pos.y + 16f,
-            x1.f, 0f, x2.f, 32f
+            x - 16f, y - 16f, x + 16f, y + 16f,
+            if (stunSparksMirror) size else 0f, top, if (stunSparksMirror) 0f else size, top + size
         )
     }
 
@@ -492,6 +539,14 @@ abstract class AbstractExternalDrone(
                 explosion = explodeAnimation.startSingle(game).also { it.timer = explosionTimer }
             }
         }
+    }
+
+    companion object {
+        /** SpaceDrone::hackSparks's animation (GetAnimation in the constructor 0x426930). */
+        const val STUN_SPARKS = "stun_spark_big"
+
+        /** Its MaskX(0, 32) and MaskY(0, 32). */
+        const val STUN_SPARKS_MASK = 32
     }
 }
 

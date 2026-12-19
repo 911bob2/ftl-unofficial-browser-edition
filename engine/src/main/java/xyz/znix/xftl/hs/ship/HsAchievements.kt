@@ -285,7 +285,11 @@ object HsAchievements {
         }
     }
 
-    fun resetFlags() = customAchievements.values.forEach { it.newAchievement = false }
+    /** AchievementTracker::ResetFlags under Hyperspace (ShipUnlocks.cpp 521-527): the custom ship marks too. */
+    fun resetFlags() {
+        customAchievements.values.forEach { it.newAchievement = false }
+        HsShipUnlocks.resetFlags()
+    }
 
     fun wipeProfile() {
         achievementUnlocks.clear()

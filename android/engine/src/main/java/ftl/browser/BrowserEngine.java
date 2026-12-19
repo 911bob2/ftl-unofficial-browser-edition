@@ -75,7 +75,7 @@ public final class BrowserEngine {
         MainGame.GameState state = game.getCurrentState();
         return state instanceof xyz.znix.xftl.game.InGameState || state instanceof xyz.znix.xftl.game.MainMenuState
             || state instanceof xyz.znix.xftl.game.SettingsMenuState || state instanceof xyz.znix.xftl.hangar.SelectShipState
-            || state instanceof xyz.znix.xftl.game.CreditsState;
+            || state instanceof xyz.znix.xftl.game.CreditsState || state instanceof BrowserStatisticsState;
     }
 
     /** The size of the frame the current screen draws: the touch flight canvas, else 1280×720. */

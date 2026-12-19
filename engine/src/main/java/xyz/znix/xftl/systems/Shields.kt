@@ -31,10 +31,19 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             field = value.coerceIn(0..selectedShieldBars)
 
             if (value < old && !hsSilent) {
-                shieldsDownSound.play()
                 xyz.znix.xftl.game.GameHaptics.shieldLayerLost(ship)
             }
         }
+
+    /**
+     * "shieldsDown" goes with the last layer only: Shields::CollisionReal (0x6336f0) plays it after a hit that leaves
+     * no layer up (a super shield hit included), Shields::OnLoop (0x6342b0) when the power under the shields falls
+     * below one layer while one was up; a hit or a power loss that leaves a layer, and a hack's drain, are silent.
+     * So a crystal shard taking one of two layers plays hitShield alone.
+     */
+    fun playShieldsDown() {
+        shieldsDownSound.play()
+    }
 
     /** Hyperspace Lua writes Shields::shields.power.first directly (no sound, as a field write in FTL). */
     @JvmField var hsSilent = false
@@ -123,12 +132,14 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
         // Check if our power has been reduced - damage, or an ion storm
         // cutting the reactor's output.
+        val layersBefore = activeShields
         if (activeShields > selectedShieldBars) {
             activeShields = selectedShieldBars
         }
         if (activeShields > suppliedShieldBars) {
             activeShields = suppliedShieldBars
         }
+        if (layersBefore > 0 && activeShields == 0) playShieldsDown()
 
         if (activeShields >= minOf(selectedShieldBars, suppliedShieldBars)) {
             rechargeTimer = 0f
@@ -267,8 +278,10 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         // (ShipSystem::CheckForRepower1 0x63ac40 leaves the odd total a battery or Zoltan loss produced as it is.)
         // A Zoltan bar that came on top of an even reactor share is the odd one, and natively it stays (SetBonusPower
         // 0x63b180 leaves the reactor power alone while it fits).
-        // A script's ShipSystem::IncreasePower(1) adds one bar per call (PowerManager::IncreasePower takes the amount
-        // as it is; HS CustomShips.cpp powers enemy shields over 10 levels one bar a call), so its odd total stays.
+        // A script's IncreasePower or ForceIncreasePower takes a whole step whatever the amount (Shields::ForceIncreasePower
+        // 0x630940: 2 bars from an even total, 1 from an odd one, as in Hyperspace), so it never makes an even
+        // total odd; the odd total a script's ForceDecreasePower leaves stays. A reactor total left odd by a bonus bar
+        // leaving is rounded down (in Hyperspace 7 bars become 6 at the next frame).
         // An ion hit is not a cap: ShipSystem::IonDamage (0x63d830) takes its bars one at a time (ForceDecreasePower), so
         // the odd bar it leaves stays powered until the lock ends and CheckForRepower1 climbs back (in Hyperspace:
         // shields 8 hit by one ion run 7, by three run 5, and are back on 8 when the lock is over).
@@ -293,6 +306,25 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         return requested
     }
 
+    /**
+     * Shields::ForceIncreasePower (1.6.14 0x630940, vtable +0x88; 1.6.9 0x60afb0), which CheckForRepower1 calls
+     * instead of the default one bar, ignores the amount and asks PowerManager::IncreasePower (0x647760) for a whole
+     * step: 2 bars from an even total (GetEffectivePower 0x63b750), 1 from an odd one, all or none. A climb from an even
+     * total with one bar free therefore gets nothing, and CheckForRepower1 makes what the shields have the player's
+     * power (in Hyperspace shields that a bonus bar displaced stay on 0 bars with one reactor bar free). A step
+     * of 2 from just under an odd goal ends one bar above it, as natively.
+     */
+    override fun repowerClimb(reachable: Int): Int {
+        val free = powerAvailable
+        var total = powerSelected
+        while (total < reachable) {
+            val step = if (total % 2 == 0) 2 else 1
+            if (total + step > free) break
+            total += step
+        }
+        return total
+    }
+
     override fun getPowerBarSpacing(powerLevel: Int): Int {
         // Group the power bars into pairs
         if (powerLevel.mod(2) == 1) {
@@ -308,6 +340,8 @@ class Shields(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         // only physical damage takes the excess layers off here.
         if (damage != 0 && activeShields > selectedShieldBars) {
             activeShields = selectedShieldBars
+            // the loss Shields::OnLoop would see: the last layer gone plays shieldsDown
+            if (activeShields == 0) playShieldsDown()
         }
     }
 

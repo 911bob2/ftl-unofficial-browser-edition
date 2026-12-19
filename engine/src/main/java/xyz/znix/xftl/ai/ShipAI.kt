@@ -32,6 +32,19 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
     /** CombatAI's per-weapon charge goal (ProjectileFactory +0x634): fire once this many charges are ready. */
     private val chargeGoal = HashMap<AbstractWeaponInstance, Int>()
 
+    /** The frames this AI has run (one [update] each). */
+    private var frame = 0L
+
+    /**
+     * A volley still leaving, without Hyperspace: ProjectileFactory::Update (1.6.14 0x40dc80) takes one target a frame
+     * and keeps the charge level until the last one is gone, so on the [lastFrame] - fire frame frames after the
+     * volley CombatAI::UpdateWeapons (0x62c000) finds the weapon ready again and aims once more (see [aimAgain]).
+     * [points]: NumTargetsRequired (0x40d5f0) at the fire, [level] the charge level fired. The volley's missiles are
+     * spent when its last target goes (AbstractWeaponInstance.browserTakeTarget), after these frames.
+     */
+    private class Leaving(val lastFrame: Long, val points: Int, val level: Int)
+    private val leaving = java.util.IdentityHashMap<AbstractWeaponInstance, Leaving>()
+
     /** CombatAI +0x2c: keep aiming new shots while cloaked. Re-rolled every time the cloak starts. */
     var fireWhileCloaked = false
         private set
@@ -53,6 +66,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
     private var stalemateLeave = false
 
     fun update(dt: Float) {
+        frame++
         // ShipAI::OnLoop (0x625c50): a ship with no hull left is treated like a non-hostile one.
         if (ship.isDead) {
             updateIdle()
@@ -73,6 +87,10 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
         updateEscapeTimer(dt)
 
         lastHull = ship.health
+
+        // ShipAI::OnLoop ends with CombatAI::UpdateMindControl(true) (0x62ad50), after CombatAI::OnLoop (and
+        // Hyperspace's temporal hook on it) and the escape countdown.
+        updateMindControl()
 
         if (!player.browserJumping)
             checkSurrenderAndEscape()
@@ -123,6 +141,7 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
         ship.crewAI.resetTeleportBudget()
 
         chargeGoal.clear()
+        leaving.clear()
     }
 
     // ---- Surrender, escape and stalemate (WorldManager::OnLoop 0x61b930 and ShipAI 0x6251f0-0x625720) ----
@@ -542,20 +561,23 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
                 aimWeapons(target)
         }
 
-        // A cloak that can be started always is; whether the ship keeps firing behind it is a coin flip.
+        // ShipManager::CanCloak (0x49bbd0 -> 0x62ee30): a cloaking system that is neither locked nor on. SetCloaked(true)
+        // (0x62ee60) starts it only when it works (power), but the coin is drawn either way, every such frame:
+        // firingWhileCloaked = ~random32() & 1 (0x62c5f4).
         val cloaking = ship.cloaking
-        if (cloaking != null && !cloaking.active) {
+        if (cloaking != null && !cloaking.isPowerLocked && !cloaking.active) {
             cloaking.activateCloak()
-            if (cloaking.active)
-                fireWhileCloaked = rand.nextBoolean()
+            fireWhileCloaked = (random32() and 1) == 0
         }
 
         updateHacking(target)
-        updateMindControl()
 
         // Hyperspace: CombatAI::OnLoop hook (TemporalSystem.cpp), after the vanilla loop.
         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.systems.HsTemporal.aiUpdate(ship, target, rand)
     }
+
+    /** random32() (1.6.14 0x6569f0) on the combat stream: every pick of this AI is `random32() % n`, one draw even for n = 1. */
+    private fun random32(): Int = rand.nextBits(31)
 
     /**
      * The weapon pre-aim (0x62c000). A powered weapon with a ready charge that has reached its charge goal picks its
@@ -569,6 +591,15 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
             val weapon = hp.weapon ?: continue
             // ProjectileFactory::Update (HS CustomWeapons.cpp): an unpowered weapon's lastTargets are cleared.
             if (!weapon.isPowered) weapon.hsLastAim = null
+            // A volley still leaving: aimed once more, nothing else (an unpowered weapon drops its targets).
+            val left = leaving[weapon]
+            if (left != null) {
+                if (frame > left.lastFrame || !weapon.isPowered) leaving.remove(weapon)
+                else {
+                    aimAgain(weapon, left, target)
+                    continue
+                }
+            }
             val ready = weapon.totalReadyCharges
             if (!weapon.isPowered || !weapon.hasEnoughMissiles || ready < 1 || weapon.isFiring)
                 continue
@@ -577,14 +608,21 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
                 continue
 
             val levels = weapon.maxTotalCharges
-            val goal = chargeGoal.getOrPut(weapon) { selectChargeGoal(levels) }
+            val goal = chargeGoal.getOrPut(weapon) { initialChargeGoal(weapon) }
             if (goal > ready)
                 continue
             // 0x62c000: a charged weapon aims at nothing while the target ship is cloaked (vtable +0x10), before the roll.
             if (target.isCloakActive)
                 continue
-            if (levels >= 2 && levels != ready && rand.nextInt(levels - ready + 1) != 0)
-                continue
+            // The early-fire roll, random32() % (chargeLevels - chargeLevel + 1) == 0. 0x62c000 draws it only for a
+            // weapon with several charge levels that is not full; Hyperspace's CombatAI::UpdateWeapons rewrite
+            // (CustomWeapons.cpp, priority 9999) draws it for every weapon that gets this far, one level or not.
+            val partial = levels >= 2 && levels != ready
+            if (partial || xyz.znix.xftl.hs.HS.active) {
+                val early = random32() % max(1, levels - ready + 1) == 0
+                if (partial && !early)
+                    continue
+            }
 
             when (weapon) {
                 is IRoomTargetingWeapon -> {
@@ -593,12 +631,18 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
                     // Every point is chosen on its own, so a burst can spread over several rooms.
                     val shots = max(1, weapon.hsNumShots)
                     val perPoint = if (levels > 1) shots else 1
-                    val aimed = chooseAimPoints(target, if (levels > 1) max(1, ready) else shots)
+                    val required = if (levels > 1) max(1, ready) else shots
+                    val aimed = chooseAimPoints(target, required)
 
                     // The weapon fires the last target it was given first, while the original fires the first aim
                     // point first (ProjectileFactory::Fire 0x40d9a0 reverses the list), so hand the points out back to front.
                     val handOut = handOutAimPoints(aimed, max(1, ready) * shots, perPoint).iterator()
+                    // ProjectileFactory::Fire (0x40d9a0) with the points: its entry angle draw.
+                    weapon.aimDraw(rand)
                     weapon.fire { handOut.next() }
+                    // The original's volley leaves one target a frame; Hyperspace's Update takes the volley at once.
+                    if (!xyz.znix.xftl.hs.HS.active && required > 1)
+                        leaving[weapon] = Leaving(frame + required - 1, required, max(1, ready))
                     // ProjectileFactory::Fire copies the aim, reversed, into lastTargets; CombatAI never calls
                     // ClearAiming, so they stay after the volley (as in Hyperspace: one point per target the volley
                     // needed).
@@ -612,6 +656,8 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
                     val aim = if (pinpoint) xyz.znix.xftl.hs.weapons.HsWeapons.pinpointAim(weapon, aimed[0], -1, null)
                         else weapon.buildAim(aimed[0], aimed[aimed.size - 1], false)
 
+                    // ProjectileFactory::Fire: the entry angle draw, after Hyperspace's pinpoint slot pick
+                    weapon.aimDraw(rand)
                     // Set the weapon to start firing
                     weapon.fire(aim)
 
@@ -627,7 +673,41 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
         }
     }
 
-    private fun selectChargeGoal(levels: Int): Int = rand.nextInt(max(1, levels)) + 1
+    /**
+     * UpdateWeapons (0x62c000) on a frame of a volley still leaving ([Leaving]): the weapon is ready (ReadyToFire
+     * 0x40d000: the charge level stays until the last target goes; powered; the blueprint's missiles at most the
+     * ship's, which the volley has not spent yet) and at its goal (0x40cc50), the target ship is not cloaked; then the early-fire roll for a
+     * weapon fired below its full charge, the system pick and the room for every point, ProjectileFactory::Fire, which
+     * returns at once (some targets are gone, fewer than NumTargetsRequired: no entry angle, the targets stay), and
+     * SelectChargeGoal. So the Impossible Pirate's two-shot LASER_BURST_2_A and MISSILES_BURST aim twice; the second
+     * aim makes no Fire draw and comes on the frame between their two shots.
+     */
+    private fun aimAgain(weapon: AbstractWeaponInstance, left: Leaving, target: Ship) {
+        val levels = weapon.maxTotalCharges
+        if (weapon.type.missilesUsed > ship.missilesCount) return
+        if ((chargeGoal[weapon] ?: 1) > left.level) return
+        if (target.isCloakActive) return
+        if (levels >= 2 && levels != left.level && random32() % (levels - left.level + 1) != 0) return
+        chooseAimPoints(target, left.points)
+        chargeGoal[weapon] = selectChargeGoal(levels)
+    }
+
+    /**
+     * ProjectileFactory::SelectChargeGoal (0x40cc10): random32() % chargeLevels + 1, one draw also for a weapon with a
+     * single charge level (every blueprint has at least one).
+     */
+    private fun selectChargeGoal(levels: Int): Int = random32() % max(1, levels) + 1
+
+    /**
+     * The goal a weapon starts with: ProjectileFactory's constructor (0x40bff0) draws it when the weapon is built, on
+     * the stream of whatever builds it ([AbstractWeaponInstance.constructionChargeGoal]). For a weapon built some
+     * other way it is 1 for a single charge level, else drawn here.
+     */
+    private fun initialChargeGoal(weapon: AbstractWeaponInstance): Int {
+        weapon.constructionChargeGoal?.let { return it }
+        val levels = weapon.maxTotalCharges
+        return if (levels <= 1) 1 else selectChargeGoal(levels)
+    }
 
     /** ProjectileFactory::goalChargeLevel (+0x634) of one of this ship's weapons, read by IsChargedGoal (0x40cc50). */
     fun chargeGoalOf(weapon: AbstractWeaponInstance): Int? = chargeGoal[weapon]
@@ -644,8 +724,9 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
 
     /**
      * The hacking half of CombatAI::OnLoop (0x62c510): while no probe is out, send one (if there's a drone part to
-     * spend) at a uniformly chosen system of the target; once it landed, start the pulse (0x62d710) unless the
-     * hacked system is gone or the hacking system has no power.
+     * spend) at a system drawn by [hackTarget]; once it landed, start the pulse (0x62d710) unless the hacked system
+     * is gone or the hacking system has no power. The draw comes every frame the probe is not out, whatever the
+     * hacking system's power, lock or StartHacking's answer.
      */
     private fun updateHacking(target: Ship) {
         val hacking = ship.hacking ?: return
@@ -653,11 +734,8 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
             return
 
         if (!hacking.droneLaunched) {
-            if (ship.dronesCount > 0) {
-                val systems = target.systems
-                if (systems.isNotEmpty())
-                    hacking.selectTarget(systems[rand.nextInt(systems.size)].room!!)
-            }
+            if (ship.dronesCount > 0)
+                hackTarget(target, rand)?.room?.let { hacking.selectTarget(it) }
             return
         }
 
@@ -692,7 +770,8 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
         if (candidates.isEmpty())
             return
 
-        mindControl.selectCrew(candidates[rand.nextInt(candidates.size)])
+        // 0x62ad50: random32() % count, one draw also for a single crew member.
+        mindControl.selectCrew(candidates[random32() % candidates.size])
     }
 
     companion object {
@@ -722,6 +801,23 @@ class ShipAI @JvmOverloads constructor(val ship: Ship, val player: Ship, private
          */
         internal fun <T> handOutAimPoints(aimed: List<T>, total: Int, perPoint: Int): List<T> {
             return (0 until total).map { call -> aimed[min(max(0, total - 1 - call) / perPoint, aimed.size - 1)] }
+        }
+
+        /**
+         * The probe's target in CombatAI::OnLoop (1.6.14 0x62c510, 1.6.9 0x606c80): random32() % 16, drawn again
+         * until the target ship has a system of that id (ShipManager::HasSystem 0x49e8c0 on the target; Hyperspace's
+         * hook of it leaves the dummy oxygen system out), and that system (GetSystem 0x49e7c0) goes to StartHacking.
+         * Ids from 16 on (Hyperspace's temporal and custom systems) are never drawn. With none of the ids 0-15 the
+         * original would draw forever; here nothing is drawn and no probe is sent.
+         */
+        internal fun hackTarget(target: Ship, rand: Random): AbstractSystem? {
+            if ((0 until 16).none { BrowserEnemyTargeting.system(target, it) != null })
+                return null
+            while (true) {
+                val system = BrowserEnemyTargeting.system(target, rand.nextBits(31) % 16)
+                if (system != null)
+                    return system
+            }
         }
 
         /** CrewMemberFactory 0x467250 with ship id 0, or 1 while the mind control system is hacked. */

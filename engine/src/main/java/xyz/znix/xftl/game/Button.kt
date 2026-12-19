@@ -10,7 +10,6 @@ import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 import xyz.znix.xftl.weapons.DroneBlueprint
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-import kotlin.math.sign
 
 abstract class Button(protected val game: InGameState, pos: IPoint, size: IPoint) {
     val basePos = pos.const
@@ -96,7 +95,14 @@ abstract class Button(protected val game: InGameState, pos: IPoint, size: IPoint
 
     fun contains(point: IPoint) = contains(point.x, point.y)
 
-    open fun contains(x: Int, y: Int): Boolean {
+    /**
+     * The mouse is on the button: on the desktop layout strictly inside its [pos] / [size] box, as every GenericButton
+     * (menus, windows, the HUD) takes it (GenericButton::MouseMove 1.6.14 0x58dd90; EquipmentBox::MouseMove 0x53fa00 and
+     * ControlButton::MouseMove 0x5843e0 alike); the touch layout keeps the box with its left column and top row.
+     */
+    open fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, 0, 0, size.x, size.y)
+
+    private fun containsDefault(x: Int, y: Int): Boolean {
         // Convert the query point into the button's unscaled space (a
         // no-op at renderScale 1).
         val sx = if (renderScale == 1f) x
@@ -104,6 +110,18 @@ abstract class Button(protected val game: InGameState, pos: IPoint, size: IPoint
         val sy = if (renderScale == 1f) y
             else pos.y + ((y - pos.y) / renderScale).roundToInt()
         return pos.x <= sx && sx < pos.x + size.x && pos.y <= sy && sy < pos.y + size.y
+    }
+
+    /**
+     * GenericButton::MouseMove (1.6.14 0x58dd90): the mouse is on a button only strictly inside its hit box,
+     * x < mx < x + w and y < my < y + h, the box given here as ([hx], [hy]) [hw] x [hh] from [pos]. The touch layout
+     * keeps its own test: the [pos] / [size] box with its left column and top row.
+     */
+    protected fun insideNativeHitBox(x: Int, y: Int, hx: Int, hy: Int, hw: Int, hh: Int): Boolean {
+        if (TouchMode.enabled || xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.isTouchUi) return containsDefault(x, y)
+        val sx = if (renderScale == 1f) x else pos.x + ((x - pos.x) / renderScale).roundToInt()
+        val sy = if (renderScale == 1f) y else pos.y + ((y - pos.y) / renderScale).roundToInt()
+        return pos.x + hx < sx && sx < pos.x + hx + hw && pos.y + hy < sy && sy < pos.y + hy + hh
     }
 
     open fun update(x: Int, y: Int, blockHover: Boolean = false) {
@@ -140,7 +158,7 @@ abstract class Button(protected val game: InGameState, pos: IPoint, size: IPoint
     }
 }
 
-class SimpleButton(
+open class SimpleButton(
     game: InGameState, pos: IPoint, size: IPoint, imgOffset: IPoint,
     val normal: Image, val hover: Image?, val tooltip: ITooltipProvider?,
     private val callback: (Int) -> Unit
@@ -303,15 +321,33 @@ object Buttons {
         // false: the tutorial shows a grey JUMP with no READY until the map lesson.
         private val tutorialBlocked: Boolean
             get() = game.mainGame?.tutorialAdapter?.controller?.mapOpeningAllowed == false
-        override val disabled: Boolean get() = !ship.isFtlReady || !ship.canChargeFTL || outOfFuel || tutorialBlocked
+        // CommandGui::OnLoop (0x536770, at 0x536e5d) also sets it inactive while the ship is going down (ShipManager::GetIsDying,
+        // bDestroyed): the game over shows a grey JUMP without READY!.
+        override val disabled: Boolean
+            get() = !ship.isFtlReady || !ship.canChargeFTL || outOfFuel || tutorialBlocked || ship.nativeDestroyed
 
-        // The progress of the slide-in/slide-out jump unavailable pullout.
-        private var pulloutPos: Float = 0f
+        /**
+         * FTLButton::RenderPullout (1.6.14 0x5580d0): the pullout's offset from fully out, -40..0, moving 20 px per
+         * speed-factor unit (320 px a second) out while the pilot or engine light is off and in while both are on.
+         */
+        internal var pulloutOffset: Float = 0f
 
-        // Color fading timer for charge/ready text.
-        private var fadeTime: Float = 0f
+        /**
+         * FTLButton::OnRender (0x559650): one fade (+0xf0) going 0..0.75 and back at a speed-factor unit's 0.0625 (one a
+         * second) for the CHARGING / READY text's blue (C.b * (1 - t / 0.75)) and the off lights' second picture (alpha
+         * t / 0.75). The button lives for the whole game: [PlayerShipUI.updateButtons] hands it to the new button.
+         */
+        internal var fadeTime: Float = 0f
 
-        private var firstUpdate = true
+        internal var firstUpdate = true
+
+        /** Keeps [old]'s pullout and fade (the original's one FTLButton) when the buttons are built again. */
+        fun carryFrom(old: JumpButton?) {
+            if (old == null || old.firstUpdate) return
+            pulloutOffset = old.pulloutOffset
+            fadeTime = old.fadeTime
+            firstUpdate = false
+        }
 
         private val tooltip = HotkeyDelayedTooltip(game, "jump_button", VanillaHotkeys.FTL_JUMP)
 
@@ -334,50 +370,48 @@ object Buttons {
 
             val canCharge = ship.canChargeFTL
 
-            // Animate the jump unavailable/not charging panel
-            var delta = game.renderingDeltaTime / 0.1f * when {
-                canCharge -> -1f
-                else -> 1f
-            }
+            // FTLButton::OnRender asks ShipManager::SystemFunctions (powered; the piloting manned too) and no hacking
+            // pulse (IsSystemHacked < 2) for each light; a ship without piloting or engines (R&D's station) shows that
+            // half off, a missing system never functioning.
+            val pilotOn = ship.piloting?.let { it.pilotLight && !it.isHackActive } == true
+            val enginesOn = ship.engines?.let { it.powerSupplied > 0 && !it.isHackActive } == true
+            val retract = pilotOn && enginesOn
 
             // Set the initial values to stop the panel from flickering when
             // the buttons are repopulated.
             if (firstUpdate) {
                 firstUpdate = false
-                delta = delta.sign
+                pulloutOffset = if (retract) -PULLOUT_TRAVEL else 0f
             }
-
-            pulloutPos = (pulloutPos + delta).coerceIn(0f..1f)
+            val step = game.renderingDeltaTime * PULLOUT_SPEED
+            pulloutOffset = (pulloutOffset + if (retract) -step else step).coerceIn(-PULLOUT_TRAVEL, 0f)
+            // the off lights' second picture and the status text fade together
+            val pulse = fadingCycle(1.5f, 0f, 1f)
 
             // Draw the pullout under the main button
             fun drawPullout() {
-                val offset = (35 * (1 - pulloutPos)).roundToInt()
-                val pulloutY = pos.y + 41 - offset
+                val pulloutY = pos.y + 41 + pulloutOffset.roundToInt()
                 val pullout = if (red()) "img/buttons/FTL/ftl_pullout_red.png" else "img/buttons/FTL/FTL_pullout.png"
                 game.getImg(pullout).draw(pos.x + 11 - 7, pulloutY - 7)
 
-                // A ship without piloting or engines (R&D's station) shows that half off: the original asks whether
-                // the system functions, which a missing system never does.
-                val piloting = ship.piloting
-                val pilotPath = when (piloting != null && piloting.pilotLight) {
-                    true -> "img/buttons/FTL/FTL_pilot_on.png"
-                    false -> "img/buttons/FTL/FTL_pilot_off1.png"
+                // An off light is off1 with off2 over it at the fade's alpha.
+                fun light(name: String, on: Boolean, x: Int) {
+                    if (on) {
+                        game.getImg("img/buttons/FTL/FTL_${name}_on.png").draw(x, pulloutY + 10)
+                    } else {
+                        game.getImg("img/buttons/FTL/FTL_${name}_off1.png").draw(x, pulloutY + 10)
+                        game.getImg("img/buttons/FTL/FTL_${name}_off2.png").draw(x.f, (pulloutY + 10).f, Colour(1f, 1f, 1f, pulse))
+                    }
                 }
-
-                val enginesPath = when ((ship.engines?.powerSelected ?: 0) >= 1) {
-                    true -> "img/buttons/FTL/FTL_engine_on.png"
-                    false -> "img/buttons/FTL/FTL_engine_off1.png"
-                }
-
-                game.getImg(pilotPath).draw(pos.x + 18, pulloutY + 10)
-                game.getImg(enginesPath).draw(pos.x + 45, pulloutY + 10)
+                light("pilot", pilotOn, pos.x + 18)
+                light("engine", enginesOn, pos.x + 45)
             }
 
             // Use a stencil to prevent the pullout from being visible while it's animating,
-            // since the button frame image is transparent.
-            if (pulloutPos == 1f) {
+            // since the button frame image is transparent. Drawn in, the pullout is not drawn at all.
+            if (pulloutOffset == 0f) {
                 drawPullout()
-            } else if (pulloutPos != 0f) {
+            } else if (!(retract && pulloutOffset <= -PULLOUT_TRAVEL)) {
                 Utils.drawStenciled(Utils.StencilMode.BLOCKING, {
                     // There's a 6px gap between the bottom of the button and the white outline around it,
                     // and pos refers to the corner of the image not the button.
@@ -411,7 +445,7 @@ object Buttons {
                 g.colour = noFuelText
                 g.fillRect(pos.x + 7, pos.y + 19, 70, 2)
             } else if (ship.isFtlCharged) {
-                val down = !canCharge || tutorialBlocked
+                val down = !canCharge || tutorialBlocked || ship.nativeDestroyed
                 g.colour = when {
                     hs -> if (down) xyz.znix.xftl.hs.render.HsColors.jump(0) else if (hovered) xyz.znix.xftl.hs.render.HsColors.jump(3) else xyz.znix.xftl.hs.render.HsColors.jump(2)
                     !down -> Constants.JUMP_READY
@@ -454,14 +488,20 @@ object Buttons {
             }
             fadeTime += game.renderingDeltaTime
 
-            if (hovered) {
-                g.tooltip = tooltip
-            } else if (rawHovered && hsNoJump) {
+            // Hyperspace's FTLButton::OnRender hook sets tooltip_jump_noJump over the original's.
+            val tip = jumpTooltip(pilotOn, enginesOn)
+            if (rawHovered && hsNoJump) {
                 g.tooltip = noJumpTooltip
+            } else if (tip != null) {
+                g.tooltip = tip
             }
         }
 
         companion object {
+            /** FTLButton::RenderPullout's travel (-40) and speed (20 per speed-factor unit, 16 of those a second). */
+            private const val PULLOUT_TRAVEL = 40f
+            private const val PULLOUT_SPEED = 20f * 16f
+
             /**
              * The jump button's out-of-fuel lock, for the desktop button and the touch layout's alike. CommandGui::OnLoop
              * (1.6.14 0x536770) sets bOutOfFuel whenever the fuel is 0, and the button active as
@@ -496,14 +536,94 @@ object Buttons {
             callback()
         }
 
-        // Apply an offset to make the hoverable area the big yellow centre region - by default the hoverable
-        // section starts at the button's 0,0, and the main region is offset. Thus translate the mouse coordinates
-        // back so 0,0 becomes the origin of the yellow area. The offset is in the button's (scaled) screen space,
-        // so it grows with renderScale.
-        override fun contains(x: Int, y: Int) = super.contains(
-            x - (5 * renderScale).roundToInt(),
-            y - (7 * renderScale).roundToInt()
-        )
+        // FTLButton's hit box (constructor 0x558690): the yellow area, 73 x 30 from (5, 6), taken strictly inside
+        // (FTLButton::MouseMove 0x55af50). The touch layout keeps the area offset by (5, 7) in the button's scaled
+        // screen space.
+        override fun contains(x: Int, y: Int): Boolean {
+            if (xyz.znix.xftl.sys.PlatformSpecific.INSTANCE.isTouchUi) return super.contains(
+                x - (5 * renderScale).roundToInt(),
+                y - (7 * renderScale).roundToInt()
+            )
+            return insideNativeHitBox(x, y, 5, 6, 73, 30)
+        }
+
+        /**
+         * FTLButton::MouseMove (1.6.14 0x55af50) while the button is active: the mouse over the pullout's pilot light
+         * (x 9..34 from the hit box's corner) or engine light (37..63), y from 35 to below 67 - the pullout's offset.
+         * Kept from the last move while the button is inactive.
+         */
+        private var hoverPilot = false
+        private var hoverEngine = false
+
+        /** CommandGui::OnLoop (0x536770): active unless the tutorial holds the jump, out of fuel at a hostile ship (or a
+         * Hyperspace `<noJump>` enemy), or the ship going down. */
+        private val nativeActive: Boolean get() = !tutorialBlocked && !outOfFuel && !ship.nativeDestroyed
+
+        override fun update(x: Int, y: Int, blockHover: Boolean) {
+            super.update(x, y, blockHover)
+            if (!nativeActive) return
+            val sx = if (renderScale == 1f) x else pos.x + ((x - pos.x) / renderScale).roundToInt()
+            val sy = if (renderScale == 1f) y else pos.y + ((y - pos.y) / renderScale).roundToInt()
+            val inY = !blockHover && pos.y + 41 <= sy && sy.toFloat() < (pos.y + 73).toFloat() - pulloutOffset
+            hoverPilot = inY && pos.x + 14 <= sx && sx < pos.x + 40
+            hoverEngine = inY && pos.x + 42 <= sx && sx < pos.x + 69
+        }
+
+        /** A tooltip of the jump's state, its text set as the frame asks (MouseControl shows it after the usual wait). */
+        private inner class StateTooltip : DelayedTooltip(game) {
+            var shown = ""
+            override fun getText(): String = shown
+        }
+
+        private val stateTooltip = StateTooltip()
+        private val noFuelTooltip by lazy { HotkeyDelayedTooltip(game, "tooltip_jump_noFuel", null) }
+
+        /**
+         * FTLButton::GetPilotTooltip (1.6.14 0x5583d0): nothing while piloting functions (Hyperspace: also with no
+         * piloting system), tooltip_jump_noPiloting while it is unpowered or under a hacking pulse, else
+         * tooltip_jump_noCrew.
+         */
+        private fun pilotTooltipText(): String {
+            val piloting = ship.piloting ?: return ""
+            if (piloting.pilotLight) return ""
+            return game.translator[if (piloting.undamagedEnergy <= 0 || piloting.isHackActive) "tooltip_jump_noPiloting" else "tooltip_jump_noCrew"]
+        }
+
+        /** FTLButton::GetEngineTooltip (0x558590): tooltip_jump_noEngines while the engines do not function. */
+        private fun engineTooltipText(): String =
+            if ((ship.engines?.powerSupplied ?: 0) > 0) "" else game.translator["tooltip_jump_noEngines"]
+
+        /**
+         * FTLButton::OnRender's tooltip (0x559650): inactive and hovered while out of fuel, tooltip_jump_noFuel; active,
+         * over a light whose system does not work, that light's text; active and hovered with either not working, the
+         * pilot text, then "\n\n" and the engine text when the engines do not work; with both working, jump_button once
+         * the drive is charged, nothing while it charges.
+         */
+        private fun jumpTooltip(pilotOn: Boolean, enginesOn: Boolean): ITooltipProvider? {
+            val over = rawHovered && !mouseObstructed
+            fun text(t: String): ITooltipProvider? {
+                if (t.isEmpty()) return null
+                stateTooltip.shown = t
+                return stateTooltip
+            }
+            return when {
+                !nativeActive -> if (over && ship.fuelCount == 0) noFuelTooltip else null
+                !over -> when {
+                    hoverPilot && !pilotOn -> text(pilotTooltipText())
+                    hoverEngine && !enginesOn -> text(engineTooltipText())
+                    else -> null
+                }
+                pilotOn && enginesOn -> if (ship.isFtlCharged) tooltip else null
+                else -> {
+                    var t = pilotTooltipText()
+                    if (!enginesOn) {
+                        if (t.isNotEmpty()) t += "\n\n"
+                        t += engineTooltipText()
+                    }
+                    text(t)
+                }
+            }
+        }
     }
 
     open class BasicButton(
@@ -551,6 +671,10 @@ object Buttons {
         override val disabled: Boolean get() = game.isInDanger ||
             game.mainGame?.tutorialAdapter?.controller?.shipOpeningAllowed == false
 
+        // CommandGui::OnInit (1.6.14 0x532090) gives Button::OnInit the hit box (631, 25) 62 x 49 for the picture at
+        // (625, 22): (-1, -4) from this button's spot.
+        override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, -1, -4, 62, 49)
+
         private val tooltip = HotkeyDelayedTooltip(game, "ship_info", VanillaHotkeys.SHIP_UPGRADES)
 
         override fun draw(g: Graphics) {
@@ -583,6 +707,10 @@ object Buttons {
         private val font = game.getFont("HL2", 2f)
 
         private val tooltip = HotkeyDelayedTooltip(game, "open_store", VanillaHotkeys.OPEN_STORE)
+
+        // CommandGui::OnLoop (1.6.14 0x536770, at 0x5368bd) sets the store TextButton's hit box every frame to its spot - (6, 9),
+        // its size + (12, 18): the button at this one's (5, 5), 78 x 31.
+        override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, -1, -4, 78 + 12, 31 + 18)
 
         override fun draw(g: Graphics) {
             imgBase.draw(imgPos)
@@ -854,9 +982,13 @@ object Buttons {
 abstract class SystemPowerButton(
     game: InGameState,
     val powerHeight: Int,
-    val powerPos: IPoint
+    val powerPos: IPoint,
+    /** Moves the button and its base together (the battery's, BatteryBox's constructor: (-1, +1)). */
+    private val shift: IPoint = ConstPoint(0, 0),
+    /** Moves only the hit box (BatteryBox's: 2 px higher than the cloak's for its picture). */
+    hitShift: IPoint = ConstPoint(0, 0)
 ) :
-    Button(game, powerPos + calculatePosOffset(powerHeight), calculateSize(powerHeight)) {
+    Button(game, powerPos + calculatePosOffset(powerHeight) + shift + hitShift, calculateSize(powerHeight)) {
 
     open val base = game.getImg("img/systemUI/button_cloaking${powerHeight}_base.png")
     val buttonImage = ButtonImageSet.select2(game, "img/systemUI/button_cloaking${powerHeight}")
@@ -892,17 +1024,20 @@ abstract class SystemPowerButton(
 
     val active: Boolean get() = timeRemaining != null
 
+    // The hit box below, taken strictly inside (GenericButton::MouseMove 0x58dd90).
+    override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, 0, 0, size.x, size.y)
+
     override fun draw(g: Graphics) {
         // Note all the images are the same size
 
         // 23px between the left-hand side (LHS) of the power button and the LHS of the cloak button background
         //  6px of padding inside the power button background image
-        val imageX = powerPos.x + 23f - 6f
+        val imageX = powerPos.x + 23f - 6f + shift.x
 
         // 17px between the top of the power icon and the bottom of the button background
         // 79px between the bottom of the button background and it's top
         //  7px of padding between the top of the background and the top of it's image
-        val imageY = powerPos.y + 17f - 79f - 7f
+        val imageY = powerPos.y + 17f - 79f - 7f + shift.y
 
         // Draw the outline image
         base.draw(imageX, imageY)
@@ -944,15 +1079,13 @@ abstract class SystemPowerButton(
     }
 
     companion object {
-        private fun calculatePosOffset(power: Int): IPoint {
-            // Find the position of the button relative to the system power icon
-            val height = 11 + power * 12
-            return ConstPoint(27, -3 - height)
-        }
+        /**
+         * The hit box: CloakingBox's (0x4e43c0), MindBox's (0x4b8990) and HackBox's (0x4b9e70) Button::OnInit give
+         * (10, 59 - 12 n) 20 x (7 + 12 n) from the picture's corner (powerPos + (17, -69)) for an n-power button, its
+         * bottom 3 px above the power spot.
+         */
+        private fun calculatePosOffset(power: Int): IPoint = ConstPoint(27, -3 - calculateSize(power).y)
 
-        private fun calculateSize(power: Int): IPoint {
-            val height = 11 + power * 12
-            return ConstPoint(24, height)
-        }
+        private fun calculateSize(power: Int): IPoint = ConstPoint(20, 7 + power * 12)
     }
 }

@@ -113,6 +113,14 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
     @JvmField var hsLuaBonusPower: Int? = null
 
     /**
+     * Hyperspace: the bonus power the last ShipSystem::SetBonusPower that went through SET_BONUS_POWER set (the loop's
+     * of [xyz.znix.xftl.hs.systems.HsSystemsLua.loopBonusPower], or a Lua call's), used instead of the crew's count while
+     * a script listens to the event (HS's ShipManager::OnLoop sets the bonus once per loop and blocks the original's
+     * own calls). Null until the first one.
+     */
+    @JvmField var hsLoopBonus: Int? = null
+
+    /**
      * Hyperspace Lua ShipSystem::ForceBatteryPower(power) (0x7568f0; WeaponSystem 0x635630 also sets
      * iStartingBatteryPower): only the battery field (+0x1a4) is written, so GetEffectivePower adds it, unclamped,
      * until the next ShipManager loop reconciles the battery bars with the ship's battery (0 on a ship without one). Not one of the engine's power sources; cleared by [Ship.update].
@@ -291,7 +299,17 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
         return 2
     }
 
-    override fun powerLimitChanged() {
+    override fun powerLimitChanged() = limitChanged(true)
+
+    override fun powerCapChanged() = limitChanged(false)
+
+    override fun checkMaxPower() {
+        // consumePower takes the bars over the maximum off (see [limitChanged])
+        if (undamagedEnergy < powerSelected) ship.updateAvailablePower()
+    }
+
+    /** [repower]: the change runs ShipSystem::CheckForRepower1 (0x63ac40) natively, so [checkFullRepower] applies. */
+    private fun limitChanged(repower: Boolean) {
         if (undamagedEnergy < powerSelected) {
             // This ultimately calls consumePower, which will reduce our selected
             // power if there isn't enough, in turn calling powerStateChanged.
@@ -303,19 +321,133 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
             // our original power level.
             val systemRequested = min(targetPower, undamagedEnergy)
             val reachable = repowerReach(systemRequested)
-            val nextValue = min(powerAvailable, reachable)
             // ShipSystem::CheckForRepower1 (0x63ac40) only overwrites the player's power (lastUserPower +0x16c) when
-            // the reactor refuses a bar. A cap below it, or a shield step that does not fit under the cap, ends the
+            // the reactor refuses a step. A cap below it, or a shield step that does not fit under the cap, ends the
             // climb and keeps the player's power, so a later repair (PartialRepair) or the end of an ion lock climbs
             // the rest of the way (in Hyperspace shields 8 damaged to 7 run 6 and come back to 8 when repaired).
-            // The climb goes bar by bar, so a reactor that runs out mid-step leaves a shield system on an odd total.
+            // A system whose bonus or battery bars take the rest of the room is the exception, see [checkFullRepower].
+            val nextValue = repowerClimb(reachable)
             val shortOfReactor = nextValue < reachable
+            // A climb that starts on an odd shield total and gets no bar keeps that total (see [Shields.repowerClimb]).
             if (shortOfReactor && nextValue % 2 == 1) keptPowerAfterLoss = nextValue
             if (!setSystemPower(nextValue) || shortOfReactor) {
                 // We didn't have enough reactor power to restore this level.
                 // TODO show a not-enough-power warning here.
-                targetPower = powerSelected
+                forgetPowerAboveReactor()
             }
+        }
+        if (repower) checkFullRepower()
+    }
+
+    /**
+     * CheckForRepower1 (0x63ac40) on a system under the player's power (lastUserPower) with no room left under its cap
+     * (GetMaxPower: the level less damage and power loss, under the power cap): when bonus (Zoltan) or battery bars
+     * take part of that room, the reactor bars alone are under the cap, so the loop gets past its
+     * `cap <= powerState.first` exit to the default ForceIncreasePower's room check (cap < powerState.first + 1 +
+     * iBonusPower + iBatteryPower), which ends it by making powerState.first the player's power. A damaged system that a
+     * Zoltan fills therefore does not climb back when it is repaired (as in Hyperspace). Shields stop
+     * at their own step check before that and keep it; a locked or hacked system returns first; the weapons and drones
+     * have their own ForceIncreasePower (vtable +0x88).
+     */
+    private fun checkFullRepower() {
+        if (this is Shields || this is Weapons || this is Drones) return
+        if (powerSelected >= targetPower) return
+        if (isIonised || hasPermanentLock || isHackActive) return
+        val cap = nativeMaxPower
+        if ((selectedPowerSources[ReactorEnergySource] ?: 0) >= cap || powerSelected < cap) return
+        forgetPowerAboveReactor()
+    }
+
+    /**
+     * CheckForRepower1 (0x63ac40) giving the climb up: lastUserPower (+0x16c) = powerState.first, the reactor bars
+     * without the bonus and battery bars, so a bonus bar that leaves later takes its bar with it (as in
+     * Hyperspace). ShipManager::OnLoop (0x4abd40) calls SetBonusPower (0x63b180) every frame with the bonus
+     * of the crew standing at their final goal as permanentPower, and SetBonusPower makes the whole power (reactor,
+     * battery and bonus bars) the player's whenever the power without the other bonus bars is above it: with such a
+     * crew member or battery bars that is the next frame, after which every bar is climbed back when its source goes.
+     */
+    private fun forgetPowerAboveReactor() {
+        if (this is Weapons || this is Drones) {
+            targetPower = powerSelected
+            return
+        }
+        val battery = hsLuaBatteryPower ?: sharedPowerInUse
+        if (battery + min(forcedPower, permanentBonusPower()) > 0) {
+            targetPower = powerSelected
+            bonusOnTop = 0
+        } else {
+            targetPower = selectedPowerSources[ReactorEnergySource] ?: 0
+            bonusOnTop = forcedPower
+        }
+    }
+
+    /** ShipSystem::lastBonus (+0x174): the bonus bars at the last [bonusLoop]. */
+    private var lastBonus = 0
+
+    /**
+     * Once per frame, after the power update ([xyz.znix.xftl.Ship.update]): ShipManager::OnLoop's SetBonusPower
+     * (0x63b180) makes the whole power (reactor, battery and bonus bars) the player's power (lastUserPower +0x16c)
+     * when the power without the bonus bars of crew still walking is above it, then ShipSystem::OnLoop (0x63aff0) runs
+     * CheckForRepower1 (0x63ac40) when the bonus fell since the last frame (lastBonus +0x174; not the weapons and
+     * drones, which have their own SetBonusPower). So a Zoltan that stood on top of the reactor bars leaves its bar to
+     * the reactor (in Hyperspace: engines on 2 bars and a Zoltan, the player's power 3; 3 reactor
+     * bars once it left), and one that walked into a damaged system and stopped there does too.
+     * Shields::OnLoop (0x6342b0) then takes an odd player's power down by one, so a Zoltan's bar on top of the shields
+     * is not climbed back (2 bars and a Zoltan: power 2; after SetBonusPower 3;
+     * later 2 again).
+     */
+    internal fun bonusLoop() {
+        val bonus = forcedPower
+        if (this is Weapons || this is Drones || hsState?.bNeedsPower == false) {
+            lastBonus = bonus
+            return
+        }
+        raiseToBonus(permanentBonusPower())
+        val dropped = bonus < lastBonus
+        lastBonus = bonus
+        if (dropped && !isIonised && !hasPermanentLock && !isHackActive) powerLimitChanged()
+        if (this is Shields && targetPower % 2 == 1) targetPower -= 1
+    }
+
+    /**
+     * SetBonusPower (0x63b180) with [permanent] of the bonus bars permanent: when the reactor and battery bars with the
+     * permanent bonus bars are above the player's power (lastUserPower +0x16c), the whole power with every bonus bar
+     * becomes it. Also a Lua SetBonusPower call (as in Hyperspace: a permanent bonus bar on engines with 1 bar makes
+     * the player's power 2, so the reactor climbs to 2 once the bonus goes).
+     */
+    internal fun raiseToBonus(permanent: Int) {
+        val reactor = selectedPowerSources[ReactorEnergySource] ?: 0
+        val battery = hsLuaBatteryPower ?: sharedPowerInUse
+        val bonus = forcedPower
+        val boost = levelBoostBar()
+        if (reactor + battery + min(bonus, permanent) + boost > targetPower)
+            targetPower = reactor + battery + bonus + boost
+    }
+
+    /**
+     * SetBonusPower's manning bar (0x63b180): a system with iActiveManned >= 1, bBoostable and no damage counts
+     * bLevelBoostable (+0x1ad) as one more bar, in the test and in the player's power it sets. Only the sensors and the
+     * doors have the flag, and they need no power (bNeedsPower 0: SetBonusPower returns first), so only a Hyperspace
+     * script that sets ShipSystem.bLevelBoostable on a powered system meets it: the every-frame CheckForRepower then
+     * climbs the reactor to the system's level (as in Hyperspace). ShipSystem::GetEffectivePower (0x63b750) adds
+     * the same bar under the same test.
+     */
+    internal fun levelBoostBar(): Int {
+        val state = hsState ?: return 0
+        if (!state.bLevelBoostable || !state.bBoostable || damagedEnergyLevels != 0) return 0
+        return if (xyz.znix.xftl.hs.systems.HsSystemsLua.activeManned(this) > 0) 1 else 0
+    }
+
+    /**
+     * The bonus power of the crew standing at their final goal in the room (CrewMember::AtFinalGoal), the
+     * permanentPower ShipManager::OnLoop (0x4abd40) passes to SetBonusPower; Hyperspace's hook (CustomCrew.cpp) counts
+     * the same, without crew drones.
+     */
+    private fun permanentBonusPower(): Int {
+        val room = room ?: return 0
+        return room.crew.sumOf {
+            if (it is xyz.znix.xftl.crew.LivingCrew && it.ownerShip == room.ship && it.pathingTarget == null &&
+                it.standingPosition != null) it.bonusSystemPower else 0
         }
     }
 
@@ -325,6 +457,13 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
      * smaller than its step. Most systems have a step of 1; see [Shields].
      */
     protected open fun repowerReach(requested: Int): Int = requested
+
+    /**
+     * The power the climb towards [reachable] ends on with the reactor and battery bars that are free: CheckForRepower1
+     * asks ShipSystem::ForceIncreasePower (vtable +0x88; the default 0x63aa80) for one bar at a time
+     * (PowerManager::IncreasePower 0x647760), so it gets as many as are free. See [Shields] for its own step.
+     */
+    protected open fun repowerClimb(reachable: Int): Int = min(powerAvailable, reachable)
 
     /**
      * Increase this system's consumed power.
@@ -365,27 +504,10 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
     fun hsSetPower(level: Int, user: Boolean): Boolean {
         if (this is Shields) hsScriptPower = if (level % 2 == 1) level else -1
         val ok = setSystemPower(level)
+        // A script that takes bars without changing the demand leaves the player's power above them: Hyperspace's
+        // ShipManager::OnLoop tail climbs back at the next loop while the reactor has the bars (HsSysExt.commit).
         if (ok && user) targetPower = powerSelected
-        if (!user && powerSelected < targetPower) hsClimbBack = true
         return ok
-    }
-
-    /** A script took bars without changing the demand: ShipSystem::OnLoop climbs back every frame while it can. */
-    private var hsClimbBack = false
-
-    override fun update(dt: Float) {
-        super.update(dt)
-        if (hsClimbBack) hsClimbBackUpdate()
-    }
-
-    private fun hsClimbBackUpdate() {
-        val wanted = min(targetPower, undamagedEnergy)
-        if (powerSelected >= wanted) {
-            hsClimbBack = false
-            return
-        }
-        val next = min(powerAvailable, repowerReach(wanted))
-        if (next > powerSelected) setSystemPower(next)
     }
 
     /**
@@ -455,10 +577,13 @@ abstract class MainSystem(blueprint: SystemBlueprint) : AbstractSystem(blueprint
         var bonus = 0
         for (type in EnergySource.PER_SYSTEM_TYPES) {
             var systemPower = type.getSystemPower(this)
-            if (type === xyz.znix.xftl.crew.ZoltanEnergySource) hsLuaBonusPower?.let { systemPower = it }
-            // Hyperspace SET_BONUS_POWER (ShipSystem::SetBonusPower hook): scripts change the bonus (Zoltan) power.
-            if (xyz.znix.xftl.hs.HS.luaActive && type === xyz.znix.xftl.crew.ZoltanEnergySource)
-                systemPower = xyz.znix.xftl.hs.systems.HsSystemsLua.setBonusPower(this, systemPower, previousPowerSources[type] ?: 0)
+            // Hyperspace: a Lua SetBonusPower call's bars, else while a script listens to SET_BONUS_POWER the bonus the
+            // ship's loop set through it (HsSystemsLua.loopBonusPower). A negative result counts as none here.
+            if (type === xyz.znix.xftl.crew.ZoltanEnergySource) {
+                val lua = hsLuaBonusPower
+                    ?: (if (xyz.znix.xftl.hs.HS.luaActive && xyz.znix.xftl.hs.systems.HsSystemsLua.bonusEvent) hsLoopBonus else null)
+                if (lua != null) systemPower = max(0, lua)
+            }
             val bonusPower = min(systemPower, remainingUntilFull)
             if (bonusPower == 0)
                 continue

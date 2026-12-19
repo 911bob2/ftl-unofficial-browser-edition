@@ -213,6 +213,7 @@ class PauseWindow(val game: InGameState, val close: () -> Unit) : Window() {
         val wins = family.ships.map { profile.getLayoutVictory(it) }
         val won = wins.any { it != null }
         game.getImg("img/achievements/S_V_${if (won) "on" else "off"}.png").draw(sideX, achY + 34)
+        if (profile.isNewAchievement(SaveProfile.victoryKey(family))) newMark(sideX, achY + 34, 32)
         if (won) {
             val dotX = sideX + if (family.ships.size < 3) 6 else 1
             wins.forEachIndexed { i, win ->
@@ -222,8 +223,12 @@ class PauseWindow(val game: InGameState, val close: () -> Unit) : Window() {
         if (family.hasQuest) {
             val earned = profile.getShipUnlock(family) != null
             game.getImg("img/achievements/S_Q_${if (earned) "on" else "off"}.png").draw(sideX, achY)
+            if (profile.isNewAchievement(SaveProfile.questKey(family))) newMark(sideX, achY, 32)
         }
     }
+
+    /** CAchievement::OnRender's "New!" (MenuScreen::OnRender asks for it): [AchievementMarks]. */
+    private fun newMark(x: Int, y: Int, size: Int) = AchievementMarks.drawNew(helpNoteFont, game.translator["new_achievement"], x, y, size)
 
     /** MenuScreen::OnRender hook (CustomShipSelect.cpp): the seed box, title and the run's seed ("-" with seeds disabled). */
     private fun drawSeedBox(x: Int, y: Int) {
@@ -248,12 +253,15 @@ class PauseWindow(val game: InGameState, val close: () -> Unit) : Window() {
                 g.fillRect(x, 362, 64, 64)
                 lockIcon.draw(x + 24, 362 + 21)
             }
-            val hovering = mouseX in x until x + 64 && mouseY in 362 until 362 + 64
+            if (ach.newAchievement) xyz.znix.xftl.hs.render.HsNewMark.draw(newMarkFont, game.translator["new_achievement"], x, 362, 64)
+            // MenuScreen's MouseMove (1.6.14 0x511ab0): an achievement is hovered strictly inside its 64 px box.
+            val hovering = xyz.znix.xftl.ui.NativeHit.inside(mouseX, mouseY, x, 362, 64, 64)
             g.colour = if (hovering) Constants.ACHIEVEMENT_OUTLINE_HIGHLIGHT else Constants.ACHIEVEMENT_OUTLINE
             g.drawRect(x, 362, 63, 63)
             g.drawRect(x + 1, 362 + 1, 61, 61)
         }
         game.getImg("img/achievements/S_V_${if (hs.victoryOn) "on" else "off"}.png").draw(859, 396)
+        if (hs.victoryNew) xyz.znix.xftl.hs.render.HsNewMark.draw(newMarkFont, game.translator["new_achievement"], 859, 396, 32)
         hs.victoryLayouts?.let { layouts ->
             if (hs.victoryOn) {
                 val dotX = 859 + if (layouts.size < 3) 6 else 1
@@ -262,9 +270,14 @@ class PauseWindow(val game: InGameState, val close: () -> Unit) : Window() {
                 }
             }
         }
-        if (hs.hasQuest)
+        if (hs.hasQuest) {
             game.getImg("img/achievements/S_Q_${if (hs.questOn) "on" else "off"}.png").draw(859, 362)
+            if (hs.questNew) xyz.znix.xftl.hs.render.HsNewMark.draw(newMarkFont, game.translator["new_achievement"], 859, 362, 32)
+        }
     }
+
+    /** Font 12 of the Hyperspace achievements' "New!" (MenuScreen::OnRender asks CAchievement::OnRender for it). */
+    private val newMarkFont by lazy { NativeFonts.font(game::getFont, 12) }
 
     /** 0x005b3920: the info art stretched across [width] through its middle column. */
     private fun drawInfoBox(img: Image, x: Int, y: Int, width: Int) {
@@ -287,7 +300,8 @@ class PauseWindow(val game: InGameState, val close: () -> Unit) : Window() {
             g.fillRect(x, y, 64, 64)
             lockIcon.draw(x + 24, y + 21)
         }
-        val hovering = mousePos.x in x until x + 64 && mousePos.y in y until y + 64
+        if (game.mainGame.profile.isNewAchievement(achievement.id)) newMark(x, y, 64)
+        val hovering = xyz.znix.xftl.ui.NativeHit.inside(mousePos.x, mousePos.y, x, y, 64, 64)
         g.colour = if (hovering) Constants.ACHIEVEMENT_OUTLINE_HIGHLIGHT else Constants.ACHIEVEMENT_OUTLINE
         g.drawRect(x, y, 63, 63)
         g.drawRect(x + 1, y + 1, 61, 61)

@@ -83,6 +83,8 @@ class NebulaEnvironment(game: InGameState, beacon: Beacon, val ionStorm: Boolean
             g.pushTransform()
             g.translate(cloud.centre.x.f, cloud.centre.y.f)
             g.scale(cloud.scale, cloud.scale)
+            // SpaceManager::OnRenderBackground (0x4194c0): GL_Scale, then the cloud blitted nearest (0x5b31a0)
+            g.nativeNearest()
 
             val lightning = cloud.flashing && ionStorm
             val cloudImage = when {

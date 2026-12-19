@@ -99,7 +99,8 @@ object Handles {
         val slot = h and SLOT_MASK
         if (slot == 0 || slot >= next || gens[slot] != (h ushr SLOT_BITS)) return
         val o = objs[slot]
-        if (o != null) ids.remove(o)
+        // an adopted object can be named by two handles ([adopt]); only its own handle's entry goes
+        if (o != null && ids[o] == h) ids.remove(o)
         objs[slot] = null
         gens[slot] = (gens[slot] + 1) and GEN_MASK
         if (freeCount == freeSlots.size) freeSlots = freeSlots.copyOf(freeSlots.size * 2)
@@ -129,6 +130,50 @@ object Handles {
         val id = nextTable++
         tableIds[o] = id
         return id
+    }
+
+    /**
+     * The `.table` ids of [objs], taken out of the per-object tables so the next run's start ([endRun]) leaves them:
+     * for [adopt], or [dropHeld].
+     */
+    fun holdTables(objs: List<Any>): IdentityHashMap<Any, Int> {
+        val held = IdentityHashMap<Any, Int>()
+        for (o in objs) tableIds.remove(o)?.let { held[o] = it }
+        return held
+    }
+
+    /**
+     * [to] takes [from]'s place, as the original's run keeps the hangar's ShipManager: the userdata Lua holds for [from]
+     * name [to] and are what Lua gets for [to] from now on, and [from]'s `.table` (held in [held]) is [to]'s. A handle
+     * [to] got while it was built still names it; a table it got then is dropped for [from]'s (the original has one
+     * object, the hangar's). True when anything of [from] was carried.
+     */
+    fun adopt(from: Any, to: Any, held: IdentityHashMap<Any, Int>): Boolean {
+        var carried = false
+        val h = ids.remove(from)
+        if (h != null) {
+            objs[h and SLOT_MASK] = to
+            ids[to] = h
+            carried = true
+        }
+        val t = held.remove(from) ?: tableIds.remove(from)
+        if (t != null) {
+            tableIds.put(to, t)?.let { own ->
+                LuaJs.dropTable(own)
+                // a userdata of [to] keeps the id of the table it read (hslua's table_get): with [from]'s handle gone, the
+                // next push of [to] gets a new handle and userdata, which find [from]'s table
+                if (h == null) ids.remove(to)
+            }
+            carried = true
+        }
+        return carried
+    }
+
+    /** Tables [holdTables] held that found no new owner: dropped as their objects' would be. */
+    fun dropHeld(held: IdentityHashMap<Any, Int>) {
+        val list = ArrayList(held.values)
+        held.clear()
+        for (t in list) LuaJs.dropTable(t)
     }
 
     /** The run is over: per-object tables of its objects are dropped; userdata still held by scripts keep their handles until collected. */

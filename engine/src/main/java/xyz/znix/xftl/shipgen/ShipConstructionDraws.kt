@@ -9,6 +9,7 @@ import xyz.znix.xftl.layout.Room
 import xyz.znix.xftl.math.ConstPoint
 import xyz.znix.xftl.math.Direction
 import xyz.znix.xftl.systems.Drones
+import xyz.znix.xftl.weapons.AbstractWeaponInstance
 import xyz.znix.xftl.weapons.DroneBlueprint
 import kotlin.math.abs
 
@@ -77,9 +78,13 @@ internal object ShipConstructionDraws {
         }
     }
 
-    /** A weapon's ProjectileFactory (0x40bff0) draws once when it is created. */
-    fun weapon() {
-        NativeRandom.next31()
+    /**
+     * A weapon's ProjectileFactory (0x40bff0) draws once when it is created: its goalChargeLevel, random32() %
+     * chargeLevels + 1, which [weapon] keeps for the enemy AI.
+     */
+    fun weapon(weapon: AbstractWeaponInstance? = null) {
+        val value = NativeRandom.next31()
+        if (weapon != null) weapon.constructionChargeGoal = value % weapon.maxTotalCharges.coerceAtLeast(1) + 1
     }
 
     /**

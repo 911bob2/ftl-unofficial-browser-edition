@@ -145,11 +145,24 @@ class GameOverWindow(private val game: InGameState, val outcome: Outcome) : Wind
             game.sounds.switchMusicList(listOf(game.sounds.getTrack(xyz.znix.xftl.hs.render.HsCredits.creditsMusic())))
     }
 
-    /** The statistics opened from here draw this game behind them without the window. */
+    /**
+     * The statistics opened from here: GameOver::OnRender (0x004d5750) with bShowStats draws the window under the 0.15
+     * colour tint (Hyperspace's hook sets it before its seed box too), removes the tint and draws ScoreKeeper::OnRender
+     * over it, so the window shows through the gap between the two score panels.
+     */
     var hiddenBehindScores = false
 
     override fun draw(g: Graphics) {
-        if (hiddenBehindScores) return
+        if (hiddenBehindScores) {
+            val tint = Graphics.tint
+            Graphics.tint = PlayerShipUI.FOCUS_TINT
+            try { drawWindow(g) } finally { Graphics.tint = tint }
+            return
+        }
+        drawWindow(g)
+    }
+
+    private fun drawWindow(g: Graphics) {
         // The music clock runs from the victory itself, credits or not (GameOver::OnLoop runs throughout).
         tick(game.renderingDeltaTime)
         victoryCredits?.let { credits ->

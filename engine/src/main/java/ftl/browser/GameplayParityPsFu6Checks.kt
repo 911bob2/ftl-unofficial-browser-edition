@@ -19,7 +19,10 @@ import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
  *   box and dies there when its death hold ends (= Hyperspace).
  * - CrewAI::CheckForProblems (1.6.14 0x628900) counts a room's boarders with 0x49b930, which skips a mind-controlled
  *   crew member (+0x53d) that is not fighting (+0x99): the enemy's own pilot taken over at its station makes no combat
- *   task (in HS the second crew member sets off only when the pilot starts fighting).
+ *   task (in HS the second crew member sets off only when the pilot starts fighting). The flag is the
+ *   last crew loop's (CheckFighting 0x47bb90 after ShipManager::UpdateCrewMembers' target pass, 0x4aa670), so the task
+ *   is there in the first AI pass after the loop that gave the crew member taken over its target (in HS,
+ *   the resisting Zoltan beside the crew member taken over stays in that room).
  * - CrewMember::SetMindControl (1.6.9 0x4728c0, 1.6.14 0x480c80): taken over or let go, a crew member leaves its slot and
  *   walks to the first free slot of its room for its new side (FindSlot(iRoomId, -1, true), MoveToRoom).
  * - CrewAI::UpdateCrewMember (1.6.9 0x603410): a fight (task 7) whose slot's room has no boarders left turns idle at
@@ -49,6 +52,7 @@ internal object GameplayParityPsFu6Checks {
             case("mindControlReslot") { mindControlReslot(main, container) }
             case("combatEndsWithoutBoarders") { combatEndsWithoutBoarders(main, container) }
             case("combatKeptForMindControlled") { combatKeptForMindControlled(main, container) }
+            case("mindControlledFightCountsFromTarget") { mindControlledFightCountsFromTarget(main, container) }
             case("mindControlEndsOnLeaving") { mindControlEndsOnLeaving(main, container) }
             case("mindControlEndsOnDestruction") { mindControlEndsOnDestruction(main, container) }
         } finally {
@@ -250,6 +254,51 @@ internal object GameplayParityPsFu6Checks {
             "a fight in room ${room.id} ended although a mind-controlled crew member stands there"
         }
         return "a mind-controlled crew member keeps a fight in its room going, fighting or not"
+    }
+
+    /**
+     * The enemy's crew member taken over beside another at its station: no combat task in that room until the crew loop
+     * has given it a target, then one in the very next AI pass (CrewAI::OnLoop runs before the ship's crew loop and
+     * reads the bFighting the last loop's CheckFighting left), not a loop later when the fight shows in the action.
+     */
+    private fun mindControlledFightCountsFromTarget(main: MainGame, container: GameContainer): String {
+        val state = BrowserGameplayParityDiagnostics.fresh(main, container)
+        state.debugSpawnShip(state.eventManager.getShip("PIRATE"), Difficulty.NORMAL, 2, 71)
+        state.debugFlags.noEnemyFire.set = true
+        val enemy = state.enemy!!
+        repeat(3) { state.updateGameState(.05f) }
+        val own = enemy.crew.filterIsInstance<LivingCrew>().filter { it.ownerShip === enemy }
+        // One crew member alone at a station of two or more slots; another of the enemy's crew is brought in beside it.
+        val beside = own.firstOrNull { c ->
+            c.room.system != null && c.room.cellCount >= 2 && c.room.crew.count { it.mode == AbstractCrew.SlotType.CREW } == 1
+        } ?: return "mind-controlled fight count (no crew member alone at a station of two slots)"
+        val room = beside.room
+        val taken = own.firstOrNull { it !== beside } ?: return "mind-controlled fight count (one crew member aboard)"
+        taken.jumpTo(enemy.findSpaceForCrew(room, AbstractCrew.SlotType.CREW))
+        taken.nextTargetPos = null
+        enemy.rooms.forEach { it.update(0f) }
+        room.updateCrewInRoom(); enemy.updateCrewReservedSlots()
+        check(taken.room === room && beside.room === room) { "Set-up: the two are not in room ${room.id}" }
+        xyz.znix.xftl.systems.MindControl.setMindControl(taken, true)
+        check(taken.isMindControlled && taken.mode == AbstractCrew.SlotType.INTRUDER) { "Set-up: the crew member was not taken over" }
+
+        fun combat() = enemy.crewAI.lastTasks.count { it is xyz.znix.xftl.ai.CombatTask && it.room === room }
+        var targetLoop = 0
+        for (frame in 1..100) {
+            state.updateGameState(.05f)
+            if (targetLoop > 0) {
+                check(combat() == 1) {
+                    "the AI pass after the crew loop that gave the crew member taken over its target made ${combat()} combat " +
+                        "tasks in room ${room.id}, not 1: CheckForProblems reads the bFighting that loop's CheckFighting " +
+                        "(0x47bb90) set (the crew member's action then: ${taken.currentAction})"
+                }
+                check(taken.room === room) { "Set-up: the crew member taken over left room ${room.id}" }
+                return "a mind-controlled crew member's fight counts from the crew loop that gave its target"
+            }
+            check(combat() == 0) { "frame $frame: a combat task in room ${room.id} before the crew member taken over had a target" }
+            if (taken.enemyToAttack != null) targetLoop = frame
+        }
+        error("Set-up: the crew member taken over got no target in 5 s (beside in room ${beside.room.id}, ${taken.currentAction})")
     }
 
     private fun checkReleased(state: xyz.znix.xftl.game.InGameState, crew: LivingCrew, mind: xyz.znix.xftl.systems.MindControl, what: String, settled: Boolean = true) {

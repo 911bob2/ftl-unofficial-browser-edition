@@ -178,8 +178,12 @@ class BlueprintSelector(
 
                 // EquipmentBox::OnRender centres weapon art on (63,35). The sprite is
                 // centred with truncated halves and then turned 90 degrees, so its
-                // left edge is ceil(h/2) and its top floor(w/2) from that point.
-                weapon.drawLauncherUI(icon, g, (x + 63 - (icon.height - icon.height / 2)).f, (y + 35 - icon.width / 2).f)
+                // left edge is ceil(h/2) and its top floor(w/2) from that point. Hyperspace's RenderIcon hooks
+                // (<iconReplace>, <iconScale>) apply here too (CustomWeapons.cpp 790-839).
+                weapon.drawLauncherUI(
+                    icon, g, (x + 63 - (icon.height - icon.height / 2)).f, (y + 35 - icon.width / 2).f,
+                    editor.state.animations, editor.state::getImg
+                )
             }
 
             val title = weapon.short?.let { editor.state.translator[it] } ?: weapon.name

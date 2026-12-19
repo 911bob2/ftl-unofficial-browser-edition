@@ -4,7 +4,6 @@ import org.jdom2.Element
 import xyz.znix.xftl.Constants
 import xyz.znix.xftl.Ship
 import xyz.znix.xftl.game.InGameState
-import xyz.znix.xftl.layout.Room
 import xyz.znix.xftl.random
 import xyz.znix.xftl.rendering.Colour
 import xyz.znix.xftl.rendering.Graphics
@@ -159,36 +158,31 @@ class SunEnvironment(game: InGameState, beacon: Beacon) : AbstractEnvironment(ga
         val normalShieldUp = ship.shields?.activeShields?.let { it > 0 } ?: false
         val hasShields = ship.superShield > 0 || normalShieldUp
 
-        var numFires = when (hasShields) {
-            true -> (1..2).random(ftl.browser.BrowserRandom)
-            false -> (3..6).random(ftl.browser.BrowserRandom)
+        if (ship.rooms.isEmpty()) return
+
+        // ShipManager::SunDamage (0x4a4e80): random32() is drawn first in any case; without shields the count is
+        // that % 4 + 3, behind shields it is a second draw % 2 + 1.
+        val r = ftl.browser.BrowserRandom
+        val first = r.nextBits(31)
+        val numFires = if (hasShields) r.nextBits(31) % 2 + 1 else first % 4 + 3
+
+        // The fires go out in chunks of random32() % 2 + 1 (just one, undrawn, when one fire is left), each to the
+        // room random32() % rooms (drawn after the chunk), counted per room: Spreader_Fire::StartInRoom(room, chunk).
+        val firesInRoom = IntArray(ship.rooms.size)
+        var placed = 0
+        while (placed < numFires) {
+            val chunk = if (placed != numFires - 1) r.nextBits(31) % 2 + 1 else 1
+            val index = r.nextBits(31) % ship.rooms.size
+            placed += chunk
+            firesInRoom[index] += chunk
+            ship.rooms[index].startFires(chunk)
         }
 
-        // ShipManager::SunDamage (0x4a4e80): fires go out in chunks of one
-        // or two (one for the last) to random rooms, counted per room.
-        val firesInRoom = HashMap<Room, Int>()
-
-        while (numFires > 0) {
-            val room = ship.rooms.random(ftl.browser.BrowserRandom)
-
-            // Start 1 or 2 fires, if we have enough remaining
-            var numStarted = 1
-            room.spawnFire()
-            if (numFires > 1 && ftl.browser.BrowserRandom.rollChance(50)) {
-                room.spawnFire()
-                numStarted++
-            }
-            firesInRoom[room] = (firesInRoom[room] ?: 0) + numStarted
-
-            numFires -= numStarted
-        }
-
-        // Then each room rolls once: fires * 33% for one point of system
-        // damage and one of hull, applied directly (no armour or casing
-        // rolls, no crew damage).
-        for (room in ship.rooms) {
-            val fires = firesInRoom[room] ?: continue
-            if (!ftl.browser.BrowserRandom.rollChance(fires * 33))
+        // Then every room rolls once (random32() % 100 < fires * 33, so a room without fires draws too) for one
+        // point of system damage and one of hull, applied directly (no armour or casing rolls, no crew damage).
+        for ((index, room) in ship.rooms.withIndex()) {
+            val fires = firesInRoom[index]
+            if (r.nextBits(31) % 100 >= fires * 33)
                 continue
             if (ship.sys.debugFlags.noDmg.set)
                 continue

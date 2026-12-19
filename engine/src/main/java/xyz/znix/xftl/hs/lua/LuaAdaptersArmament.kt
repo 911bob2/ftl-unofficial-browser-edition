@@ -168,16 +168,9 @@ object LuaAdaptersArmament {
         weapon.ship.weapons?.selectedTargets?.getTarget(slot(weapon))?.targetShip
             ?: (weapon as? BeamBlueprint.BeamInstance)?.liveBeam?.movingTarget
 
-    /** iHackLevel: 0, 1 with a hacking drone on the weapons system, 2 during the hacking pulse. */
-    private fun hackLevel(weapon: AbstractWeaponInstance): Int {
-        weapon.hsLuaHackLevel?.let { return it }
-        val sys = weapon.ship.weapons ?: return 0
-        return when {
-            sys.isHackActive -> 2
-            sys.hackedBy != null || sys.hsHackLevel > 0 -> 1
-            else -> 0
-        }
-    }
+    /** iHackLevel: a script's SetHacked, else bUnderAttack ? iHackEffect : 0 of the weapon's system (0, 1 with a hacking
+     *  drone on it, 2 during the hacking pulse). */
+    private fun hackLevel(weapon: AbstractWeaponInstance): Int = weapon.hackLevel
 
     private fun fireAngle(weapon: AbstractWeaponInstance) = if (weapon.ship.weaponFireDirection == Direction.RIGHT) 0.0 else 270.0
 
@@ -472,7 +465,8 @@ object LuaAdaptersArmament {
         LuaReg.bool(A.A_WeaponAnimation_playerShip, { visual(it).ship.isPlayerShip })
         LuaReg.bool(A.A_WeaponAnimation_bShowCharge, { visual(it).animation.chargeImage != null })
         LuaReg.num(A.A_WeaponAnimation_iChargeOffset, NumGet { visual(it).animation.chargeOffset.toDouble() })
-        LuaReg.num(A.A_WeaponAnimation_iHackLevel, NumGet { hackLevel(visual(it)).toDouble() })
+        // WeaponAnimation::iHackLevel: the launcher's own copy, which SetHacked (WeaponAnimation 0x460d60) sets with the factory's.
+        LuaReg.num(A.A_WeaponAnimation_iHackLevel, NumGet { visual(it).hackSparks.level.toDouble() })
         LuaReg.num(A.A_WeaponAnimation_slideDirection, NumGet { slideDirection(visual(it)).toDouble() })
         // fDelayChargeTime (+0x250): read by SetChargedLevel 0x4608b0 for the launcher's charge frame.
         LuaReg.num(A.A_WeaponAnimation_fDelayChargeTime, NumGet { visual(it).hsDelayChargeTime.toDouble() },
@@ -516,7 +510,6 @@ object LuaAdaptersArmament {
             t
         })
         LuaReg.obj(A.A_WeaponAnimation_explosionAnim, ObjGet { o -> animation(visual(o), A.A_WeaponAnimation_explosionAnim, null) })
-        LuaReg.obj(A.A_WeaponAnimation_hackSparks, ObjGet { o -> animation(visual(o), A.A_WeaponAnimation_hackSparks, null) })
         // GetSlide 460600: (1 - slide progress) times half the frame's extent along slideDirection (frame width and
         // height swap for a rotated mount; fScale 1), negative for up/left.
         LuaReg.method(A.M_WeaponAnimation_GetSlide, LuaMethod {
@@ -599,25 +592,17 @@ object LuaAdaptersArmament {
                 val weapon = w(o); chargeAI(weapon)?.setChargeGoal(weapon, v.toInt())
             })
         // iAmmo: the ship's missile count (as in the original).
-        // A write holds until the next ship loop (the copy of the missile count is not otherwise modelled).
-        LuaReg.num(A.A_ProjectileFactory_iAmmo, NumGet { o -> w(o).let { it.hsLuaAmmo ?: it.ship.missilesCount }.toDouble() },
+        // A write holds until the next ship loop (the copy of the missile count is not otherwise modelled). An
+        // artillery's factory is never given the count (only WeaponSystem::OnLoop copies it): 0, or what was written.
+        LuaReg.num(A.A_ProjectileFactory_iAmmo, NumGet { o -> w(o).let {
+                if (it.browserArtillery != null) it.browserArtilleryAmmo else it.hsLuaAmmo ?: it.ship.missilesCount }.toDouble() },
             NumSet { o, v -> w(o).hsLuaAmmo = v.toInt() })
         LuaReg.num(A.A_ProjectileFactory_iSpendMissile, NumGet { o -> w(o).hsSpendMissile.toDouble() },
             NumSet { o, v -> w(o).hsSpendMissile = v.toInt() })
-        // currentEntryAngle: degrees, random32() % 360 at Fire; the volley's projectiles take it at construction.
-        LuaReg.num(A.A_ProjectileFactory_currentEntryAngle, NumGet { o ->
-            when (o) {
-                is AbstractProjectileWeaponInstance -> Math.round(Math.toDegrees(o.entryAngle.toDouble())).toDouble()
-                is BombBlueprint.BombInstance -> o.hsEntryAngle.toDouble()
-                else -> 0.0
-            }
-        }, NumSet { o, v ->
-            when (o) {
-                is AbstractProjectileWeaponInstance -> o.entryAngle = Math.toRadians(v).toFloat()
-                is BombBlueprint.BombInstance -> o.hsEntryAngle = v.toFloat()
-                else -> HS.unsupported("lua", "attribute", "ProjectileFactory.currentEntryAngle on a beam")
-            }
-        })
+        // currentEntryAngle: degrees, random32() % 360 at Fire (AbstractWeaponInstance.aimDraw); the volley's projectiles
+        // take it at construction.
+        LuaReg.num(A.A_ProjectileFactory_currentEntryAngle, NumGet { o -> w(o).currentEntryAngle.toDouble() },
+            NumSet { o, v -> w(o).currentEntryAngle = v.toFloat() })
         // bFiredOnce (0x610): set by every GetProjectile pop (weapons/HsProjectileQueue); beams keep a stored flag.
         LuaReg.bool(A.A_ProjectileFactory_bFiredOnce, { o -> (o as? xyz.znix.xftl.weapons.HsProjectileQueue)?.hsFiredOnce ?: (storedGet(o!!, A.A_ProjectileFactory_bFiredOnce) != 0.0) },
             { o, v -> val q = o as? xyz.znix.xftl.weapons.HsProjectileQueue; if (q != null) q.hsFiredOnce = v else storedSet(o!!, A.A_ProjectileFactory_bFiredOnce, if (v) 1.0 else 0.0, owner) })
@@ -658,9 +643,14 @@ object LuaAdaptersArmament {
             luaCurrentShip[weapon] = targetShip(weapon) to ship
             0
         })
-        // SetHacked(level): iHackLevel (factory and launcher animation) until WeaponSystem::OnLoop sets the system's
-        // level again on the next frame.
-        LuaReg.method(A.M_ProjectileFactory_SetHacked, LuaMethod { w(arg.obj(1)).hsLuaHackLevel = arg.int(2); 0 })
+        // SetHacked(level): iHackLevel (factory and launcher animation, whose sparks stop at 0 or below) until
+        // WeaponSystem::OnLoop sets the system's level again on the next frame.
+        LuaReg.method(A.M_ProjectileFactory_SetHacked, LuaMethod {
+            val weapon = w(arg.obj(1)); val level = arg.int(2)
+            weapon.hsLuaHackLevel = level
+            weapon.hackSparks.setHacked(level)
+            0
+        })
     }
 
     private fun fire(weapon: AbstractWeaponInstance, points: List<Any?>, ship: Ship?) {
@@ -684,6 +674,24 @@ object LuaAdaptersArmament {
         }
         val room = ship.rooms.firstOrNull { it.containsShipSpace(ConstPoint(first.first.toInt(), first.second.toInt())) } ?: return
         if (weapon is IRoomTargetingWeapon) targets.targetRoom(s, room)
+    }
+
+    /**
+     * WeaponSystem::ForceIncreasePower(power) (vtable +0x88; Hyperspace's rewrite, CustomWeapons.cpp, of 1.6.9 0x60fa20):
+     * the amount is not read; the first unpowered weapon that PowerWeapon(weapon, false, false) accepts is powered (an
+     * enemy weapon past its shot limit with nothing queued refuses). ShipSystem::IncreasePower dispatches here too.
+     */
+    fun forceIncreasePower(s: Weapons): Boolean {
+        val g = LuaAdapters.inGame() ?: return false
+        val ship = when { g.player.weapons === s -> g.player; g.enemy?.weapons === s -> g.enemy; else -> null } ?: return false
+        for (hp in ship.hardpoints) {
+            val weapon = hp.weapon ?: continue
+            if (weapon.isPowered) continue
+            if (!ship.isPlayerShip && HsWeapons.hitShotLimit(weapon) &&
+                (weapon as? xyz.znix.xftl.weapons.HsProjectileQueue)?.hsQueue?.isEmpty() != false) continue
+            if (s.setWeaponPower(weapon, true)) return true
+        }
+        return false
     }
 
     private fun weaponSystem() {
@@ -752,22 +760,11 @@ object LuaAdaptersArmament {
             }
             ret.bool(false)
         })
-        // ForceIncreasePower(power) (HS rewrite, CustomWeapons.cpp): power the first unpowered weapon that
-        // PowerWeapon(weapon, false, false) accepts (an enemy weapon past its shot limit with nothing queued refuses).
-        LuaReg.method(A.M_WeaponSystem_ForceIncreasePower, LuaMethod {
-            val s = sys(arg.obj(1)); val ship = shipOf(s) ?: return@LuaMethod ret.bool(false)
-            for (hp in ship.hardpoints) {
-                val weapon = hp.weapon ?: continue
-                if (weapon.isPowered) continue
-                if (!ship.isPlayerShip && HsWeapons.hitShotLimit(weapon) &&
-                    (weapon as? xyz.znix.xftl.weapons.HsProjectileQueue)?.hsQueue?.isEmpty() != false) continue
-                if (s.setWeaponPower(weapon, true)) return@LuaMethod ret.bool(true)
-            }
-            ret.bool(false)
-        })
+        LuaReg.method(A.M_WeaponSystem_ForceIncreasePower, LuaMethod { ret.bool(forceIncreasePower(sys(arg.obj(1)))) })
         // SetBonusPower(amount, permanentPower): the bonus power until the next frame's crew count replaces it (HS
         // ShipManager::OnLoop), applied at once (WeaponSystem 636630 clamps it to the system's maximum). The Lua
-        // permanentPower argument is not read: script bonus bars are never permanent here (MainSystem.hsLuaBonusPower).
+        // permanentPower argument only counts for the player's power (MainSystem.raiseToBonus); the next frame's crew
+        // count replaces the bars (MainSystem.hsLuaBonusPower).
         fun applyBonus(ship: xyz.znix.xftl.Ship, s: xyz.znix.xftl.systems.MainSystem, before: Int, lowered: Boolean) {
             ship.updateAvailablePower()
             // A script lowering the bonus gives the reactor bars it displaced back (with full shields, a bonus raised to 2
@@ -783,14 +780,23 @@ object LuaAdaptersArmament {
                 }
             }
         }
-        fun bonusPower(o: Any?, amount: Int) {
+        fun bonusPower(o: Any?, called: Int, permanent: Int) {
             val s = o as? xyz.znix.xftl.systems.MainSystem ?: throw LuaError("expected a ShipSystem")
+            // Hyperspace's SetBonusPower hook (Misc.cpp): SET_BONUS_POWER once, with the amount called; a PREEMPT leaves
+            // the system as it was
+            var amount = called
+            if (xyz.znix.xftl.hs.systems.HsSystemsLua.bonusEvent) {
+                amount = xyz.znix.xftl.hs.systems.HsSystemsLua.fireBonus(s, called) ?: return
+                s.hsLoopBonus = amount
+            }
             val ship = LuaAdapters.inGame()?.let { g -> listOfNotNull(g.player, g.enemy).firstOrNull { it.systems.contains(s) } } ?: return
             val before = s.powerSelected
             val lowered = s !is Weapons && amount < s.forcedPower
             s.hsLuaBonusPower = maxOf(0, if (s is Weapons) amount.coerceAtMost(s.energyLevels) else amount)
-            xyz.znix.xftl.hs.systems.HsSystemsLua.luaBonusCall = s
-            try { applyBonus(ship, s, before, lowered) } finally { xyz.znix.xftl.hs.systems.HsSystemsLua.luaBonusCall = null }
+            applyBonus(ship, s, before, lowered)
+            // ShipSystem::SetBonusPower (0x63b180) raises the player's power with [permanent] of the bars permanent (the
+            // weapons' and drones' own versions do not)
+            if (s !is Weapons && s !is xyz.znix.xftl.systems.Drones && s.hsState?.bNeedsPower != false) s.raiseToBonus(permanent)
         }
         // ForceBatteryPower(power) (WeaponSystem 635630 also sets iStartingBatteryPower): the battery field only.
         fun batteryPower(o: Any?, power: Int) {
@@ -801,7 +807,7 @@ object LuaAdaptersArmament {
             s.hsLuaBatteryPower = power
         }
         for (m in intArrayOf(A.M_WeaponSystem_SetBonusPower, A.M_ShipSystem_SetBonusPower, A.M_DroneSystem_SetBonusPower))
-            LuaReg.method(m, LuaMethod { bonusPower(arg.obj(1), arg.int(2)); 0 })
+            LuaReg.method(m, LuaMethod { bonusPower(arg.obj(1), arg.int(2), if (arg.isNil(3)) 0 else arg.int(3)); 0 })
         for (m in intArrayOf(A.M_WeaponSystem_ForceBatteryPower, A.M_ShipSystem_ForceBatteryPower, A.M_DroneSystem_ForceBatteryPower))
             LuaReg.method(m, LuaMethod { batteryPower(arg.obj(1), arg.int(2)); 0 })
         // RemoveBatteryPower: the battery field back to 0; the weapons run WeaponSystem's own (vtable 0x636660,

@@ -7,9 +7,14 @@ import xyz.znix.xftl.game.*
 import xyz.znix.xftl.rendering.*
 import xyz.znix.xftl.sys.*
 
-/** Independent score/ship and statistics/achievement panels from the original. */
-class BrowserStatisticsState(private val main: MainGame, private val previous: InGameState?) : MainGame.GameState(),
-    xyz.znix.xftl.game.TouchRouter.LiftTargets {
+/**
+ * Independent score/ship and statistics/achievement panels from the original.
+ * [menuBackground] is the main menu that opened the scores; it keeps drawing behind them and is freed with them.
+ */
+class BrowserStatisticsState(private val main: MainGame, private val previous: InGameState?,
+                             private val menuBackground: MainGame.GameState? = null) : MainGame.GameState(),
+    xyz.znix.xftl.game.TouchRouter.LiftTargets, xyz.znix.xftl.game.TouchRouter.Bare {
+    private val touch = TouchMode.enabled
     private val resources = ResourceContext()
     private val content = main.gameContent
     // Scores remain visible for AE-only ships even when the next new run is
@@ -37,13 +42,22 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
         (!hs || (xyz.znix.xftl.hs.ship.HsHangar.variantExists(id) && blueprints.getOrNull(id) != null))
     private val families = (if (hs) xyz.znix.xftl.hs.ship.HsHangar.familyTable(content.shipFamilies,
         xyz.znix.xftl.hangar.SelectShipState.NATIVE_ORDER) else content.shipFamilies).families
-        .filter { family -> family.ships.any { available(it) } }
+        .filter { family -> family.ships.any { available(it) } }.let { if (touch && !hs) touchOrder(it) else it }
     private val currentFamily get() = families[familyIndex]
-    private val ship get() = currentFamily.ships[layoutIndex]
+    // ScoreKeeper::KeyDown's Up/Down can show a layout the ship lacks (the Crystal's and Lanius's C): its name, no layout
+    // lit, no scores, the ship's class as the title (as in the original).
+    private val ship get() = currentFamily.ships.getOrNull(layoutIndex) ?: (currentFamily.ships.first() + "_" + (layoutIndex + 1))
     val diagnosticTab get() = if (achievements) "ACHIEVEMENTS" else "STATISTICS"
     val diagnosticScoresTab get() = if (shipBest) "SHIP_BEST" else "TOP_SCORES"
     val diagnosticShip get() = ship
     val diagnosticShipList get() = shipList
+    /** The SHIP BEST page of [id]'s ship and layout; false when that ship is not on the page's list. */
+    internal fun diagnosticShowShip(id: String): Boolean {
+        val f = families.indexOfFirst { id in it.ships }
+        if (f < 0) return false
+        shipBest = true; familyIndex = f; layoutIndex = families[f].ships.indexOf(id)
+        return true
+    }
     private data class HitAchievement(val achievement: Achievement, val x: Int, val y: Int, val size: Int)
     private val achievementHits = ArrayList<HitAchievement>()
 
@@ -54,15 +68,17 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
     private data class HitCustom(val ach: xyz.znix.xftl.hs.ship.HsAchievements.CustomAchievement, val x: Int, val y: Int)
     private val customHits = ArrayList<HitCustom>()
 
-    override fun shutdown() { resources.freeAll(); listHost?.shutdown() }
+    override fun shutdown() { resources.freeAll(); listHost?.shutdown(); menuBackground?.shutdown() }
     override fun update(container: GameContainer, delta: Float) {
         mouseX = container.input.mouseX; mouseY = container.input.mouseY
+        if (touch) return touchUpdate(container, delta)
         if (shipList) listHost?.let { it.mousePos.x = mouseX; it.mousePos.y = mouseY; nativeList?.update() }
         (content.sounds as? RealSoundManager)?.let { it.updateLoopedSounds(true); it.updateMusic(delta) }
     }
     private fun img(path: String) = content.getImg("img/$path")
     private fun label(id: String) = content.translator[id]
     override fun render(container: GameContainer, g: Graphics) {
+        if (touch) return renderTouch(container, g)
         if (previous != null) {
             // ScoreKeeper::OnRender (0x0044ab10) opened from the game over screen: the game stays behind, dimmed
             // as that screen left it, without the game over box.
@@ -71,6 +87,12 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
             previous.renderingDeltaTime = 0f
             previous.render(container, g)
             gameOver?.hiddenBehindScores = false
+            g.tooltip = null
+        } else if (menuBackground != null) {
+            // MainMenu::OnRender (0x004cbb70) with the scores open: the whole menu (logo, buttons, the Into the
+            // Breach banner, the version line) under the 0.15 colour tint, then ScoreKeeper::OnRender untinted.
+            Graphics.tint = PlayerShipUI.FOCUS_TINT
+            try { menuBackground.render(container, g) } finally { Graphics.tint = Colour.white }
             g.tooltip = null
         } else {
             img(if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsTitleScreen.imagePath("img/main_menus/main_base2.png").removePrefix("img/") else "main_menus/main_base2.png").draw(0, 0)
@@ -90,7 +112,8 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
         // ScoreKeeper::OnInit (0x0044eb10): CLOSE is a TextButton at (1086, 627), 138 x 46, corners 8, font 64,
         // in score_close_box 15 px up and left.
         img("scoreUI/score_close_box.png").draw(1071, 612)
-        val closeHovered = !shipList && mouseX in 1086 until 1086 + 138 && mouseY in 627 until 627 + 46
+        // ScoreKeeper's buttons hover through GenericButton::MouseMove (0x58dd90): strictly inside.
+        val closeHovered = !shipList && xyz.znix.xftl.ui.NativeHit.inside(mouseX, mouseY, 1086, 627, 138, 46)
         g.colour = if (closeHovered) xyz.znix.xftl.hs.render.HsColors.tbSelected() else xyz.znix.xftl.hs.render.HsColors.tbActive()
         Buttons.drawChamfer(g, 1086, 627, 138, 46, 8)
         nf(64).printButtonLabel(1086, 627, 138, 46, label("button_close"), xyz.znix.xftl.hs.render.HsColors.tbText())
@@ -171,6 +194,8 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
             g.colour = Colour(0f, 0f, 0f, 0.75f); g.fillRect(x, y, 64, 64)
             (if (ach.lockImage.isNotEmpty()) hsImg(ach.lockImage) else null)?.draw(x, y) ?: img("customizeUI/box_lock_on.png").draw(x + 24, y + 21)
         }
+        // CustomScoreKeeper::OnRender and CustomAchievementSection::OnRender ask for the hook's "New!"
+        if (ach.newAchievement) xyz.znix.xftl.hs.render.HsNewMark.draw(nf(12), content.translator["new_achievement"], x, y, 64)
         val over = !shipList && mouseX > x && mouseX < x + 64 && mouseY > y && mouseY < y + 64
         g.colour = if (over) Constants.ACHIEVEMENT_OUTLINE_HIGHLIGHT else Constants.ACHIEVEMENT_OUTLINE
         g.drawRect(x, y, 63, 63); g.drawRect(x + 1, y + 1, 61, 61)
@@ -182,7 +207,7 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
         val tracker = xyz.znix.xftl.hs.ship.HsAchievements
         for ((bx, mirror) in listOf(1152 to false, 1192 to true)) {
             val base = img("customizeUI/button_arrow_on.png")
-            val hovered = !shipList && mouseX in bx until bx + base.width && mouseY in 95 until 95 + base.height
+            val hovered = !shipList && xyz.znix.xftl.ui.NativeHit.inside(mouseX, mouseY, bx, 95, base.width, base.height)
             val im = if (hovered) img("customizeUI/button_arrow_select2.png") else base
             if (mirror) im.draw((bx + im.width).toFloat(), 95f, bx.toFloat(), 95f + im.height, 0f, 0f, im.width.toFloat(), im.height.toFloat())
             else im.draw(bx, 95)
@@ -193,8 +218,8 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
     private fun hsPageButtonAt(x: Int, y: Int): Int? {
         if (!hsAch || !achievements) return null
         val base = img("customizeUI/button_arrow_on.png")
-        if (y !in 95 until 95 + base.height) return null
-        return when (x) { in 1152 until 1152 + base.width -> -1; in 1192 until 1192 + base.width -> 1; else -> null }
+        if (!xyz.znix.xftl.ui.NativeHit.insideY(y, 95, base.height)) return null
+        return when { xyz.znix.xftl.ui.NativeHit.insideX(x, 1152, base.width) -> -1; xyz.znix.xftl.ui.NativeHit.insideX(x, 1192, base.width) -> 1; else -> null }
     }
 
     private fun drawHsTooltip(g: Graphics) {
@@ -213,7 +238,7 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
     private fun tab(asset: String, x: Int, width: Int, selected: Boolean) {
         if (selected) return
         // Under the open ship list the tabs keep their plain art.
-        val hovered = !shipList && mouseX in x until x + width && mouseY in 38 until 91
+        val hovered = !shipList && xyz.znix.xftl.ui.NativeHit.inside(mouseX, mouseY, x, 38, width, 53)
         img("scoreUI/tab_${asset}_${if (hovered) "select2" else "on"}.png").draw(x, 38)
     }
 
@@ -288,11 +313,11 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
     }
     private fun drawScores(g: Graphics) {
         if (shipBest) {
-            val blueprint = blueprints.getShip(ship)
+            val blueprint = blueprints.getShip(currentFamily.ships.getOrNull(layoutIndex) ?: currentFamily.ships.first())
             val title = blueprint.shipClass?.let { content.translator[it] } ?: ship
             // 0x0044ab10: the ship's class in font 24, centred on 217 with its top at 91.
             nf(24).printCenter(217f, 91f, title, white)
-            drawShipBestControls(g)
+            if (!touch) drawShipBestControls(g)
             // ScoreKeeper's ship achievements (0x004497a0): 64 px boxes from (410, 118), 70 apart.
             val custom = if (hs) xyz.znix.xftl.hs.ship.HsHangar.variantOf(ship) else null
             if (custom != null) {
@@ -336,16 +361,22 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
     private val canCycle get() = if (hs) families.count { f -> f.ships.getOrNull(layoutIndex)?.let(::available) == true } > 1 else families.size > 1
     private enum class ShipBestControl { PREVIOUS, LIST, NEXT, A, B, C }
     private fun shipBestControlAt(x: Int, y: Int): ShipBestControl? {
-        if (y in 157 until 185) {
-            if (x in listX - 37 until listX - 5) return ShipBestControl.PREVIOUS
-            if (x in listX until listX + listWidth) return ShipBestControl.LIST
-            if (x in listX + listWidth + 5 until listX + listWidth + 37) return ShipBestControl.NEXT
+        // ScoreKeeper's buttons: GenericButton::MouseMove (0x58dd90), strictly inside.
+        if (xyz.znix.xftl.ui.NativeHit.insideY(y, 157, 28)) {
+            if (xyz.znix.xftl.ui.NativeHit.insideX(x, listX - 37, 32)) return ShipBestControl.PREVIOUS
+            if (xyz.znix.xftl.ui.NativeHit.insideX(x, listX, listWidth)) return ShipBestControl.LIST
+            if (xyz.znix.xftl.ui.NativeHit.insideX(x, listX + listWidth + 5, 32)) return ShipBestControl.NEXT
         }
         // The layout buttons: font 63, 36 x 34 with corners 7, from (250, 155), 45 apart.
-        if (y in 155 until 189) for (i in currentFamily.ships.indices)
-            if (x in 250 + i * 45 until 286 + i * 45) return ShipBestControl.entries[3 + i]
+        if (xyz.znix.xftl.ui.NativeHit.insideY(y, 155, 34)) for (i in currentFamily.ships.indices)
+            if (xyz.znix.xftl.ui.NativeHit.insideX(x, typeX(i), 36)) return ShipBestControl.entries[3 + i]
         return null
     }
+    /**
+     * The A/B/C buttons from 250, 45 apart; ScoreKeeper::CheckTypes (0x00449510) moves the Crystal's and Lanius's (ids 8
+     * and 9, two layouts) 22 px right (as in the original).
+     */
+    private fun typeX(i: Int) = 250 + i * 45 + if (currentFamily.ships.first().let { it == "PLAYER_SHIP_CRYSTAL" || it == "PLAYER_SHIP_ANAEROBIC" }) 22 else 0
     private fun drawShipBestControls(g: Graphics) {
         val hovered = if (shipList) null else shipBestControlAt(mouseX, mouseY)
         fun arrow(x: Int, mirrored: Boolean, control: ShipBestControl) {
@@ -367,8 +398,8 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
                 hovered == ShipBestControl.entries[3 + i] -> xyz.znix.xftl.hs.render.HsColors.tbSelected()
                 else -> xyz.znix.xftl.hs.render.HsColors.tbActive()
             }
-            Buttons.drawChamfer(g, 250 + i * 45, 155, 36, 34, 7)
-            nf(63).printButtonLabel(250 + i * 45, 155, 36, 34, label("typebutton_${'a' + i}"), xyz.znix.xftl.hs.render.HsColors.tbText())
+            Buttons.drawChamfer(g, typeX(i), 155, 36, 34, 7)
+            nf(63).printButtonLabel(typeX(i), 155, 36, 34, label("typebutton_${'a' + i}"), xyz.znix.xftl.hs.render.HsColors.tbText())
         }
     }
     /** CAchievement::OnRender (0x0042b7d0) as the hangar draws it: locked ones under a 0.75 black lock overlay. */
@@ -379,6 +410,7 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
             g.colour = Colour(0f, 0f, 0f, 0.75f); g.fillRect(x, y, 64, 64)
             img("customizeUI/box_lock_on.png").draw(x + 24, y + 21)
         }
+        if (profile.isNewAchievement(achievement.id)) AchievementMarks.drawNew(nf(12), label("new_achievement"), x, y, 64)
         // ScoreKeeper's MouseMove (0x0044d9d0) hovers strictly inside the box.
         val over = !shipList && mouseX > x && mouseX < x + 64 && mouseY > y && mouseY < y + 64
         g.colour = if (over) Constants.ACHIEVEMENT_OUTLINE_HIGHLIGHT else Constants.ACHIEVEMENT_OUTLINE
@@ -405,11 +437,16 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
     private fun drawAchievementTooltip(g: Graphics) {
         if (shipList) return
         val hit = achievementHits.firstOrNull { mouseX > it.x && mouseX < it.x + it.size && mouseY > it.y && mouseY < it.y + it.size } ?: return
-        val earned = profile.getAchievement(hit.achievement)
-        val body = content.translator[hit.achievement.desc] +
-            (earned?.let { "\n\n" + content.translator["ach_" + it.difficulty.name.lowercase()] } ?: "")
-        NativeTooltip.draw(g, tooltipTitleFont, tooltipFont, mouseX, mouseY, content.translator[hit.achievement.name], body)
+        NativeTooltip.draw(g, tooltipTitleFont, tooltipFont, mouseX, mouseY, content.translator[hit.achievement.name],
+            achievementTooltipBody(hit.achievement))
     }
+    /**
+     * AchievementTracker::SetTooltip (0x0042ed30): the description, then " \n\n" (0x008773a6) and the difficulty only on
+     * an unlocked multiDifficulty achievement.
+     */
+    internal fun achievementTooltipBody(achievement: Achievement): String =
+        content.translator[achievement.desc] + (profile.getAchievement(achievement)?.takeIf { achievement.isMultiDifficulty }
+            ?.let { " \n\n" + content.translator["ach_" + it.difficulty.name.lowercase()] } ?: "")
     // ScoreKeeper's LIST opens the hangar's ShipSelect (ShipSelect::Open 0x00529940, from 0x0044dce0), tutorial
     // included; picking a ship shows its page.
     private var listHost: xyz.znix.xftl.hangar.SelectShipState? = null
@@ -437,8 +474,30 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
             }
             return
         }
-        familyIndex = (index + families.size) % families.size
-        layoutIndex = currentFamily.ships.indexOfFirst { profile.isShipUnlocked(it) }.coerceAtLeast(0)
+        stepShip(if (index < familyIndex) -1 else 1)
+    }
+    /**
+     * ScoreKeeper::MouseClick (0x0044a660) and KeyDown (0x0044a920): the arrows step the ship id 0..9 (the order of the
+     * ship table 0x914ce0), wrapping, to the next ship whose shown layout is unlocked (GetShipUnlocked(id, type)); the
+     * layout stays (in the original: Kestrel, Right Stealth, Right Mantis, Left Stealth; layout C kept).
+     */
+    private fun stepShip(step: Int) {
+        var i = SHIP_IDS.indexOf(currentFamily.ships.first())
+        for (n in SHIP_IDS.indices) {
+            i = (i + step + SHIP_IDS.size) % SHIP_IDS.size
+            val f = families.indexOfFirst { it.ships.first() == SHIP_IDS[i] }
+            if (f >= 0 && families[f].ships.getOrNull(layoutIndex)?.let(::available) == true) { familyIndex = f; return }
+        }
+    }
+    /**
+     * ScoreKeeper::KeyDown's Up and Down: the layout A -> B -> C -> A (Down the other way), unlocked or not, while one of
+     * the A/B/C buttons is active (CheckTypes 0x00449510: A when not shown, B and C when unlocked and not shown); as in
+     * the original (the Crystal's B -> C, nothing lit).
+     */
+    private fun cycleLayout(up: Boolean) {
+        val ships = currentFamily.ships
+        if ((0..2).none { it != layoutIndex && (it == 0 || ships.getOrNull(it)?.let(::available) == true) }) return
+        layoutIndex = (layoutIndex + if (up) 1 else 2) % 3
     }
     fun close() { if (previous != null) main.setCurrentState(previous) else main.switchToMainMenu() }
     override fun keyPressed(key: Int, c: Char) {
@@ -447,6 +506,8 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
             // HS ScoreKeeper::KeyDown swallows the arrow keys.
             Input.KEY_LEFT -> if (shipBest && !shipList && !hs) selectFamily(familyIndex - 1)
             Input.KEY_RIGHT -> if (shipBest && !shipList && !hs) selectFamily(familyIndex + 1)
+            Input.KEY_UP -> if (shipBest && !shipList && !hs) cycleLayout(true)
+            Input.KEY_DOWN -> if (shipBest && !shipList && !hs) cycleLayout(false)
         }
         if (shipList && key != Input.KEY_ESCAPE) nativeList?.keyPressed(c)
         when (key) {
@@ -454,6 +515,7 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
     }
     /** What a finger taps (TouchRouter): a tab, Back, a page arrow, a ship control, the ship list's. */
     override fun liftTarget(x: Int, y: Int): Any? {
+        if (touch) return touchLiftTarget(x - TouchMode.hudX, y)
         if (shipList) return nativeList?.liftTarget(x, y)
         if (y in 38 until 91) when (x) {
             in 43 until 338 -> return "tab-scores"
@@ -469,16 +531,17 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
     /** ScoreKeeper::MouseClick: on the press (CApp::OnLButtonDown, MainMenu::MouseClick); the release does nothing. */
     override fun mousePressed(button: Int, x: Int, y: Int) {
         if (button != Input.MOUSE_LEFT_BUTTON) return
+        if (touch) return touchPressed(x - TouchMode.hudX, y)
         if (shipList) {
             listHost?.let { it.mousePos.x = x; it.mousePos.y = y }
             nativeList?.mouseClicked(button, x, y)
             return
         }
-        if (y in 38 until 91) {
-            when (x) { in 43 until 338 -> shipBest = false; in 338 until 629 -> shipBest = true;
-                in 651 until 838 -> achievements = false; in 838 until 1225 -> achievements = true }
-        }
-        if (y in 627 until 673 && x in 1086 until 1224) close()
+        // ScoreKeeper::MouseClick (0x0044a660): a tab pair's other tab, or CLOSE, takes the click when hovered (strictly
+        // inside its button, GenericButton::MouseMove); the shown tab is part of the background.
+        if (if (shipBest) xyz.znix.xftl.ui.NativeHit.inside(x, y, 43, 38, 302, 53) else xyz.znix.xftl.ui.NativeHit.inside(x, y, 338, 38, 291, 53)) shipBest = !shipBest
+        if (if (achievements) xyz.znix.xftl.ui.NativeHit.inside(x, y, 651, 38, 193, 53) else xyz.znix.xftl.ui.NativeHit.inside(x, y, 838, 38, 387, 53)) achievements = !achievements
+        if (xyz.znix.xftl.ui.NativeHit.inside(x, y, 1086, 627, 138, 46)) close()
         hsPageButtonAt(x, y)?.let { d ->
             val t = xyz.znix.xftl.hs.ship.HsAchievements
             hsPage = if (d < 0) t.prevPage(hsPage) else t.nextPage(hsPage)
@@ -493,5 +556,446 @@ class BrowserStatisticsState(private val main: MainGame, private val previous: I
                 if (available(currentFamily.ships[layout])) layoutIndex = layout
             }
         }
+    }
+
+    // ---- The touch layout (TouchMode): the touch game's statistics, one page at a time in the 1024 x 768 block ----
+    // The pages show the desktop panels' contents, each moved as a whole: a ship's best by (-29, 36), the top scores by
+    // (169, 36), the achievements by (-625, 73) and the statistics by (-433, 73).
+
+    /** The page shown: 0 a ship's best, 1 the top scores, 2 the achievements, 3 the statistics. */
+    private var touchPage = 0
+    internal val diagnosticTouchPage get() = touchPage
+    /** The achievement the finger was on last ([HitAchievement] or [HitCustom] where it is drawn): its box shows. */
+    private var touchHit: Any? = null
+    internal val diagnosticTouchHit get() = when (val h = touchHit) { is HitAchievement -> h.achievement.id; is HitCustom -> h.ach.nameId; else -> null }
+    /** The ship arrows work: set as the screen opens. */
+    private var touchArrows = false
+    /** The finger on the block while it is down, else -1. */
+    private var pointerX = -1
+    private var pointerY = -1
+    /** Where the page's content was last drawn on the block. */
+    private var contentDx = 0
+    private var contentDy = 0
+
+    init {
+        if (touch) {
+            // On opening the arrows work when a ship other than the Kestrel has the layout shown when the screen last
+            // closed; the ship of a score just made (else the first) shows in layout A; from game over the statistics
+            // page opens, from the menu a ship's best.
+            touchArrows = if (hs) canCycle else families.any { it.ships.first() != "PLAYER_SHIP_HARD" &&
+                it.ships.getOrNull(touchLastLayout)?.let(::available) == true }
+            if (profile.browserNewTopIndex != -1 || profile.browserNewShipIndex != -1)
+                families.indexOfFirst { f -> f.ships.any { it == profile.browserNewScoreShip } }.takeIf { it >= 0 }?.let { familyIndex = it }
+            setLayout(0)
+            setTouchPage(if (previous != null) 3 else 0)
+        }
+    }
+
+    private fun touchOrder(list: List<ShipFamily>) = list.sortedBy { TOUCH_ORDER.indexOf(it.ships.first()) }
+    private fun setLayout(layout: Int) { layoutIndex = layout; touchLastLayout = layout }
+    private fun setTouchPage(page: Int) {
+        touchPage = page
+        if (page < 2) shipBest = page == 0 else achievements = page == 2
+    }
+
+    private fun touchUpdate(container: GameContainer, delta: Float) {
+        // A finger only lights what it is on while it is down.
+        val down = TouchRouter.fingerDown || container.input.isMouseButtonDown(Input.MOUSE_LEFT_BUTTON)
+        pointerX = if (down && !shipList) mouseX - TouchMode.hudX else -1
+        pointerY = if (down && !shipList) mouseY else -1
+        listHost?.let { it.mousePos.x = if (down) mouseX - TouchMode.hudX else -10000; it.mousePos.y = if (down) mouseY else -10000 }
+        if (shipList) nativeList?.update()
+        (content.sounds as? RealSoundManager)?.let { it.updateLoopedSounds(true); it.updateMusic(delta) }
+    }
+
+    /** Every move of the finger shows the box of the achievement under it, or none. */
+    override fun mouseMoved(oldx: Int, oldy: Int, newx: Int, newy: Int) {
+        if (touch && !shipList && TouchRouter.fingerDown) touchHit = touchHitAt(newx - TouchMode.hudX, newy)
+    }
+
+    /** The achievement strictly inside whose 64 px box ([x], [y]) on the block lies, where the last frame drew it. */
+    private fun touchHitAt(x: Int, y: Int): Any? {
+        val cx = x - contentDx
+        val cy = y - contentDy
+        return achievementHits.firstOrNull { cx > it.x && cx < it.x + 64 && cy > it.y && cy < it.y + 64 }
+            ?: customHits.firstOrNull { cx > it.x && cx < it.x + 64 && cy > it.y && cy < it.y + 64 }
+    }
+
+    private fun renderTouch(container: GameContainer, g: Graphics) {
+        if (previous != null) {
+            // From game over the game stays behind, its window at the focus tint (GameOverWindow).
+            val gameOver = previous.shipUI.gameOverWindow
+            gameOver?.hiddenBehindScores = true
+            previous.renderingDeltaTime = 0f
+            previous.render(container, g)
+            gameOver?.hiddenBehindScores = false
+            g.tooltip = null
+        } else {
+            // The menu stays behind at the focus tint.
+            Graphics.tint = PlayerShipUI.FOCUS_TINT
+            if (menuBackground != null) menuBackground.render(container, g)
+            else {
+                val art = img(if (hs) xyz.znix.xftl.hs.render.HsTitleScreen.imagePath("img/main_menus/main_base2.png").removePrefix("img/") else "main_menus/main_base2.png")
+                TouchArt.cover(g, art.width, art.height, container.width, container.height, fromTop = true) { art.draw(0f, 0f) }
+            }
+            Graphics.tint = Colour.white
+        }
+        val list = shipList
+        // Under the ship list the statistics are drawn at a quarter.
+        if (list) Graphics.tint = TOUCH_LIST_TINT
+        g.pushTransform()
+        g.translate(TouchMode.hudX.toFloat(), 0f)
+        try {
+            drawTouchBar(g, touchTabs())
+            val box = touchPageBox(touchPage)
+            if (touchPage < 2) touchPageArt(touchPage)?.draw(box[0], box[1])
+            else content.windowRenderer.render(box[0] + 7, box[1] + 7, 574, 513)
+            if (touchPage == 2 && hsPage == 0) drawTouchAchievementBoxes(g, box)
+            achievementHits.clear(); customHits.clear()
+            when (touchPage) {
+                0 -> { touchContent(g, -29, 36) { drawScores(g) }; drawTouchShipControls(g) }
+                1 -> touchContent(g, 169, 36) { drawScores(g) }
+                2 -> {
+                    touchContent(g, -625, 73) { if (hsPage > 0) { drawHsPageBackground(645, 0); drawHsPage(g) } else drawAchievements(g) }
+                    if (hsAch) touchContent(g, -625, 73, pointer = true) { drawHsPageButtons() }
+                }
+                else -> touchContent(g, -433, 73) { drawStatistics() }
+            }
+            drawTouchInfoBox(box[1])
+            drawTouchClose(g)
+        } finally {
+            g.popTransform()
+            Graphics.tint = Colour.white
+        }
+        if (list) {
+            g.pushTransform()
+            g.translate(TouchMode.hudX.toFloat(), 0f)
+            nativeList?.draw(container, g)
+            g.popTransform()
+        }
+    }
+
+    /**
+     * Draws the desktop content [dx], [dy] along. Its hover test sees the pointer in the middle of the achievement
+     * touched last (drawn lit, also under the ship list), or the finger itself with [pointer].
+     */
+    private inline fun touchContent(g: Graphics, dx: Int, dy: Int, pointer: Boolean = false, draw: () -> Unit) {
+        contentDx = dx
+        contentDy = dy
+        val mx = mouseX
+        val my = mouseY
+        val list = shipList
+        if (pointer) {
+            mouseX = if (pointerX < 0) -10000 else pointerX - dx
+            mouseY = if (pointerY < 0) -10000 else pointerY - dy
+        } else {
+            val at = when (val h = touchHit) { is HitAchievement -> h.x to h.y; is HitCustom -> h.x to h.y; else -> null }
+            mouseX = at?.first?.plus(32) ?: -10000
+            mouseY = at?.second?.plus(32) ?: -10000
+            shipList = false
+        }
+        g.pushTransform()
+        g.translate(dx.toFloat(), dy.toFloat())
+        try { draw() } finally { g.popTransform(); mouseX = mx; mouseY = my; shipList = list }
+    }
+
+    private class TouchTabs(val font: Int, val x: IntArray, val width: IntArray)
+
+    /**
+     * The tabs, laid out each frame: each label's width + 6 in font 64 (63, then 62, while together they are 960 or
+     * more), the room left of 959 shared out a quarter, a quarter, then the rest in halves, from x 10 with 15 between.
+     */
+    private fun touchTabs(): TouchTabs {
+        val labels = TOUCH_TABS.map(::label)
+        var font = 64
+        var w = labels.map { nf(font).measure(it) + 6 }
+        while (w.sum() >= 960 && font > 62) {
+            font--
+            w = labels.map { nf(font).measure(it) + 6 }
+        }
+        val r = 959 - w.sum()
+        val rest = r - r / 2
+        val gaps = intArrayOf(r / 4, r / 2 - r / 4, rest / 2, rest - rest / 2)
+        val xs = IntArray(4)
+        val ws = IntArray(4)
+        var x = 10
+        for (i in 0 until 4) {
+            xs[i] = x
+            ws[i] = w[i] + gaps[i]
+            x += ws[i] + 15
+        }
+        return TouchTabs(font, xs, ws)
+    }
+    internal val diagnosticTouchTabs get() = touchTabs().let { t -> "font ${t.font} " + (0 until 4).joinToString { "${t.x[it]}+${t.width[it]}" } }
+
+    /**
+     * score_upperbar behind the tabs: its left 15 columns, then for each tab its column (c - 11) stretched from 5 px
+     * into the tab to 5 px before its end, and the 25 columns from c - 10 (15 for the last tab) from there; each tab a
+     * button 42 high at y 10 with corners 5.
+     */
+    private fun drawTouchBar(g: Graphics, tabs: TouchTabs) {
+        val bar = hsImg("ipad/scoreUI/score_upperbar.png")
+        val h = bar?.height?.toFloat() ?: 0f
+        if (bar != null) TouchArt.piece(bar, 0f, 0f, 15f, h, 0f, 0f, 15f, h)
+        for (i in 0 until 4) {
+            val x = tabs.x[i]
+            val w = tabs.width[i]
+            val c = TOUCH_BAR_COLUMNS[i]
+            val n = if (i == 3) 15 else 25
+            if (bar != null) {
+                TouchArt.piece(bar, x + 5f, 0f, x + w - 5f, h, c - 11f, 0f, c - 10f, h)
+                TouchArt.piece(bar, x + w - 5f, 0f, x + w - 5f + n, h, c - 10f, 0f, c - 10f + n, h)
+            }
+            val r = intArrayOf(x, 10, w, 42)
+            touchButton(g, r, 5, tabs.font, label(TOUCH_TABS[i]), if (pointerIn(r)) TouchColour.SELECTED else TouchColour.ACTIVE)
+        }
+    }
+
+    /** The page's art (a ship's best, the top scores): the other pages have a window frame. */
+    private fun touchPageArt(page: Int) = when (page) {
+        0 -> hsImg("ipad/scoreUI/score_main_shipbest.png")
+        1 -> hsImg("ipad/scoreUI/score_main_topscores.png")
+        else -> null
+    }
+
+    /** The page's box: its art or 588 x 527 (a frame 7 px in), right edge at 614 (pages 0 and 2) or centred on 512; centred on y 416. */
+    private fun touchPageBox(page: Int): IntArray {
+        val art = touchPageArt(page)
+        val w = if (page < 2) art?.width ?: 1 else 588
+        val h = if (page < 2) art?.height ?: 1 else 527
+        return intArrayOf(if (page == 0 || page == 2) 614 - w else 512 - w / 2, 416 - h / 2)
+    }
+    internal val diagnosticTouchPageBox get() = touchPageBox(touchPage).joinToString(",")
+
+    /** The achievements' three rows: 536 x 92 boxes 26 in and 69 down, 170 apart, black at 0.75 with a 4 px edge. */
+    private fun drawTouchAchievementBoxes(g: Graphics, box: IntArray) {
+        for (i in 0 until 3) {
+            val x = box[0] + 26
+            val y = box[1] + 69 + 170 * i
+            g.colour = Colour(0f, 0f, 0f, 0.75f)
+            g.fillRect(x, y, 536, 92)
+            g.colour = TOUCH_BOX_OUTLINE
+            g.fillRect(x, y, 536, 4)
+            g.fillRect(x, y + 88, 536, 4)
+            g.fillRect(x, y + 4, 4, 84)
+            g.fillRect(x + 532, y + 4, 4, 84)
+        }
+    }
+
+    private enum class TouchColour { INACTIVE, ACTIVE, SELECTED }
+
+    /** A text button: the box with corners [chamfer] in its state's colour and its label in [font]. */
+    private fun touchButton(g: Graphics, r: IntArray, chamfer: Int, font: Int, text: String, state: TouchColour) {
+        val colours = xyz.znix.xftl.hs.render.HsColors
+        g.colour = when (state) {
+            TouchColour.INACTIVE -> colours.tbInactive()
+            TouchColour.ACTIVE -> colours.tbActive()
+            TouchColour.SELECTED -> colours.tbSelected()
+        }
+        Buttons.drawChamfer(g, r[0], r[1], r[2], r[3], chamfer)
+        nf(font).printButtonLabel(r[0], r[1], r[2], r[3], text, colours.tbText())
+    }
+
+    /** The finger is down strictly inside [r] (x, y, w, h on the block). */
+    private fun pointerIn(r: IntArray) = pointerX > r[0] && pointerX < r[0] + r[2] && pointerY > r[1] && pointerY < r[1] + r[3]
+    private fun inside(x: Int, y: Int, r: IntArray) = x > r[0] && x < r[0] + r[2] && y > r[1] && y < r[1] + r[3]
+
+    /**
+     * A ship's controls, from the point (112, 193): LIST (font 62, label + 6 wide, 28 high, corners 3) centred on it with
+     * the arrows (button_arrow, the right one mirrored) 5 px either side; the layouts 46 x 44 (font 63, corners 7) at
+     * (211, 185), 49 apart.
+     */
+    private fun touchControlRects(): List<Pair<ShipBestControl, IntArray>> {
+        val arrow = img("customizeUI/button_arrow_on.png")
+        val lw = nf(62).measure(listLabel) + 6
+        val left = 112 - lw / 2 - 37
+        val listX = left + arrow.width + 5
+        return listOf(
+            ShipBestControl.PREVIOUS to intArrayOf(left, 193, arrow.width, arrow.height),
+            ShipBestControl.LIST to intArrayOf(listX, 193, lw, 28),
+            ShipBestControl.NEXT to intArrayOf(listX + lw + 5, 193, arrow.width, arrow.height),
+            ShipBestControl.A to intArrayOf(211, 185, 46, 44),
+            ShipBestControl.B to intArrayOf(260, 185, 46, 44),
+            ShipBestControl.C to intArrayOf(309, 185, 46, 44))
+    }
+    internal val diagnosticTouchControls get() = touchControlRects().joinToString { (c, r) -> "$c ${r.joinToString(",")} ${touchControlActive(c)}" }
+
+    private fun layoutAvailable(i: Int) = currentFamily.ships.getOrNull(i)?.let(::available) == true
+
+    /** The arrows as the screen opened; a layout while not shown (B and C when the ship has them). */
+    private fun touchControlActive(control: ShipBestControl) = when (control) {
+        ShipBestControl.PREVIOUS, ShipBestControl.NEXT -> touchArrows
+        ShipBestControl.LIST -> true
+        ShipBestControl.A -> layoutIndex != 0
+        else -> (control.ordinal - 3).let { layoutAvailable(it) && layoutIndex != it }
+    }
+
+    private fun drawTouchShipControls(g: Graphics) {
+        for ((control, r) in touchControlRects()) {
+            val active = touchControlActive(control)
+            when (control) {
+                ShipBestControl.PREVIOUS, ShipBestControl.NEXT -> {
+                    val art = img("customizeUI/button_arrow_${if (!active) "off" else if (pointerIn(r)) "select2" else "on"}.png")
+                    if (control == ShipBestControl.NEXT) {
+                        g.pushTransform(); g.translate((r[0] + art.width).toFloat(), r[1].toFloat()); g.scale(-1f, 1f)
+                        art.draw(0, 0)
+                        g.popTransform()
+                    } else art.draw(r[0], r[1])
+                }
+                ShipBestControl.LIST -> touchButton(g, r, 3, 62, listLabel, if (pointerIn(r)) TouchColour.SELECTED else TouchColour.ACTIVE)
+                else -> {
+                    val i = control.ordinal - 3
+                    // The layout shown keeps its lit colour though it does not take a tap.
+                    val shown = i == layoutIndex && (i == 0 || layoutAvailable(i))
+                    val state = when {
+                        shown -> TouchColour.SELECTED
+                        !active -> TouchColour.INACTIVE
+                        pointerIn(r) -> TouchColour.SELECTED
+                        else -> TouchColour.ACTIVE
+                    }
+                    touchButton(g, r, 7, 63, label("typebutton_${'a' + i}"), state)
+                }
+            }
+        }
+    }
+
+    /** CLOSE: 138 x 46 at (861, 694) with corners 8 in font 64, widened leftwards to its label + 8 when that is wider. */
+    private fun touchCloseRect(): IntArray {
+        val w = maxOf(138, nf(64).measure(label("button_close")) + 8)
+        return intArrayOf(999 - w, 694, w, 46)
+    }
+
+    /** CLOSE takes a finger in (846, 679) 168 x 76 until a longer label widens it; then in the button. */
+    private fun touchCloseHit() = touchCloseRect().let { if (it[2] == 138) intArrayOf(846, 679, 168, 76) else it }
+    internal val diagnosticTouchClose get() = touchCloseRect().joinToString(",") + " / " + touchCloseHit().joinToString(",")
+
+    private fun drawTouchClose(g: Graphics) {
+        val r = touchCloseRect()
+        hsImg("scoreUI/score_close_box.png")?.let { TouchArt.baseImage(it, r[0] - 15, r[1] - 15, r[2] - 138) }
+        touchButton(g, r, 8, 64, label("button_close"), if (pointerIn(touchCloseHit())) TouchColour.SELECTED else TouchColour.ACTIVE)
+    }
+
+    private val touchHost: xyz.znix.xftl.hangar.SelectShipState
+        get() = listHost ?: xyz.znix.xftl.hangar.SelectShipState(content.datafile, main).also { listHost = it }
+    private val touchInfoPanel by lazy { InfoPanel(touchHost) }
+
+    /** The touched achievement's name and text (+ " \n\n" and the difficulty it was won on, if it has difficulties). */
+    private fun touchInfoText(): Pair<String, String>? = when (val h = touchHit) {
+        is HitAchievement -> {
+            val a = h.achievement
+            val earned = profile.getAchievement(a)
+            val difficulty = if (earned != null && a.isMultiDifficulty) " \n\n" + content.translator["ach_" + earned.difficulty.name.lowercase()] else ""
+            content.translator[a.name] to content.translator[a.desc] + difficulty
+        }
+        is HitCustom -> {
+            val a = h.ach
+            val difficulty = if (a.unlocked && a.multiDifficulty) " \n\n" + content.translator["ach_" + listOf("easy", "normal", "hard").getOrElse(a.difficulty) { "easy" }] else ""
+            val progress = if (!a.unlocked && a.progressMax > 0) "\n\n${a.progress}/${a.progressMax}" else ""
+            (a.shownName?.get(content.translator) ?: a.nameId) to (a.shownDescription?.get(content.translator) ?: "") + progress + difficulty
+        }
+        else -> null
+    }
+    internal val diagnosticTouchInfo get() = touchInfoText()?.let { "${it.first}|${it.second}" }
+
+    /** The box at (631, the page box's top - 47), 368 x 150: its frame 7 px in and 74 px down, 136 high. */
+    private fun touchInfoPlace(boxY: Int) = xyz.znix.xftl.math.ConstPoint(631 + 7, boxY - 47 + 74)
+    internal val diagnosticTouchInfoPlace get() = touchInfoPlace(touchPageBox(touchPage)[1]).let { "${it.x},${it.y}" }
+
+    private fun drawTouchInfoBox(boxY: Int) {
+        val (title, body) = touchInfoText() ?: return
+        val panel = touchInfoPanel
+        panel.frame()
+        panel.position = touchInfoPlace(boxY)
+        panel.customWidth = 368
+        try {
+            panel.drawDescriptionBox(xyz.znix.xftl.GameText.literal(title), xyz.znix.xftl.GameText.literal(body), null, emptyList(), 150 - 14)
+        } finally {
+            panel.customWidth = null
+        }
+    }
+
+    /** What a finger lifted at ([x], [y]) on the block taps: CLOSE, a tab, a ship's control, a page arrow, the list's. */
+    private fun touchLiftTarget(x: Int, y: Int): Any? {
+        if (shipList) return nativeList?.liftTarget(x, y)
+        if (inside(x, y, touchCloseHit())) return "close"
+        val tabs = touchTabs()
+        for (i in 0 until 4) if (inside(x, y, intArrayOf(tabs.x[i], 10, tabs.width[i], 42))) return listOf("tab", i)
+        if (touchPage == 0) for ((control, r) in touchControlRects()) if (touchControlActive(control) && inside(x, y, r)) return control
+        if (touchPage == 2) hsPageButtonAt(x + 625, y - 73)?.let { return listOf("page", it) }
+        return null
+    }
+
+    /** Nothing but those takes a finger: one that comes down elsewhere only points (and shows what it is on). */
+    override fun pointsAt(x: Int, y: Int): Boolean = touch && !shipList && liftTarget(x, y) == null
+
+    private fun touchPressed(x: Int, y: Int) {
+        if (shipList) {
+            listHost?.let { it.mousePos.x = x; it.mousePos.y = y }
+            nativeList?.mouseClicked(Input.MOUSE_LEFT_BUTTON, x, y)
+            return
+        }
+        val target = touchLiftTarget(x, y)
+        // Every touch clears the achievement shown (a button is never on one).
+        touchHit = if (target == null) touchHitAt(x, y) else null
+        when (target) {
+            "close" -> close()
+            is List<*> -> if (target[0] == "tab") setTouchPage(target[1] as Int) else {
+                val t = xyz.znix.xftl.hs.ship.HsAchievements
+                hsPage = if ((target[1] as Int) < 0) t.prevPage(hsPage) else t.nextPage(hsPage)
+            }
+            ShipBestControl.PREVIOUS -> touchStep(-1)
+            ShipBestControl.NEXT -> touchStep(1)
+            ShipBestControl.LIST -> touchOpenShipList()
+            is ShipBestControl -> setLayout(target.ordinal - 3)
+        }
+    }
+
+    /** The arrows: the next ship that way (wrapping) that has the layout shown; the layout stays. */
+    private fun touchStep(step: Int) {
+        var i = familyIndex
+        for (n in families.indices) {
+            i = (i + step + families.size) % families.size
+            if (families[i].ships.getOrNull(layoutIndex)?.let(::available) == true) {
+                familyIndex = i
+                return
+            }
+        }
+    }
+
+    /** LIST: the touch ship list opens on this ship; its Accept shows the ship picked in the layout its tab shows. */
+    private fun touchOpenShipList() {
+        val host = touchHost
+        host.ships.firstOrNull { it.name == ship }?.let { host.previewShip(it) }
+        val list = nativeList ?: xyz.znix.xftl.hangar.ShipList(host, true) { picked ->
+            shipList = false
+            if (picked != null) touchPick(picked.name, nativeList?.shownLayout ?: layoutIndex)
+        }.also { it.dimsScreen = false; nativeList = it }
+        shipList = true
+        list.open()
+    }
+
+    private fun touchPick(shipId: String, layout: Int) {
+        val family = families.indexOfFirst { shipId in it.ships }
+        if (family < 0) return
+        familyIndex = family
+        setLayout(if (layout < currentFamily.ships.size) layout else currentFamily.ships.indexOf(shipId))
+    }
+
+    private companion object {
+        /** The touch game's order of the ships, which its arrows step through. */
+        val TOUCH_ORDER = listOf("PLAYER_SHIP_HARD", "PLAYER_SHIP_STEALTH", "PLAYER_SHIP_MANTIS", "PLAYER_SHIP_CIRCLE",
+            "PLAYER_SHIP_FED", "PLAYER_SHIP_JELLY", "PLAYER_SHIP_ROCK", "PLAYER_SHIP_ENERGY", "PLAYER_SHIP_CRYSTAL",
+            "PLAYER_SHIP_ANAEROBIC")
+        val TOUCH_TABS = listOf("stats_shipbest", "stats_topscores", "stats_achievements", "stats_stats")
+        /** score_upperbar's column at the end of each tab's art. */
+        val TOUCH_BAR_COLUMNS = intArrayOf(238, 515, 863, 1019)
+        val TOUCH_BOX_OUTLINE = Colour(235, 245, 229)
+        val TOUCH_LIST_TINT = Colour(0.25f, 0.25f, 0.25f, 1f)
+        /** The layout shown when the screen last closed (the arrows' rule reads it as the screen opens). */
+        var touchLastLayout = 0
+        /** The ship table 0x914ce0 by ship id (its static set-up 0x8673e0). */
+        val SHIP_IDS = listOf("PLAYER_SHIP_HARD", "PLAYER_SHIP_STEALTH", "PLAYER_SHIP_MANTIS", "PLAYER_SHIP_CIRCLE",
+            "PLAYER_SHIP_FED", "PLAYER_SHIP_JELLY", "PLAYER_SHIP_ROCK", "PLAYER_SHIP_ENERGY", "PLAYER_SHIP_CRYSTAL",
+            "PLAYER_SHIP_ANAEROBIC")
     }
 }

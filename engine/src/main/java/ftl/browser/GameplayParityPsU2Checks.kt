@@ -75,8 +75,9 @@ internal object GameplayParityPsU2Checks {
             name(true, 4, 3, false, 0) to "drone1",
         )
         for ((got, want) in cases) check(got == want) { "Armament hotkey $got, expected $want" }
-        check(number(true, 6, 2, false, 0) == 7 && number(true, 2, 8, false, 0) == 3 && number(true, 4, 3, false, 1) == 2 &&
-                number(false, 4, 3, false, 1) == 2) { "Armament box numbers" }
+        // DroneControl::OnLoop (1.6.14 0x54f070): the drone boxes are 5, 6, 7 unless the hook renumbers them.
+        check(number(true, 6, 2, false, 0) == 7 && number(true, 2, 8, false, 0) == 3 && number(true, 4, 3, false, 1) == 6 &&
+                number(false, 4, 3, false, 1) == 6 && number(false, 4, 3, true, 3) == 4) { "Armament box numbers" }
         return "armament hotkeys past four weapons as Hyperspace"
     }
 
@@ -128,17 +129,21 @@ internal object GameplayParityPsU2Checks {
         check(state.enemy != null && state.enemy !== before && state.isEnemyHostile) { "LOAD $autoName 2 gave no new hostile ship" }
         val profile = main.profile
         // Hyperspace's ScoreKeeper::UnlockShip hook (Seeds.cpp) unlocks nothing in a seeded run unless allowed
-        if (!xyz.znix.xftl.hs.HS.active || xyz.znix.xftl.hs.ship.HsShipUnlocks.unlocksAllowed()) for (ship in listOf("PLAYER_SHIP_CIRCLE_2", "PLAYER_SHIP_FED_3")) {
-            profile.deleteLayoutUnlock(ship)
+        // SHIP <name>: GetShipId reads the name as typed, and RunCommand (0x5302e0-0x530306) passes only its ship id on:
+        // ScoreKeeper::UnlockShip(id, 0, ...) unlocks layout A whatever _2/_3 says (as in the original)
+        val engi = "PLAYER_SHIP_CIRCLE"
+        if (!xyz.znix.xftl.hs.HS.active || xyz.znix.xftl.hs.ship.HsShipUnlocks.unlocksAllowed()) for (ship in listOf(engi, engi + "_2", engi + "_3")) {
+            for (layout in listOf(engi, engi + "_2", engi + "_3")) profile.deleteLayoutUnlock(layout)
             HsConsole.run(state, "SHIP " + ship.lowercase())
-            check(!profile.isVanillaShipUnlocked(ship)) { "SHIP took $ship in lower case" }
+            check(!profile.isVanillaShipUnlocked(engi)) { "SHIP took $ship in lower case" }
             HsConsole.run(state, "SHIP $ship")
-            check(profile.isVanillaShipUnlocked(ship)) { "SHIP $ship did not unlock it" }
+            val unlocked = listOf(engi, engi + "_2", engi + "_3").filter { profile.isVanillaShipUnlocked(it) }
+            check(unlocked == listOf(engi)) { "SHIP $ship unlocked $unlocked; the original unlocks layout A only" }
         }
         profile.deleteLayoutUnlock("PLAYER_SHIP_CRYSTAL_3")
         HsConsole.run(state, "SHIP PLAYER_SHIP_CRYSTAL_3")
         check(!profile.isVanillaShipUnlocked("PLAYER_SHIP_CRYSTAL_3")) { "SHIP unlocked a Crystal C" }
-        return "FUEL floor, LANG codes, LOAD, SHIP <layout>"
+        return "FUEL floor, LANG codes, LOAD, SHIP <ship> (layout A)"
     }
 
     private fun press(main: MainGame, container: GameContainer, key: Int, shift: Boolean = false) {

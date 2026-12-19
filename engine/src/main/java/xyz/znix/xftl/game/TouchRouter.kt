@@ -5,14 +5,16 @@ package xyz.znix.xftl.game
  * it and also sees later fingers; screens without touch controls of their own take it as the left mouse button, as the
  * windows inside flight do.
  *
- * A finger is a tap, not a mouse press, on a screen's buttons: a button acts when the finger lifts, and only when it
- * lifts on the button it went down on, as the original's touch buttons do (each button keeps the finger that came down
- * inside it, and clicks when that finger lifts inside it; any other finger, or a lift outside it, does nothing). The
- * screens here act on the mouse's press, as the original does with the mouse, so a finger that comes down on a button
- * ([LiftTargets]) only moves the mouse there (the button lights up) until it lifts; lifted on that same button, the
- * whole click goes there at once, the press and, after a step of the game, the release, both to the screen that took
- * the press (HostInput), so what the click closes or opens never gets any part of it. Away from buttons the finger is
- * the mouse from the start: sliders, drags, the map, crew moved between boxes.
+ * A finger is a tap, not a mouse press, on a screen's buttons: a button acts when the finger lifts on it, as the
+ * original's touch buttons do (a screen hands each event of its finger to every button; a button lights up while the
+ * finger is inside it and clicks when the finger lifts inside it, wherever it came down). The screens here act on the
+ * mouse's press, as the original does with the mouse, so a finger that comes down on a button ([LiftTargets]) only
+ * moves the mouse (the button under it lights up) until it lifts; lifted on a button, that one or another, the whole
+ * click goes there at once, the press and, after a step of the game, the release, both to the screen that took the
+ * press (HostInput), so what the click closes or opens never gets any part of it. Away from buttons the finger is the
+ * mouse from the start (sliders, drags, the map, crew moved between boxes: what it came down on keeps it), unless the
+ * screen says nothing there takes a press ([Bare]); then it only points too, and its lift on a button
+ * taps it.
  *
  * The mouse's left button on Android is a finger too ([MOUSE_ID]), for the touch HUD; on the screens it stays a mouse
  * and presses at once, as on the desktop.
@@ -47,12 +49,27 @@ object TouchRouter {
         fun liftTarget(x: Int, y: Int): Any?
     }
 
+    /** A screen with places that take a finger sliding onto them (the options' volume bars). */
+    fun interface Grabs {
+        /** True where a finger that came down elsewhere is taken as a press when it slides onto ([x], [y]). */
+        fun grabsAt(x: Int, y: Int): Boolean
+    }
+
+    /** A screen whose empty places take no press ([LiftTargets] screens may say so). */
+    fun interface Bare {
+        /** True where no button is and nothing takes a press ([x], [y]): a finger that comes down there only points. */
+        fun pointsAt(x: Int, y: Int): Boolean
+    }
+
     private var primary = -1
     private var toHud = false
     private var leaving: Mouse? = null
 
     /** The button the finger came down on, while it waits for the lift; null when the finger is the mouse. */
     private var tapTarget: Any? = null
+
+    /** The finger came down where nothing takes a press ([Bare]): it only points until it lifts. */
+    private var pointing = false
 
     /** A tap's release, waiting for the game to step over its press: x, y. */
     private var tapRelease: IntArray? = null
@@ -134,17 +151,27 @@ object TouchRouter {
                 leaving = null
                 mouse.event(x, y, 0, 0)
                 tapTarget = buttons?.liftTarget(x, y)
-                if (tapTarget == null) mouse.event(x, y, 1, 0)
+                pointing = tapTarget == null && (buttons as? Bare)?.pointsAt(x, y) == true
+                if (tapTarget == null && !pointing) mouse.event(x, y, 1, 0)
             }
-            MOVE -> mouse.event(x, y, 0, 0)
+            MOVE -> {
+                mouse.event(x, y, 0, 0)
+                // A finger waiting to tap that slides onto a place that takes it presses there; the tap is off.
+                if ((tapTarget != null || pointing) && (buttons as? Grabs)?.grabsAt(x, y) == true) {
+                    tapTarget = null
+                    pointing = false
+                    mouse.event(x, y, 1, 0)
+                }
+            }
             UP -> {
                 fingerDown = false
-                val target = tapTarget
+                val tapping = tapTarget != null || pointing
                 tapTarget = null
-                if (target == null) {
+                pointing = false
+                if (!tapping) {
                     mouse.event(x, y, 2, 0)
                     leaving = mouse
-                } else if (buttons != null && buttons.liftTarget(x, y) == target) {
+                } else if (buttons != null && buttons.liftTarget(x, y) != null) {
                     mouse.event(x, y, 0, 0)
                     mouse.event(x, y, 1, 0)
                     tapRelease = intArrayOf(x, y)
@@ -154,8 +181,9 @@ object TouchRouter {
             // The system took the finger back: a release away from everything presses nothing.
             CANCEL -> {
                 fingerDown = false
-                val tapped = tapTarget != null
+                val tapped = tapTarget != null || pointing
                 tapTarget = null
+                pointing = false
                 mouse.event(-1, -1, 0, 0)
                 if (!tapped) mouse.event(-1, -1, 2, 0)
             }

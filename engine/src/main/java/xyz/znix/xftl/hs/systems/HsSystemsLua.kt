@@ -54,11 +54,15 @@ object HsSystemsLua {
         }
     }
 
-    /** ShipSystem::GetEffectivePower: every bar the system runs on (reactor, battery, bonus; manned subsystems +1). */
+    /**
+     * ShipSystem::GetEffectivePower (1.6.14 0x63b750): every bar the system runs on (reactor, battery, bonus), plus
+     * bLevelBoostable (+0x1ad) for a system with iActiveManned >= 1, bBoostable and full health: the manned sensors and
+     * doors, or a script's flag on a powered system (as in Hyperspace, where manned engines on two bars count as three).
+     */
     @JvmStatic
     fun effectivePower(s: AbstractSystem): Int = when (s) {
         // ShipSystem::GetEffectivePower adds the battery field, which a Lua ForceBatteryPower writes directly.
-        is MainSystem -> s.powerSupplied + (s.hsLuaBatteryPower?.let { it - s.sharedPowerInUse } ?: 0) + luaBonus(s)
+        is MainSystem -> s.powerSupplied + (s.hsLuaBatteryPower?.let { it - s.sharedPowerInUse } ?: 0) + luaBonus(s) + s.levelBoostBar()
         is SubSystem -> s.effectivePower + luaBonus(s)
         else -> 0
     }
@@ -97,26 +101,41 @@ object HsSystemsLua {
         return max(0, m)
     }
 
-    /**
-     * SET_BONUS_POWER(system, amount) -> (Chain, amount) at ShipSystem::SetBonusPower: the scripts change the bonus
-     * power [amount] (the Zoltan bars); a PREEMPT keeps the bonus the system had ([previous]).
-     */
-    /** The system a Lua SetBonusPower call is applying (its power update runs SET_BONUS_POWER for that one only). */
-    @JvmField var luaBonusCall: MainSystem? = null
+    /** A script listens to SET_BONUS_POWER. */
+    @JvmStatic val bonusEvent: Boolean get() = HsLua.hasInt[A.EV_SET_BONUS_POWER]
 
+    /**
+     * Hyperspace's ShipSystem/WeaponSystem/DroneSystem::SetBonusPower hooks (Misc.cpp): SET_BONUS_POWER(system, amount)
+     * -> (Chain, amount); a number left on top is the amount (cut to an int), and a PREEMPT skips the original's
+     * SetBonusPower (null here). No clamp: a negative amount goes on (the engine's power counts it as none).
+     */
     @JvmStatic
-    fun setBonusPower(s: MainSystem, amount: Int, previous: Int): Int {
-        if (!HsLua.hasInt[A.EV_SET_BONUS_POWER]) return amount
-        // a script's SetBonusPower is ShipSystem::SetBonusPower on that system alone: the others keep their bonus
-        // (in Hyperspace the weapons keep their bar)
-        luaBonusCall?.let { if (it !== s) return previous }
+    fun fireBonus(s: xyz.znix.xftl.AbstractSystem, amount: Int): Int? {
         ret.obj(s, A.T_ShipSystem)
         LuaJs.pushinteger(amount.toDouble())
         val preempt = LuaJs.fireChain(A.EV_SET_BONUS_POWER, 2, 1)
         var r = amount
         if (LuaJs.isnumber(-1)) r = LuaJs.tonumber(-1).toInt()
         LuaJs.pop(2)
-        return if (preempt) previous else max(0, r)
+        return if (preempt) null else r
+    }
+
+    /**
+     * Hyperspace's ShipManager::OnLoop hook (CustomCrew.cpp), before the original's loop: every system of vSystemList in
+     * its order, the subsystems and a system a second AddSystem displaced too, gets SetBonusPower with its room's crew
+     * bonus, so SET_BONUS_POWER runs once per system per loop (natively, in vSystemList order each
+     * frame, a second artillery system included); the original's own SetBonusPower calls in its loop are
+     * blocked. A main system keeps the result until the next loop ([MainSystem.hsLoopBonus]); a PREEMPT leaves the bonus
+     * it had (none before the first).
+     */
+    @JvmStatic
+    fun loopBonusPower(ship: xyz.znix.xftl.Ship) {
+        if (!HS.luaActive || !bonusEvent) return
+        for (s in xyz.znix.xftl.hs.lua.HsShipLuaState.systemList(ship).toTypedArray()) {
+            val amount = s.room?.let { xyz.znix.xftl.crew.ZoltanEnergySource.roomPower(it) } ?: 0
+            val r = fireBonus(s, amount)
+            if (s is MainSystem) s.hsLoopBonus = r ?: s.hsLoopBonus ?: 0
+        }
     }
 
     /** OxygenSystem::oxygenLevels: the rooms' oxygen in percent, writable (unclamped). */
@@ -146,7 +165,10 @@ object HsSystemsLua {
         LuaReg.obj(A.A_ShipSystem_healthState, ObjGet {
             LuaViews.cached(it!!, A.A_ShipSystem_healthState) { o ->
                 val s = o as AbstractSystem
-                // SWIG returns a pointer to the native health pair; a raw write to first does not call AddDamage.
+                // SWIG returns a pointer to the native health pair (Hyperspace 1.23.2 _wrap_ShipSystem_healthState_get:
+                // &self->healthState, not owned), so a raw write to first changes the system but does not call AddDamage
+                // or PartialRepair; the power follows at the next ShipManager loop's CheckMaxPower and CheckForRepower
+                // (HsSysExt.commit).
                 IntPairView(A.T_pair_int_int, IGet { s.hsState?.ctorLevel ?: (s.energyLevels - s.damagedEnergyLevels) },
                     ISet {
                         val damaged = s.energyLevels - it
@@ -218,11 +240,16 @@ object HsSystemsLua {
             0
         })
         LuaReg.method(A.M_ShipSystem_IonDamage, LuaMethod { val n = arg.int(2); if (n > 0) sys(arg.obj(1)).dealDamage(0, n); 0 })
+        // ShipSystem::AddDamage (1.6.14 0x63ab30) only lowers healthState.first and clamps iBonusPower: the power over the
+        // new maximum goes at the system's next CheckMaxPower, in the next ship loop (Ship.update), and a repair
+        // (a negative amount) climbs back with that loop's CheckForRepower (HsSysExt.commit). In Hyperspace
+        // the bars are still on in the call, cut a frame on.
         LuaReg.method(A.M_ShipSystem_AddDamage, LuaMethod {
-            sys(arg.obj(1)).addDamage(arg.int(2))
+            sys(arg.obj(1)).addDamage(arg.int(2), false)
             0
         })
-        LuaReg.method(A.M_ShipSystem_CheckMaxPower, LuaMethod { val s = sys(arg.obj(1)); s.hsExt?.checkMaxPower(); s.powerLimitChanged(); 0 })
+        // CustomCrew.cpp's hook sets the loss and calls the original, which only takes power off (0x63b430)
+        LuaReg.method(A.M_ShipSystem_CheckMaxPower, LuaMethod { val s = sys(arg.obj(1)); s.hsExt?.checkMaxPower(false); s.checkMaxPower(); 0 })
         LuaReg.method(A.M_ShipSystem_CheckForRepower, LuaMethod { sys(arg.obj(1)).powerLimitChanged(); 0 })
         LuaReg.method(A.M_ShipSystem_SetHackingLevel, LuaMethod { sys(arg.obj(1)).hsHackLevel = arg.int(2).coerceIn(0, 2); 0 })
         LuaReg.method(A.M_ShipSystem_SetPowerCap, LuaMethod { val n = arg.int(2); sys(arg.obj(1)).scriptedPowerLimit = if (n > 7) null else max(0, n); 0 })

@@ -294,15 +294,16 @@ object LuaAdaptersSweepUi {
         })
         fun frame(f: LuaStruct, dx: Int, dy: Int, ref: Int, parts: Int) {
             val r = LuaStructs.fields(sub(f, A.A_WindowFrame_rect))
-            val wr = windowRenderer() ?: return
             val x = r[0].toInt() + dx; val y = r[1].toInt() + dy; val w = r[2].toInt(); val h = r[3].toInt()
+            // Draw (all three parts): a script's panel or text box, for the touch layout's pointers (TouchPointers)
+            if (parts == 7) xyz.znix.xftl.game.TouchPointers.panel(x.toFloat(), y.toFloat(), w.toFloat(), h.toFloat())
+            val wr = windowRenderer() ?: return
             glState.flush()
             if (parts and 1 != 0) { glState.setStencil(1, ref, ref); wr.drawMask(x, y, w, h); glState.flush(); glState.setStencil(0, 0, 0) }
             if (parts and 2 != 0) { glState.setStencil(2, ref, ref); wr.drawBackground(x, y, w, h); glState.flush(); glState.setStencil(0, 0, 0) }
             if (parts and 4 != 0) { wr.drawOutline(x, y, w, h); glState.flush() }
         }
         val draw = LuaMethod { n ->
-            xyz.znix.xftl.game.TouchPointers.panel()
             when (n) {
                 2 -> frame(arg.obj(1) as LuaStruct, 0, 0, arg.int(2), 7)
                 3 -> frame(arg.obj(1) as LuaStruct, arg.int(2), arg.int(3), 0x80, 7)

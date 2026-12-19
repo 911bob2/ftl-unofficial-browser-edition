@@ -25,8 +25,52 @@ class Graphics {
      */
     var tooltip: ITooltipProvider? = null
 
+    /**
+     * Image draws sample linearly whatever the transform while set: for art the original loads as a linear texture
+     * (the beam aiming line's beam_center.png, see Ship.renderTargetingBeam).
+     */
+    var linearFiltering = false
+
+    /**
+     * Image draws sample nearest whatever the transform while set: the original's pixel images drawn under a scaled
+     * matrix (Ship::OnRenderJump's flash, CSurface::GL_BlitPixelImage 0x5b31a0 inside the jump's zoom; the jump's
+     * scaled scene, InGameState.applyJumpScene). Part of the transform state: popTransform restores the value
+     * pushTransform saw, so a flag set under a pushed transform ends with it.
+     */
+    var nearestFiltering = false
+
+    /**
+     * Whether this frame is the original's 1280 x 720 one, with no cover scale (InGameState sets it each frame; the
+     * touch layout and wide frames clear it).
+     */
+    var nativeFrame = true
+
+    /**
+     * The original samples a scaled image nearest: CSurface::GL_RenderPrimitive (1.6.14 0x5b4cf0) and the blits bind
+     * a texture linear only for a primitive flagged antialiased (GL_SetPrimitiveAntialias 0x5b4cd0, whose only caller
+     * is Ship::OnRenderJump for the player's hull) or under GL_ForceAntialias, which nothing calls. On the 1280 x 720
+     * frame this sets [nearestFiltering] until the matrix is popped; under a cover scale ours keeps linear sampling.
+     */
+    fun nativeNearest() {
+        if (nativeFrame) nearestFiltering = true
+    }
+
+    /** Checks only: told each image draw's texture filter. */
+    var diagnosticFilterLog: ((Image, Int) -> Unit)? = null
+
+    /** Checks only: told each image draw's corners (x, y, x2, y2) before the transform. */
+    var diagnosticDrawLog: ((Image, FloatArray) -> Unit)? = null
+
+    /** Checks only: told each image draw's corners and source corners (x, y, x2, y2, srcX1, srcY1, srcX2, srcY2). */
+    var diagnosticDrawSrcLog: ((Image, FloatArray) -> Unit)? = null
+
+    /** Checks only: told each image draw's colour filter. */
+    var diagnosticTintLog: ((Image, Colour) -> Unit)? = null
+
     // The stack of transforms from pushTransform/popTransform calls.
     private val transformStack = ArrayList<Matrix3f>()
+    // nearestFiltering as each pushTransform found it
+    private val nearestStack = ArrayList<Boolean>()
 
     // The 'live' transform that we're currently rendering with.
     // This is NOT on transformStack until pushTransform is called.
@@ -188,13 +232,13 @@ class Graphics {
 
     /**
      * An image section whose alpha runs from [alphaStart] at its left edge to [alphaEnd] at its right, like a line
-     * drawn with per-vertex colours.
+     * drawn with per-vertex colours; [linear] samples it with linear filtering whatever the transform.
      */
     fun drawImageAlphaRamp(
         image: Image,
         x: Float, y: Float, x2: Float, y2: Float,
         srcX1: Float, srcY1: Float, srcX2: Float, srcY2: Float,
-        colour: Colour, alphaStart: Float, alphaEnd: Float
+        colour: Colour, alphaStart: Float, alphaEnd: Float, linear: Boolean = false
     ) {
         val r = colour.r; val gr = colour.g; val b = colour.b
         imageRenderer.pushVert(x, y, srcX1, srcY1, r, gr, b, alphaStart)
@@ -203,7 +247,7 @@ class Graphics {
         imageRenderer.pushVert(x, y, srcX1, srcY1, r, gr, b, alphaStart)
         imageRenderer.pushVert(x, y2, srcX1, srcY2, r, gr, b, alphaStart)
         imageRenderer.pushVert(x2, y2, srcX2, srcY2, r, gr, b, alphaEnd)
-        imageRenderer.imageFiltering = currentImageFiltering()
+        imageRenderer.imageFiltering = if (linear) GL11.GL_LINEAR else currentImageFiltering()
         imageRenderer.flush(image)
     }
 
@@ -349,10 +393,12 @@ class Graphics {
 
     fun pushTransform() {
         transformStack.add(Matrix3f(transform))
+        nearestStack.add(nearestFiltering)
     }
 
     fun popTransform() {
         transform = transformStack.removeAt(transformStack.size - 1)
+        nearestFiltering = nearestStack.removeAt(nearestStack.size - 1)
     }
 
     @Suppress("ReplaceWithOperatorAssignment")
@@ -444,6 +490,8 @@ class Graphics {
     fun recoverFromAbortedRender() {
         if (clipStack.isNotEmpty()) { clipStack.clear(); applyClip() }
         transformStack.clear()
+        nearestStack.clear()
+        nearestFiltering = false
         loadIdentityMatrix()
     }
 
@@ -557,6 +605,10 @@ class Graphics {
         alpha: Float
     ) {
         imageRenderer.imageFiltering = currentImageFiltering()
+        diagnosticFilterLog?.invoke(image, imageRenderer.imageFiltering)
+        diagnosticDrawLog?.invoke(image, floatArrayOf(x, y, x2, y2))
+        diagnosticDrawSrcLog?.invoke(image, floatArrayOf(x, y, x2, y2, srcX1, srcY1, srcX2, srcY2))
+        diagnosticTintLog?.invoke(image, filter)
         imageRenderer.pushImage(
             x, y, x2, y2,
             srcX1, srcY1, srcX2, srcY2,
@@ -594,6 +646,8 @@ class Graphics {
          * selected crew) is unaffected either way.
          */
         fun currentImageFiltering(): Int {
+            if (CURRENT!!.linearFiltering) return GL11.GL_LINEAR
+            if (CURRENT!!.nearestFiltering) return GL11.GL_NEAREST
             val m = CURRENT!!.transform
             val sx = sqrt(m.m00 * m.m00 + m.m10 * m.m10)
             val sy = sqrt(m.m01 * m.m01 + m.m11 * m.m11)

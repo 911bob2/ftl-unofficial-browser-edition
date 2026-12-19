@@ -96,7 +96,10 @@ object HsReq {
     }
 
     private fun equipCount(game: InGameState, ship: Ship, name: String): Int {
-        ship.systems.firstOrNull { it.codename == name }?.let { return it.energyLevels }
+        // ShipManager::OnLoop (1.6.14 0x4abd40) writes each system's entry from vSystemList in turn (equipList[name] =
+        // powerState.second, 0x469c10), so a name several systems share (artillery) holds the last one's level
+        if (ship.systems.any { it.codename == name })
+            xyz.znix.xftl.hs.lua.HsShipLuaState.systemList(ship).lastOrNull { it.codename == name }?.let { return it.energyLevels }
         if (name == "reactor") return ship.purchasedReactorPower
         var n = ship.hsExtraEquipment[name] ?: 0
         if (ship === game.player) for (crew in game.playerCrew) if (crew.health > 0f && crew.codename == name) n++

@@ -353,7 +353,8 @@ class MindControl(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             resistant.room.ship.showDamageTextAt(ConstPoint(at.x - 20, at.y), "text_resist", Colour(255, 0, 255))
         }
 
-        beginControl(usable.random(ftl.browser.BrowserRandom))
+        // InitiateMindControl (0x62fcc0) and Hyperspace's rewrite: random32() % count, one draw for one crew too.
+        beginControl(ftl.browser.BrowserRandom.pick(usable))
     }
 
     private fun beginControl(crew: LivingCrew) {
@@ -738,7 +739,7 @@ class MindControl(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     }
 
     // Note the mind control button always uses the two-power height
-    private inner class MindControlButton(powerPos: IPoint) : SystemPowerButton(ship.sys, 2, powerPos) {
+    private inner class MindControlButton(powerPos: IPoint) : SystemPowerButton(ship.sys, 2, powerPos), xyz.znix.xftl.game.TouchShieldWarning {
         override val timeRemaining: Float? get() = this@MindControl.timeRemaining
         override val duration: Float get() = this@MindControl.duration
         // ShipManager::OnLoop (0x4abd40, at 0x4acf0e) also sets MindSystem's canUse: intruders aboard, or a target ship with crew.
@@ -752,10 +753,10 @@ class MindControl(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             return target.crew.isNotEmpty()
         }
 
-        private val superShieldWarning = WarningFlasher(
-            game, powerPos + ConstPoint(35, -62),
-            "warning_super_shield_mind",
-            false, colour = GlowColour.WHITE
+        override val superShieldWarning = WarningFlasher.atNative(
+            // MindBox's constructor (1.6.14 0x4b8990): (-9, -74) from the button's corner (powerPos + (17, -69))
+            game, powerPos.x + 17 - 9, powerPos.y - 69 - 74,
+            "warning_super_shield_mind", false, GlowColour.WHITE, true
         )
 
         override val forceHighlight: Boolean
@@ -776,7 +777,7 @@ class MindControl(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             if (!hasIntruders && enemyShip != null && enemyShip.superShield > 0 &&
                 !ship.hasAugment(AugmentBlueprint.ZOLTAN_BYPASS)
             ) {
-                superShieldWarning.startFor(3.5f)
+                superShieldWarning.startFor(WarningFlasher.SUPER_SHIELD_WARNING_TIME)
                 return
             }
 

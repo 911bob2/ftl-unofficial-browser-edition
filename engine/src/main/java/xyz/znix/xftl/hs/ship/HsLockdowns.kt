@@ -12,6 +12,12 @@ import xyz.znix.xftl.rendering.Colour
 
 /** CustomLockdownDefinition: the lockdown a weapon, power or Lua call applies; [defaults] is `defaultLockdown`. */
 object HsLockdowns {
+    /**
+     * CustomLockdownDefinition::currentLockdown (null: the default): the lockdown Ship::LockdownRoom applies when no
+     * weapon's damage is being resolved (a race's death effect lockdown, a power's), set around the DamageArea call.
+     */
+    @JvmField var current: LockdownDefinition? = null
+
     /** CustomLockdownDefinition::defaultLockdown: vanilla's 12 s / 50 hp / white / crystal_1, crystal_2 / dilatable, then `<defaults><customLockdown>`. */
     @JvmStatic
     fun defaults(): LockdownDefinition {

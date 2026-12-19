@@ -604,11 +604,22 @@ object VanillaSaveWriter {
             // path that exists in the dat.
             // Hyperspace: Location::spaceImage carries a changeBackground image list; HS's StarMap::LoadGame
             // passes it to SpaceManager::SwitchBackground.
-            w.string(beacon.hsSpaceImage?.takeIf { xyz.znix.xftl.hs.HS.active } ?: "stars/bg_dullstars2.png")
-            w.string(VERIFIED_SPRITES[beacon.pos.x % VERIFIED_SPRITES.size])
-            w.int(0)
-            w.int(0)
-            w.int(180)
+            // The scene the beacon showed (StarMap::SaveGame writes the Location's backdrop and planet paths under
+            // img/, "NONE" for no planet, and the planet's x, y and rotation; StarMap::LoadGame shows them again).
+            val scene = beacon.scene
+            w.string(beacon.hsSpaceImage?.takeIf { xyz.znix.xftl.hs.HS.active }
+                ?: scene?.backdrop?.removePrefix("img/") ?: "stars/bg_dullstars2.png")
+            if (scene != null) {
+                w.string(scene.planet?.removePrefix("img/") ?: "NONE")
+                w.int(scene.planetX)
+                w.int(scene.planetY)
+                w.int(if (scene.planetTurned) 180 else 0)
+            } else {
+                w.string(VERIFIED_SPRITES[beacon.pos.x % VERIFIED_SPRITES.size])
+                w.int(0)
+                w.int(0)
+                w.int(180)
+            }
         }
 
         w.bool(visited) // seen

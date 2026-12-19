@@ -8,7 +8,15 @@ import xyz.znix.xftl.game.InGameState
 
 /** The room layouts' console glow (data/rooms.xml, FTL's RoomLayout table) and which of its three images a system shows. */
 object ConsoleGlow {
-    class Glow(@JvmField val name: String, @JvmField val x: Int, @JvmField val y: Int, @JvmField val dir: String)
+    class Glow(@JvmField val name: String, @JvmField val x: Int, @JvmField val y: Int, @JvmField val dir: String) {
+        /**
+         * The glow image's turn in degrees: the images are drawn for a console at the top of its room (the lit
+         * screen in their top rows), so ShipSystem's floor image setup (FTLGame.exe 0x641cd0, dir parsed at
+         * 0x640c80: LEFT 3, DOWN 0, RIGHT 1, anything else 2) turns DOWN by 180, RIGHT by 90, LEFT by 270
+         * and leaves UP as drawn.
+         */
+        val angle: Float get() = when (dir) { "RIGHT" -> 90f; "LEFT" -> 270f; "DOWN" -> 180f; else -> 0f }
+    }
 
     private var table: Map<String, Glow>? = null
     private var tableOf: InGameState? = null

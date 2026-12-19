@@ -425,27 +425,421 @@ HSSYS_LOSS = 1
             out += "clonebay jump heal +$pct% (${before} -> ${crew.health})"
         }
 
-        // ShipSystem::IncreasePower(1, true) adds one bar a call (PowerManager::IncreasePower takes the amount as it
-        // is; HS CustomShips.cpp powers enemy shields over 10 levels one bar a call), shields included: an odd total
-        // stays.
+        // ShipSystem::IncreasePower(1) goes to the system's ForceIncreasePower (vtable +0x88), and the shields' own
+        // (1.6.14 0x630940, 1.6.9 0x60afb0) ignores the amount: a whole step, 2 bars from an even total and 1 from an odd
+        // one, all or none (in the original, from an even 2 with 1 bar free it stays on 2, with 3 free 2 -> 4; from an odd 5 + 1
+        // bonus with 2 free -> 6 + 1; ForceIncreasePower(1) 6 + 1 -> 8 + 1). So five calls from 0 of 8 give 8 bars and
+        // the fifth fails. The weapons' (Hyperspace's rewrite) powers the first unpowered weapon and
+        // the drones' (1.6.14 0x637f30) the first drone.
         if (HS.luaActive) run {
             // PLAYER_SHIP_CEL has no shield system: a Kestrel's fight for this one.
             val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
-            val shields = kestrel.player.shields!!
-            kestrel.player.purchasedReactorPower = 25
+            val p = kestrel.player
+            val shields = p.shields!!
+            p.purchasedReactorPower = 25
             shields.energyLevels = 8
             shields.powerLimitChanged()
             repeat(8) { shields.decreasePower() }
             step(kestrel, 2)
             check(shields.powerSupplied == 0) { "shields before: ${shields.powerSupplied}" }
-            lua("hs-systems-incpower", "local s = Hyperspace.ships.player:GetSystem(0); for i = 1, 5 do assert(s:IncreasePower(1, true), 'call ' .. i) end; " +
-                "assert(s.powerState.first == 5, 'bars ' .. s.powerState.first)")
+            lua("hs-systems-incpower", "local s = Hyperspace.ships.player:GetSystem(0); for i = 1, 4 do assert(s:IncreasePower(1, true), 'call ' .. i) end; " +
+                "assert(s.powerState.first == 8, 'bars ' .. s.powerState.first); assert(not s:IncreasePower(1, true), 'fifth call'); " +
+                "assert(s.lastUserPower == 8, 'lastUserPower ' .. s.lastUserPower)")
             step(kestrel, 2)
-            check(shields.powerSupplied == 5 && shields.selectedShieldBars == 2) { "five IncreasePower(1): ${shields.powerSupplied} bars, ${shields.selectedShieldBars} layers" }
-            lua("hs-systems-incpower2", "local s = Hyperspace.ships.player:GetSystem(0); assert(s:IncreasePower(1, true)); assert(s.powerState.first == 6, 'bars ' .. s.powerState.first)")
+            check(shields.powerSupplied == 8 && shields.selectedShieldBars == 4) { "four IncreasePower(1): ${shields.powerSupplied} bars, ${shields.selectedShieldBars} layers" }
+            // from an even 2 with one bar free: refused; from an odd total (a Lua bonus bar) one bar; ForceIncreasePower(1)
+            // from an even total a pair
+            fun freeBars(n: Int) {
+                p.purchasedReactorPower = p.purchasedReactorPower - (p.powerAvailableTypes[ReactorEnergySource] ?: 0) + n
+                p.updateAvailablePower()
+                check((p.powerAvailableTypes[ReactorEnergySource] ?: 0) == n) { "free reactor bars: ${p.powerAvailableTypes[ReactorEnergySource]}, want $n" }
+            }
+            repeat(3) { shields.decreasePower() }
             step(kestrel, 2)
-            check(shields.powerSupplied == 6 && shields.selectedShieldBars == 3) { "sixth IncreasePower(1): ${shields.powerSupplied} bars" }
-            out += "Lua IncreasePower(1) on shields: one bar a call, odd total kept"
+            check(shields.powerSupplied == 2) { "shields on 2: ${shields.powerSupplied}" }
+            freeBars(1)
+            lua("hs-systems-incpower2", "local s = Hyperspace.ships.player:GetSystem(0); assert(not s:IncreasePower(1, false), 'a pair from 2 with one bar free'); " +
+                "assert(s.powerState.first == 2, 'bars ' .. s.powerState.first); s:SetBonusPower(1, 0); assert(s:IncreasePower(1, false), 'one bar from an odd total'); " +
+                "assert(s.powerState.first == 3, 'odd step ' .. s.powerState.first)")
+            freeBars(3)
+            lua("hs-systems-incpower3", "local s = Hyperspace.ships.player:GetSystem(0); assert(s:ForceIncreasePower(1), 'ForceIncreasePower'); " +
+                "assert(s.powerState.first == 5, 'force step ' .. s.powerState.first)")
+            // A script's reactor level write counts at once: set to the bars in use, it leaves no bar free and the
+            // shields' next step is refused; two bars over them leave 2 free.
+            lua("hs-systems-reactorwrite", "local p = Hyperspace.PowerManager.GetPowerManager(0); local s = Hyperspace.ships.player:GetSystem(0); " +
+                "p.currentPower.second = p.currentPower.first; assert(p:GetAvailablePower() == 0, 'free ' .. p:GetAvailablePower()); " +
+                "assert(not s:IncreasePower(1, false), 'a step with no bar free'); p.currentPower.second = p.currentPower.first + 2; " +
+                "assert(p:GetAvailablePower() == 2, 'free ' .. p:GetAvailablePower())")
+            // PowerManager::GetMaxPower (0x647830) = min(iTempPowerCap, second - (iHacked + iTempPowerLoss)) and
+            // GetAvailablePower (0x647820) = second - first, read as they stand: a cap one bar over the bars in use lets
+            // one more bar on and holds the next, and a power loss of 1 takes one bar off the maximum.
+            lua("hs-systems-pmgetters", "local p = Hyperspace.PowerManager.GetPowerManager(0); local e = Hyperspace.ships.player:GetSystem(1); " +
+                "e:ForceDecreasePower(8); p.currentPower.second = p.currentPower.first + 2; p.iTempPowerCap = p.currentPower.first + 1; " +
+                "assert(p:GetMaxPower() == p.currentPower.first + 1, 'cap ' .. p:GetMaxPower()); " +
+                "assert(e:IncreasePower(1, false), 'one bar under the cap'); assert(not e:IncreasePower(1, false), 'the cap holds'); " +
+                "assert(p:GetAvailablePower() == 1, 'available ' .. p:GetAvailablePower()); p.iTempPowerCap = 1000; p.iTempPowerLoss = 1; " +
+                "assert(p:GetMaxPower() == p.currentPower.second - 1, 'loss ' .. p:GetMaxPower()); p.iTempPowerLoss = 0")
+            // A Lua cap written over the used bars counts for the next increase at once too: the shields on 0 bars,
+            // 8 bars free and the cap one bar over the used ones refuse the pair.
+            lua("hs-systems-capwrite", "local p = Hyperspace.PowerManager.GetPowerManager(0); local s = Hyperspace.ships.player:GetSystem(0); " +
+                "s:SetBonusPower(0, 0); s:ForceDecreasePower(8); p.currentPower.second = p.currentPower.first + 8; p.iTempPowerCap = p.currentPower.first + 1; " +
+                "local ok = s:IncreasePower(1, false); local bars = s.powerState.first; p.iTempPowerCap = 1000; " +
+                "assert(not ok and bars == 0, 'a shield pair over the cap: ' .. tostring(ok) .. ', ' .. bars .. ' bars')")
+            out += "Lua IncreasePower(1) on shields: a whole step (2 from even, 1 from odd), all or none; a reactor write counts at once; " +
+                "PowerManager GetMaxPower and GetAvailablePower as they stand"
+            freeBars(6)
+            lua("hs-systems-incweapon", "local w = Hyperspace.ships.player.weaponSystem; w:ForceDecreasePower(8); assert(w.powerState.first == 0, 'weapons ' .. w.powerState.first); " +
+                "assert(w:IncreasePower(1, true)); assert(w.weapons[0].powered, 'first weapon'); assert(w.powerState.first == w.weapons[0].requiredPower, 'bars ' .. w.powerState.first)")
+            lua("hs-systems-incdrone", "local sm = Hyperspace.ships.player; if not sm:HasSystem(4) then sm:AddSystem(4) end; assert(sm:HasSystem(4), 'no drone system'); " +
+                "sm:ModifyDroneCount(5); sm:AddDrone(Hyperspace.Blueprints:GetDroneBlueprint('REPAIR'), 0)")
+            step(kestrel, 2)
+            freeBars(3)
+            lua("hs-systems-incdrone2", "local ds = Hyperspace.ships.player.droneSystem; assert(ds:IncreasePower(1, false), 'drone'); assert(ds.drones[0].powered, 'first drone'); " +
+                "assert(ds.powerState.first == 1, 'drones ' .. ds.powerState.first)")
+            out += "weapons' and drones' IncreasePower(1): the first weapon, the first drone"
+        }
+
+        // ShipSystem::CheckForRepower1 (0x63ac40) on a system a bonus bar fills: engines of 4 bars on 4, one bar of
+        // damage and a Lua bonus bar (SetBonusPower(1, 0) cuts a reactor bar under the cap of 3), then CheckForRepower:
+        // the reactor bars alone are under the cap, the default ForceIncreasePower's room check fails, and
+        // powerState.first (2) becomes the player's power. When the bonus goes at the next ShipManager::OnLoop the
+        // engines stay on 2, and stay there once repaired (as in the original).
+        if (HS.luaActive) run {
+            val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
+            val p = kestrel.player
+            val engines = p.engines!!
+            p.purchasedReactorPower = 25
+            engines.energyLevels = 4
+            engines.powerLimitChanged()
+            repeat(4) { engines.increasePower() }
+            step(kestrel, 2)
+            check(engines.powerSupplied == 4 && engines.targetPower == 4) { "engines before: ${engines.powerSupplied}/${engines.targetPower}" }
+            lua("hs-systems-zfill", "local e = Hyperspace.ships.player:GetSystem(1); e:AddDamage(1); e:SetBonusPower(1, 0); " +
+                "assert(e.iBonusPower == 1 and e.powerState.first == 2, 'bonus ' .. e.iBonusPower .. ' bars ' .. e.powerState.first); e:CheckForRepower(); " +
+                "assert(e.lastUserPower == 2, 'lastUserPower ' .. e.lastUserPower)")
+            step(kestrel, 2)
+            check(engines.powerSupplied == 2 && engines.targetPower == 2) { "engines after the bonus went: ${engines.powerSupplied}/${engines.targetPower}, want 2 and 2" }
+            lua("hs-systems-zfill2", "local e = Hyperspace.ships.player:GetSystem(1); e.healthState.first = e.healthState.second")
+            step(kestrel, 2)
+            check(engines.powerSupplied == 2) { "engines repaired: ${engines.powerSupplied} bars, want 2" }
+            out += "CheckForRepower on engines a bonus bar fills: the reactor bars become the player's power"
+        }
+
+        // The same with a Zoltan standing in the room, through Hyperspace's every-frame CheckForRepower alone: engines of
+        // 4 bars on 4, two bars of damage and a Zoltan. CheckForRepower1 makes the reactor bar (1) the player's power and
+        // SetBonusPower (0x63b180, the Zoltan at its final goal is permanentPower) raises it to the 2 bars the engines
+        // have, so a repair does not climb: 1 bar + 1 bonus, the player's power 2, and still 1 + 1 after the repair
+        // (= original).
+        if (HS.luaActive) run {
+            val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
+            val p = kestrel.player
+            val engines = p.engines!!
+            p.purchasedReactorPower = 25
+            engines.energyLevels = 4
+            engines.powerLimitChanged()
+            repeat(4) { engines.increasePower() }
+            step(kestrel, 2)
+            check(engines.powerSupplied == 4 && engines.targetPower == 4) { "engines before: ${engines.powerSupplied}/${engines.targetPower}" }
+            lua("hs-systems-zcrew", "local sm = Hyperspace.ships.player; local e = sm:GetSystem(1); e:AddDamage(2); " +
+                "sm:AddCrewMemberFromString('zed', 'energy', false, e.roomId, true, true)")
+            step(kestrel, 3)
+            check(engines.powerSupplied == 2 && engines.forcedPower == 1 && engines.targetPower == 2) {
+                "Zoltan on the damaged engines: ${engines.powerSupplied} bars, bonus ${engines.forcedPower}, player's power ${engines.targetPower} (want 2, 1 and 2)"
+            }
+            lua("hs-systems-zcrew2", "local e = Hyperspace.ships.player:GetSystem(1); e.healthState.first = e.healthState.second")
+            step(kestrel, 2)
+            check(engines.powerSupplied == 2 && engines.forcedPower == 1) { "engines repaired with the Zoltan in: ${engines.powerSupplied} bars, want 2" }
+            out += "Zoltan filling damaged engines: no climb when repaired"
+        }
+
+        // A Zoltan walking into damaged engines (4 of 4 bars, the player's power 4, two bars of damage): while it walks
+        // its bar is not permanentPower, so Hyperspace's every-frame CheckForRepower makes the one reactor bar left the
+        // player's power; once it stands, ShipManager::OnLoop's SetBonusPower (0x63b180) raises that to the 2 bars the
+        // engines have, and when it walks out again ShipSystem::OnLoop (0x63aff0, the bonus fell) runs CheckForRepower1 (0x63ac40),
+        // which climbs the reactor to 2.
+        if (HS.luaActive) run {
+            val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
+            val p = kestrel.player
+            val engines = p.engines!!
+            p.purchasedReactorPower = 25
+            engines.energyLevels = 4
+            engines.powerLimitChanged()
+            repeat(4) { engines.increasePower() }
+            step(kestrel, 2)
+            check(engines.powerSupplied == 4 && engines.targetPower == 4) { "engines before: ${engines.powerSupplied}/${engines.targetPower}" }
+            // the Zoltan is made in the oxygen room and sent on a later frame; it is the first
+            // 'energy' crew member of the run there, so the one Hyperspace makes an EnergyAlien (see zoltanRegistry in
+            // GameplayParityPsB3Checks): earlier units of this suite made others, so the registry starts afresh
+            if (HS.active) xyz.znix.xftl.hs.crew.CustomCrewManager.forgetImplicit("energy")
+            lua("hs-systems-zwalk", "local sm = Hyperspace.ships.player; " +
+                "R34U_ZED = sm:AddCrewMemberFromString('zed', 'energy', false, sm:GetSystem(2).roomId, true, true)")
+            step(kestrel, 5)
+            val zed = p.crew.filterIsInstance<LivingCrew>().first { it.info.name == "zed" }
+            check(zed.bonusSystemPower == 1) { "the Zoltan made for the walk gives ${zed.bonusSystemPower} bonus bars, want 1" }
+            lua("hs-systems-zwalk1", "local e = Hyperspace.ships.player:GetSystem(1); e:AddDamage(2); assert(R34U_ZED:MoveToRoom(e.roomId, -1, true), 'MoveToRoom')")
+            check(zed.pathingTarget?.room === engines.room) { "the Zoltan in room ${zed.room.id} is not sent to the engines (${engines.room?.id}): ${zed.pathingTarget}" }
+            var n = 0
+            while (n++ < 600 && !(zed.room === engines.room && zed.pathingTarget == null)) step(kestrel, 1)
+            step(kestrel, 2)
+            check(zed.room === engines.room && engines.forcedPower == 1 && engines.targetPower == 2 && engines.powerSupplied == 2) {
+                "Zoltan standing in the damaged engines: ${engines.powerSupplied} bars, bonus ${engines.forcedPower}, player's power ${engines.targetPower} " +
+                    "(want 2, 1 and 2; ${if (zed.pathingTarget == null) "standing" else "walking"} after $n frames)"
+            }
+            lua("hs-systems-zwalk2", "R34U_ZED:MoveToRoom(Hyperspace.ships.player:GetSystem(2).roomId, -1, true)")
+            n = 0
+            while (n++ < 600 && zed.room === engines.room) step(kestrel, 1)
+            step(kestrel, 2)
+            check(engines.forcedPower == 0 && engines.powerSupplied == 2) {
+                "after the Zoltan walked out: ${engines.powerSupplied} reactor bars, want 2"
+            }
+            lua("hs-systems-zwalk3", "R34U_ZED = nil")
+            out += "Zoltan that walked into damaged engines: its bar goes to the reactor when it leaves"
+        }
+
+        // Lua ShipSystem::CheckMaxPower: Hyperspace's hook (CustomCrew.cpp) sets the power loss and calls the original
+        // (0x63b430), which only takes off the power above GetMaxPower. Engines (level 4) on 2 bars under the player's 4 with
+        // 4 reactor bars free stay on 2; on 4 bars with one bar of damage and a Lua bonus bar they stay on 2 + 1 and keep the
+        // player's 4, as in the original.
+        if (HS.luaActive) run {
+            val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
+            val p = kestrel.player
+            val engines = p.engines!!
+            p.purchasedReactorPower = 25
+            engines.energyLevels = 4
+            engines.powerLimitChanged()
+            step(kestrel, 2)
+            lua("hs-systems-checkmax", "local p = Hyperspace.PowerManager.GetPowerManager(0); local e = Hyperspace.ships.player:GetSystem(1); " +
+                "e:ForceDecreasePower(8); p.currentPower.second = p.currentPower.first + 8; for i = 1, 2 do e:IncreasePower(1, true) end; " +
+                "e.lastUserPower = 4; p.currentPower.second = p.currentPower.first + 4; e:CheckMaxPower(); " +
+                "assert(e.powerState.first == 2, 'CheckMaxPower climbed to ' .. e.powerState.first); assert(e.lastUserPower == 4, 'lastUserPower ' .. e.lastUserPower); " +
+                "for i = 1, 2 do e:IncreasePower(1, true) end; e:AddDamage(1); e:SetBonusPower(1, 0); e:CheckMaxPower(); " +
+                "assert(e.powerState.first == 2 and e.iBonusPower == 1, 'full: ' .. e.powerState.first .. ' + ' .. e.iBonusPower); " +
+                "assert(e.lastUserPower == 4, 'full: lastUserPower ' .. e.lastUserPower)")
+            // A Lua SetBonusPower(amount, permanentPower) raises the player's power as ShipManager::OnLoop's does (0x63b180:
+            // the reactor bars and the permanent bars above it make the whole power the player's), and the every-frame
+            // CheckForRepower then climbs the reactor to it once the bonus is gone (engines on 1 bar with one permanent
+            // bonus bar make 2 the player's power; then a second reactor bar is used).
+            lua("hs-systems-bonusraise", "local e = Hyperspace.ships.player:GetSystem(1); local p = Hyperspace.PowerManager.GetPowerManager(0); " +
+                "e.healthState.first = e.healthState.second; e:SetBonusPower(0, 0); e:ForceDecreasePower(8); e:IncreasePower(1, true); " +
+                "e.lastUserPower = 1; p.currentPower.second = p.currentPower.first + 4; e:SetBonusPower(1, 1); " +
+                "assert(e.lastUserPower == 2, 'SetBonusPower(1, 1): lastUserPower ' .. e.lastUserPower)")
+            step(kestrel, 3)
+            check(engines.forcedPower == 0 && engines.powerSupplied == 2) { "after a Lua SetBonusPower(1, 1): ${engines.powerSupplied} bars, want 2" }
+            out += "Lua CheckMaxPower only takes power off"
+        }
+
+        // Hyperspace's WorldManager::CreateShip hook (CustomShips.cpp, after super): shields of more than 10 levels take
+        // IncreasePower(1, false) until it fails, then InstantCharge, so the levels a GENERATOR_CREATE_SHIP_POST script
+        // added are powered; with 10 levels or fewer those levels start unpowered (so MU_JUDGES' shields, raised
+        // from 12 to 14 there, start on 14 bars and 7 layers; MU_REBEL_ARTILLERY_SELITE's, from 8 to 10, on 8 bars
+        // and 4 layers). In the POST callback PowerManager::GetPowerManager(1) is the new ship's.
+        if (HS.luaActive) run {
+            val game = fight(main, container, "PLAYER_SHIP_HARD")
+            lua("hs-systems-shieldpost", "script.on_internal_event(Defines.InternalEvents.GENERATOR_CREATE_SHIP_POST, function(name, sector, event, bp, ret) " +
+                "if R34U_UP and ret.shieldSystem then R34U_FIRST = ret.shieldSystem.powerState.first; R34U_LEVELS = ret.shieldSystem.powerState.second; " +
+                "local pm = Hyperspace.PowerManager.GetPowerManager(1); R34U_PM = pm and pm.currentPower.second or -1; " +
+                "ret.shieldSystem:UpgradeSystem(R34U_UP); R34U_UP = nil end; return Defines.Chain.CONTINUE end)")
+            for ((bp, level, over) in listOf(Triple("MU_REBEL_ARTILLERY_SELITE", 7, false), Triple("MU_JUDGES", 4, true))) {
+                val elem = org.jdom2.Element("ship")
+                elem.setAttribute("name", "R34U_$bp")
+                elem.setAttribute("auto_blueprint", bp)
+                val spec = xyz.znix.xftl.shipgen.EnemyShipSpec(elem, game.blueprintManager, game.eventManager)
+                lua("hs-systems-shieldpost-up", "R34U_UP = 2; R34U_LEVELS = nil")
+                game.debugSpawnShip(spec, Difficulty.NORMAL, level, 7301)
+                val s = (main.currentState as InGameState).enemy!!.shields!!
+                // over 10 the loop powers every level (both ships' reactors have room), else the generator's bars stay
+                lua("hs-systems-shieldpost-check", "assert(R34U_LEVELS, 'no POST'); local s = Hyperspace.ships.enemy.shieldSystem; local n = R34U_LEVELS + 2; " +
+                    "assert((n > 10) == $over, '$bp: ' .. n .. ' levels'); assert(s.powerState.second == n, 'levels ' .. s.powerState.second); " +
+                    "local want = n > 10 and n or R34U_FIRST; assert(want < n or n > 10, 'the generator powered every level'); " +
+                    "assert(s.powerState.first == want, '$bp: ' .. s.powerState.first .. ' of ' .. n .. ' bars, want ' .. want); " +
+                    "local pm = Hyperspace.PowerManager.GetPowerManager(1).currentPower.second; assert(R34U_PM == pm, 'PowerManager 1 in the POST callback: ' .. R34U_PM .. ', the ship has ' .. pm)")
+                check(s.activeShields == s.powerSupplied / 2 && s.activeShields == s.selectedShieldBars) {
+                    "$bp: ${s.activeShields} layers charged on ${s.powerSupplied} bars"
+                }
+            }
+            lua("hs-systems-shieldpost-off", "R34U_UP = nil; R34U_LEVELS = nil; R34U_FIRST = nil; R34U_PM = nil")
+            out += "new AI shields: a POST script's levels powered over 10 levels, unpowered up to 10"
+        }
+
+        // A script's healthState.first write (SWIG hands Lua the native pair by pointer, so neither AddDamage nor
+        // PartialRepair runs) gives the power back at the next ShipManager::OnLoop: Hyperspace's hook (CustomCrew.cpp)
+        // runs CheckMaxPower and CheckForRepower on every system each frame. So a system the enemy hit that is set
+        // whole again has its power back in the next frame, also when the write comes after a stale ion limit from the
+        // hit has run out (= original).
+        if (HS.luaActive) run {
+            val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
+            val oxygen = kestrel.player.systems.first { it is xyz.znix.xftl.systems.Oxygen } as MainSystem
+            oxygen.energyLevels = 2
+            oxygen.powerLimitChanged()
+            repeat(2) { oxygen.increasePower() }
+            step(kestrel, 2)
+            check(oxygen.powerSupplied == 2) { "oxygen before: ${oxygen.powerSupplied}" }
+            oxygen.dealDamage(2, 0)
+            step(kestrel, 3)
+            check(oxygen.powerSupplied == 0) { "oxygen after the hit: ${oxygen.powerSupplied}" }
+            lua("hs-systems-rawhealth", "local s = Hyperspace.ships.player:GetSystem(2); s.healthState.first = s.healthState.second")
+            step(kestrel, 1)
+            check(oxygen.powerSupplied == 2) { "oxygen after a Lua healthState.first write: ${oxygen.powerSupplied} bars, want 2 at the next loop" }
+            out += "Lua healthState.first write: the power back at the next loop"
+        }
+
+        // That loop runs CheckForRepower on every system every frame, not only after the engine's repower events: a
+        // system under the player's power (lastUserPower) climbs at the next loop with nothing else happening. The
+        // shields climb a pair at a time (Shields::ForceIncreasePower 0x630940): with one reactor bar free the climb is
+        // refused and their power becomes the player's (CheckForRepower1 0x63ac40), so bars freed later stay free and
+        // shields pushed off their bars stay on 0 bars (= original).
+        if (HS.luaActive) run {
+            val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
+            val p = kestrel.player
+            val engines = p.engines!!
+            val shields = p.shields!!
+            engines.energyLevels = 4
+            engines.powerLimitChanged()
+            repeat(4) { engines.decreasePower() }
+            engines.increasePower()
+            step(kestrel, 2)
+            check(engines.powerSupplied == 1 && engines.targetPower == 1) { "engines before: ${engines.powerSupplied}/${engines.targetPower}" }
+            lua("hs-systems-lastuser", "local e = Hyperspace.ships.player:GetSystem(1); e.lastUserPower = 4; assert(e.powerState.first == 1, 'bars ' .. e.powerState.first)")
+            step(kestrel, 1)
+            check(engines.powerSupplied == 4) { "engines after a Lua lastUserPower write of 4: ${engines.powerSupplied} bars, want 4 at the next loop" }
+
+            check(shields.powerSupplied == 2 && shields.targetPower == 2) { "shields before: ${shields.powerSupplied}/${shields.targetPower}" }
+            lua("hs-systems-shieldoff", "local s = Hyperspace.ships.player:GetSystem(0); assert(s:ForceDecreasePower(1)); assert(s.powerState.first == 0, 'bars ' .. s.powerState.first)")
+            p.purchasedReactorPower = p.purchasedReactorPower - (p.powerAvailableTypes[ReactorEnergySource] ?: 0) + 1
+            p.updateAvailablePower()
+            check((p.powerAvailableTypes[ReactorEnergySource] ?: 0) == 1) { "free reactor bars: ${p.powerAvailableTypes[ReactorEnergySource]}" }
+            step(kestrel, 1)
+            check(shields.powerSupplied == 0 && shields.targetPower == 0) { "shields with one bar free: ${shields.powerSupplied} bars, player's power ${shields.targetPower}; want 0 and 0" }
+            p.purchasedReactorPower += 4
+            step(kestrel, 2)
+            check(shields.powerSupplied == 0) { "shields climbed to bars freed after the refusal: ${shields.powerSupplied}" }
+            lua("hs-systems-shieldlast", "local s = Hyperspace.ships.player:GetSystem(0); assert(s.lastUserPower == 0, 'lastUserPower ' .. s.lastUserPower)")
+            out += "every-frame CheckForRepower: a lastUserPower write climbs at the next loop; shields refused a pair keep 0"
+        }
+
+        // ShipSystem::AddDamage (1.6.14 0x63ab30), and DamageOverTime's inline copy of it (0x63d990) that PartialDamage
+        // runs, only lower healthState.first: the bars over the new maximum go at the next ship loop's CheckMaxPower
+        // (engines on 4 bars still have 4 right after AddDamage(2) and 2 one frame later, the player's power still 4).
+        if (HS.luaActive) run {
+            val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
+            val p = kestrel.player
+            val engines = p.engines!!
+            p.purchasedReactorPower = 25
+            engines.energyLevels = 4
+            engines.powerLimitChanged()
+            repeat(4) { engines.increasePower() }
+            step(kestrel, 2)
+            check(engines.powerSupplied == 4 && engines.targetPower == 4) { "engines before: ${engines.powerSupplied}/${engines.targetPower}" }
+            lua("hs-systems-adddamage", "local e = Hyperspace.ships.player:GetSystem(1); e:AddDamage(2); " +
+                "assert(e.healthState.first == 2, 'health ' .. e.healthState.first); " +
+                "assert(e.powerState.first == 4 and e:GetEffectivePower() == 4, 'in the AddDamage call: ' .. e.powerState.first .. ' bars, effective ' .. e:GetEffectivePower())")
+            step(kestrel, 1)
+            check(engines.powerSupplied == 2 && engines.targetPower == 4) {
+                "a frame after AddDamage(2): ${engines.powerSupplied} bars, player's power ${engines.targetPower}; want 2 and 4"
+            }
+            lua("hs-systems-partialdamage", "local e = Hyperspace.ships.player:GetSystem(1); assert(e:PartialDamage(1000), 'no bar of damage'); " +
+                "assert(e.healthState.first == 1 and e.powerState.first == 2, 'in the PartialDamage call: health ' .. e.healthState.first .. ', ' .. e.powerState.first .. ' bars')")
+            step(kestrel, 1)
+            check(engines.powerSupplied == 1) { "a frame after PartialDamage: ${engines.powerSupplied} bars, want 1" }
+            out += "Lua AddDamage and PartialDamage: the bars over the new maximum go at the next loop"
+        }
+
+        // ShipSystem::SetBonusPower's manning bar (0x63b180): a system with iActiveManned >= 1, bBoostable and no damage
+        // counts bLevelBoostable (+0x1ad) as one bar more, in its test and in the player's power it sets. Only the sensors
+        // and the doors have the flag, and they need no power, so a script has to set it on a powered system: the manned
+        // engines on 2 bars of 4 then make 3 the player's power at once, and Hyperspace's every-frame CheckForRepower
+        // climbs a bar a frame up to the level, the player's power one over it.
+        // GetEffectivePower (0x63b750) counts the same bar:
+        // 3 on 2 bars, 5 on 4, and 4 once the flag is cleared.
+        if (HS.luaActive) run {
+            val kestrel = fight(main, container, "PLAYER_SHIP_HARD")
+            val p = kestrel.player
+            val engines = p.engines!!
+            p.purchasedReactorPower = 25
+            engines.energyLevels = 4
+            engines.powerLimitChanged()
+            // to 2 bars without passing 0, so the crew member at the console keeps manning it
+            repeat(4) { if (engines.powerSelected > 2) engines.decreasePower() else if (engines.powerSelected < 2) engines.increasePower() }
+            step(kestrel, 2)
+            check(engines.powerSupplied == 2 && engines.targetPower == 2) { "engines before: ${engines.powerSupplied}/${engines.targetPower}" }
+            check(xyz.znix.xftl.hs.systems.HsSystemsLua.activeManned(engines) > 0) { "the engines are not manned: ${engines.room?.crew?.map { it.currentAction }}" }
+            lua("hs-systems-levelboost", "local e = Hyperspace.ships.player:GetSystem(1); e.bLevelBoostable = true; e:SetBonusPower(0, 0); " +
+                "assert(e.lastUserPower == 3 and e.powerState.first == 2, 'SetBonusPower(0, 0): lastUserPower ' .. e.lastUserPower .. ', ' .. e.powerState.first .. ' bars'); " +
+                "assert(e:GetEffectivePower() == 3, 'GetEffectivePower on 2 bars with bLevelBoostable: ' .. e:GetEffectivePower() .. ', want 3')")
+            step(kestrel, 4)
+            check(engines.powerSupplied == 4 && engines.targetPower == 5) {
+                "manned engines with bLevelBoostable, 4 frames on: ${engines.powerSupplied} bars, player's power ${engines.targetPower}; want 4 and 5"
+            }
+            lua("hs-systems-levelboost-eff", "local e = Hyperspace.ships.player:GetSystem(1); " +
+                "assert(e:GetEffectivePower() == 5, 'GetEffectivePower on 4 bars with bLevelBoostable: ' .. e:GetEffectivePower() .. ', want 5')")
+            lua("hs-systems-levelboost-off", "local e = Hyperspace.ships.player:GetSystem(1); e.bLevelBoostable = false; " +
+                "assert(e:GetEffectivePower() == 4, 'GetEffectivePower once bLevelBoostable is cleared: ' .. e:GetEffectivePower() .. ', want 4')")
+            out += "SetBonusPower's and GetEffectivePower's manning bar of a script's bLevelBoostable: the reactor climbs to the level"
+        }
+
+        // Hyperspace's WorldManager::CreateShip hook (CustomShips.cpp; Multiverse turns <enemyPreigniterFix> on): an AI
+        // ship with WEAPON_PREIGNITE powers its weapons and pre-ignites them, and nothing takes that power off before its
+        // AI runs, under a hostile="false" event too. MV's STARGROVE_HIGHWAYMAN_INITIAL (seed 7311, level 5), as in the
+        // original: when the generator returns the ship, of its four weapons only the 0-power ION_INSTANT is on
+        // (ShipManager::OnInit 0x4b1bf0 ends with one ShipManager::OnLoop, whose WeaponSystem::OnLoop bonus pass 0x6363a0
+        // powers a weapon its share covers); all four are on (8 bars) and charged once the event has loaded.
+        if (HS.luaActive) run {
+            main.startDiagnosticGame("PLAYER_SHIP_HARD", Difficulty.EASY)
+            repeat(60) { main.update(container, DT); dismiss(main) }
+            check(HS.cfg().enemyPreigniterFix) { "Multiverse's enemyPreigniterFix is off" }
+            check((main.currentState as InGameState).enemy == null) { "a ship at the start beacon" }
+            lua("hs-systems-preigniter", "R34U_PRE = {}; " +
+                "script.on_internal_event(Defines.InternalEvents.GENERATOR_CREATE_SHIP, function(name, sector, event, bp, ret) " +
+                "if R34U_PRE == nil or R34U_PRE.seeded or name ~= 'MU_PIRATE_STARGROVE_HIGHWAYMAN' then return Defines.Chain.CONTINUE, sector, event, bp, ret end; " +
+                "R34U_PRE.seeded = true; Hyperspace.setRandomSeed(7311); return Defines.Chain.CONTINUE, 5, event, bp, ret end); " +
+                "script.on_internal_event(Defines.InternalEvents.GENERATOR_CREATE_SHIP_POST, function(name, sector, event, bp, ret) " +
+                "if R34U_PRE ~= nil and R34U_PRE.post == nil and name == 'MU_PIRATE_STARGROVE_HIGHWAYMAN' then local ws = ret.weaponSystem.weapons; " +
+                "R34U_PRE.post = ws:size(); local on = {}; for i = 0, ws:size() - 1 do on[#on + 1] = ws[i].blueprint.name .. ':' .. tostring(ws[i].powered) end; " +
+                "R34U_PRE.on = table.concat(on, ',') end; " +
+                "return Defines.Chain.CONTINUE end); " +
+                "Hyperspace.CustomEventsParser.GetInstance():LoadEvent(Hyperspace.App.world, 'STARGROVE_HIGHWAYMAN_INITIAL', false, 7311); " +
+                "local post, on = R34U_PRE.post, R34U_PRE.on; R34U_PRE = nil; assert(post == 4, 'weapons in the list at GENERATOR_CREATE_SHIP_POST: ' .. tostring(post)); " +
+                "assert(on == 'ION_INSTANT:true,SHOTGUN_3:false,BEAM_2:false,ENERGY_2:false', 'powered at GENERATOR_CREATE_SHIP_POST: ' .. tostring(on))")
+            val enemy = (main.currentState as InGameState).enemy ?: error("STARGROVE_HIGHWAYMAN_INITIAL made no ship")
+            check(enemy.getAugmentValueOrNull(xyz.znix.xftl.augments.AugPreigniter.NAME) != null) { "the highwayman has no pre-igniter" }
+            val weapons = enemy.hardpoints.mapNotNull { it.weapon }
+            val desc = weapons.joinToString { "${it.type.name} on=${it.isPowered} ${it.timeCharged}/${it.chargeTime}" }
+            check(weapons.size == 4 && weapons.all { it.isPowered }) { "a weapon of the new highwayman off: $desc" }
+            check(weapons.all { it.timeCharged >= it.chargeTime }) { "a weapon not charged: $desc" }
+            check(enemy.weapons!!.powerSupplied == 8) { "weapon bars ${enemy.weapons!!.powerSupplied}, want 8: $desc" }
+            out += "AI pre-igniter under a hostile=\"false\" event: the weapons the CreateShip hook powered stay on and charged"
+        }
+
+        // An event's fixed-blueprint ship goes through the same ShipManager::OnInit (0x4b1bf0) as a generated one:
+        // WorldManager::CreateShip (0x6149c0) calls CompleteShip::OnInit (0x4081e0), whose OnInit ends with one
+        // ShipManager::OnLoop. Its WeaponSystem::OnLoop bonus pass (0x6363a0) powers the blueprint's 0-power weapons and
+        // Hyperspace's SHIP_LOOP fires (InternalEvents.cpp, after the original), before CreateShip draws the escape and
+        // surrender thresholds and AddShip (0x613d00) makes the ship the opponent, so Global::GetShipManager(1) is still
+        // nil (the generated path's loop powers ION_INSTANT). MV's MT_BOSS_SLUG_CHAOS (ION_INSTANT and
+        // BEAM_FIRE_INSTANT first, no pre-igniter) built from its blueprint: the first SHIP_LOOP sees both on and no
+        // enemy yet.
+        if (HS.luaActive) run {
+            main.startDiagnosticGame("PLAYER_SHIP_HARD", Difficulty.EASY)
+            repeat(60) { main.update(container, DT); dismiss(main) }
+            val state = main.currentState as InGameState
+            check(state.enemy == null) { "a ship at the start beacon" }
+            lua("hs-systems-fixedloop", "R34U_FIX = {}; " +
+                "script.on_internal_event(Defines.InternalEvents.SHIP_LOOP, function(ship) " +
+                "if R34U_FIX == nil or R34U_FIX.first ~= nil or ship.iShipId ~= 1 or ship.myBlueprint.blueprintName ~= 'MT_BOSS_SLUG_CHAOS' then return end; " +
+                "local ws = ship.weaponSystem.weapons; local on = {}; for i = 0, ws:size() - 1 do on[#on + 1] = ws[i].blueprint.name .. ':' .. tostring(ws[i].powered) end; " +
+                "R34U_FIX.first = table.concat(on, ',') .. '|' .. tostring(Hyperspace.ships.enemy == nil) end)")
+            val spec = xyz.znix.xftl.shipgen.EnemyShipSpec(org.jdom2.Element("ship").setAttribute("name", "R34U_FIXED")
+                .setAttribute("blueprint", "MT_BOSS_SLUG_CHAOS"), state.blueprintManager, state.eventManager)
+            check(spec.fixedBlueprint) { "R34U_FIXED is not a fixed blueprint" }
+            state.debugSpawnShip(spec, Difficulty.NORMAL, 4, 71)
+            val enemy = state.enemy ?: error("MT_BOSS_SLUG_CHAOS made no ship")
+            val desc = enemy.hardpoints.mapNotNull { it.weapon }.joinToString { "${it.type.name} on=${it.isPowered}" }
+            lua("hs-systems-fixedloop-first", "local f = R34U_FIX.first; R34U_FIX = nil; " +
+                "assert(f == 'ION_INSTANT:true,BEAM_FIRE_INSTANT:true,BEAM_ADAPT_2:false,SHOTGUN_4:false|true', 'the fixed ship\\'s first SHIP_LOOP: ' .. tostring(f))")
+            check(listOf("ION_INSTANT", "BEAM_FIRE_INSTANT").all { n -> enemy.hardpoints.any { it.weapon?.type?.name == n && it.weapon?.isPowered == true } }) {
+                "a 0-power weapon of the fixed MT_BOSS_SLUG_CHAOS off once made: $desc"
+            }
+            out += "a fixed-blueprint ship's OnInit loop: SHIP_LOOP before it is the enemy, its 0-power weapons on"
         }
 
         return "PASS hs-systems units: " + out.joinToString("; ")

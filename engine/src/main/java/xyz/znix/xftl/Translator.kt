@@ -40,19 +40,32 @@ class Translator {
     }
 
     private fun loadEnglish(df: Datafile) {
-        fun load(name: String) = parseFile(name, df, english, englishUntrimmed)
-
-        load("data/text_achievements.xml")
-        load("data/text_blueprints.xml")
-        load("data/text_events.xml")
-        load("data/text_misc.xml")
-        load("data/text_sectorname.xml")
-        load("data/text_tooltips.xml")
-        load("data/text_tutorial.xml")
+        for (name in englishTextFiles(df)) parseFile(name, df, english, englishUntrimmed)
 
         // Put a when block here if/when our strings are translated.
         parseEmbedded("assets/lang/en.xml", english, englishUntrimmed)
         untrimmed.putAll(englishUntrimmed)
+    }
+
+    /**
+     * ResourceControl::LoadText (1.6.9 0x5a45a0) reads every `data/text*.xml` in the package's own order, and
+     * TextLibrary::LoadText (0x5aa3c0) lets a later definition of a name replace the earlier one. ftl.dat keeps its
+     * index sorted by path hash, so that order is text_sectorname, text_tooltips, text_achievements, text_blueprints,
+     * text_misc, text_tutorial, text_events: a mod's line appended to text_misc.xml wins over the same name in
+     * text_tooltips.xml (Multiverse's tooltip_cloaking). The language files (`data/text-<lang>.xml`) are [dictionary]'s.
+     */
+    private fun englishTextFiles(df: Datafile): List<String> = df.getAllFiles().map { it.name }
+        .filter { it.startsWith("data/text") && it.endsWith(".xml") && !it.startsWith("data/text-") }
+        .sortedWith(compareBy<String>({ packagePathHash(it).toLong() and 0xffffffffL }, { it }))
+
+    /** The ftl.dat index hash of a path: rotate right by 5, xor the lower-case byte. */
+    private fun packagePathHash(path: String): Int {
+        var hash = 0
+        for (b in path.encodeToByteArray()) {
+            val c = b.toInt() and 0xff
+            hash = Integer.rotateRight(hash, 5) xor (if (c in 'A'.code..'Z'.code) c + 32 else c)
+        }
+        return hash
     }
 
     /**

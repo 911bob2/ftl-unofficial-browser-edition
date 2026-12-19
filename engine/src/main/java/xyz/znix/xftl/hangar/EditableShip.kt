@@ -17,8 +17,12 @@ import xyz.znix.xftl.systems.SystemBlueprint
 import xyz.znix.xftl.systems.Weapons
 import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 
-private val HS_UNINSTALLED_BORDER = xyz.znix.xftl.rendering.Colour(182, 79, 77)
-private val HS_UNINSTALLED_FLOOR = xyz.znix.xftl.rendering.Colour(161, 159, 154)
+// The hangar preview of uninstalled systems (see [EditableShip.uninstalled]): the room darkened by black at 0.3, a 2 px
+// outline (0.8, 0, 0) at 0.5 alpha two pixels in, the system icons at 0.5 alpha (the walls
+// stay black; a door under it is darkened too).
+private val PREVIEW_SHADE = xyz.znix.xftl.rendering.Colour(0f, 0f, 0f, 0.3f)
+private val PREVIEW_OUTLINE = xyz.znix.xftl.rendering.Colour(0.8f, 0f, 0f, 0.5f)
+private val PREVIEW_ICON = xyz.znix.xftl.rendering.Colour(1f, 1f, 1f, 0.5f)
 
 /** The systems whose console is lit in the hangar (ConsoleGlow.level with the start's power and no crew skill). */
 private val HANGAR_GLOW = setOf("shields", "engines", "pilot", "sensors")
@@ -26,7 +30,7 @@ private val HANGAR_GLOW = setOf("shields", "engines", "pilot", "sensors")
 /** The glow image placed and turned as Room.drawConsoleGlow does. */
 private fun drawGlow(g: Graphics, img: xyz.znix.xftl.rendering.Image, glow: xyz.znix.xftl.systems.ConsoleGlow.Glow, x: Int, y: Int) {
     var gx = (x + glow.x).toFloat(); var gy = (y + glow.y).toFloat()
-    val angle = when (glow.dir) { "RIGHT" -> 90f; "LEFT" -> 270f; "UP" -> 180f; else -> 0f }
+    val angle = glow.angle
     if (angle == 90f || angle == 270f) {
         val shift = (img.width - img.height) / 2f
         gx -= shift; gy += shift
@@ -54,8 +58,12 @@ class EditableShip(
 ) {
     val rooms = ArrayList<EditableRoom>()
 
-    /** Hyperspace preview only: the systems that do not start installed, kept to draw their grayed rooms. */
-    val uninstalled = HashMap<EditableRoom, EditableSystem>()
+    /**
+     * Hyperspace preview only: the rooms whose systems all start uninstalled, with those systems' types in blueprint
+     * order. Multiverse draws them from a SHIP_SPARKS render callback while no game has started (its "system preview"
+     * script); when the hangar has no ShipManager for the Lua ([Stages]), [draw] draws the same marks after the doors.
+     */
+    val uninstalled = LinkedHashMap<EditableRoom, List<String>>()
     val doors = ArrayList<EditableDoor>()
 
     val weapons = ArrayList<String>() // AbstractWeaponBlueprint names
@@ -65,12 +73,30 @@ class EditableShip(
     var droneSlots: Int = 2
 
     /**
+     * Hyperspace: the render events of the hangar's ShipManager (xyz.znix.xftl.hs.ship.HsHangarShip.Stages) around the
+     * stages of [draw], as ShipManager::OnRender raises them: SHIP_HULL (with SHIP_ENGINES inside), SHIP_FLOOR,
+     * SHIP_BREACHES and, after the doors, SHIP_SPARKS. A negative pre result skips the stage's drawing.
+     */
+    interface Stages {
+        fun hullPre(): Boolean
+        fun hullPost()
+        fun floorPre(): Int
+        fun floorPost(i: Int)
+        fun breaches()
+        fun sparksPre(): Int
+        fun sparksPost(i: Int)
+        /** The room's Hyperspace room animations of [layer] (0 after its floor, 1 after its system image, 2 at the sparks). */
+        fun roomAnims(room: Int, layer: Int)
+    }
+
+    /**
      * [visible] marks the rooms the player can see and [airless] those drawn at zero
      * oxygen.
      */
     fun draw(
         g: Graphics, state: SelectShipState, renderAll: Boolean,
-        visible: (EditableRoom) -> Boolean = { true }, airless: (EditableRoom) -> Boolean = { false }
+        visible: (EditableRoom) -> Boolean = { true }, airless: (EditableRoom) -> Boolean = { false },
+        stages: Stages? = null
     ) {
         val blueprint = state.blueprints.getShip(baseBlueprint)
 
@@ -82,14 +108,20 @@ class EditableShip(
         // Draw the weapons behind the hull images, so it covers up the edge of the texture.
         drawWeapons(g, state, blueprint)
 
-        hullImage.draw(hullOffset.x, hullOffset.y)
+        if (stages?.hullPre() != false) hullImage.draw(hullOffset.x, hullOffset.y)
+        stages?.hullPost()
         if (!state.roomsVisible) return
-        floorImage?.draw(floorOffset.x + hullOffset.x, floorOffset.y + hullOffset.y)
+        val floor = stages?.floorPre() ?: 0
+        if (floor >= 0) {
+            floorImage?.draw(floorOffset.x + hullOffset.x, floorOffset.y + hullOffset.y)
 
-        // Draw the rooms
-        for (room in rooms) {
-            drawRoom(g, state, room, renderAll, visible(room), airless(room))
+            // Draw the rooms
+            for ((index, room) in rooms.withIndex()) {
+                drawRoom(g, state, room, renderAll, visible(room), airless(room), index, stages)
+            }
         }
+        stages?.floorPost(floor)
+        stages?.breaches()
 
         // Draw the doors, in their door system level's colour as in game.
         val doorImage = state.getImg("img/effects/door_sheet.png")
@@ -101,6 +133,48 @@ class EditableShip(
             for (door in doors) {
                 door.draw(g, doorImage, doorLevel)
             }
+            if (stages == null) for ((room, types) in uninstalled) if (visible(room)) drawPreview(g, state, room, types)
+        }
+        if (stages != null) {
+            val sparks = stages.sparksPre()
+            if (sparks >= 0) for (index in rooms.indices) stages.roomAnims(index, 2)
+            stages.sparksPost(sparks)
+        }
+    }
+
+    /** One room of [uninstalled]: the shade over the room (walls and doors too), its outline and up to four icons. */
+    private fun drawPreview(g: Graphics, state: SelectShipState, room: EditableRoom, types: List<String>) {
+        val x = room.pixelX; val y = room.pixelY; val w = room.pixelWidth; val h = room.pixelHeight
+        g.colour = PREVIEW_SHADE
+        g.fillRect(x.f, y.f, w.f, h.f)
+        g.colour = PREVIEW_OUTLINE
+        g.fillRect(x + 2f, y + 2f, w - 4f, 2f)
+        g.fillRect(x + 2f, y + h - 4f, w - 4f, 2f)
+        g.fillRect(x + 2f, y + 4f, 2f, h - 8f)
+        g.fillRect(x + w - 4f, y + 4f, 2f, h - 8f)
+        // The room's shape: 1 one tile, 2 wide, 3 tall, 4 both; at most 3 icons in a wide room, else its shape's count,
+        // the first page of them (the preview pages through more on a timer), spaced 22 px around the centre.
+        val size = when { w >= 70 && h >= 70 -> 4; w >= 70 -> 2; h >= 70 -> 3; else -> 1 }
+        val max = if (size == 2) 3 else size
+        val shown = types.take(max)
+        val n = shown.size
+        for ((i, type) in shown.withIndex()) {
+            val k = i + 1
+            var dx = 0f; var dy = 0f
+            if (n == max) when {
+                size == 2 && k == 2 -> dx = -22f
+                size == 2 && k == 3 -> dx = 22f
+                size == 3 && k == 2 -> dy = -22f
+                size == 3 && k == 3 -> dy = 22f
+                size == 4 -> { dx = if (k % 2 == 1) -11f else 11f; dy = if (k <= 2) -11f else 11f }
+            } else if (n == max - 1) when {
+                size == 2 -> dx = if (k == 1) -11f else 11f
+                size == 3 -> dy = if (k == 1) -11f else 11f
+                size == 4 && k == 2 -> dx = -22f
+                size == 4 && k == 3 -> dx = 22f
+            } else if (n == max - 2 && size == 4) dx = if (k == 1) -11f else 11f
+            val icon = state.getImgOrNull("img/icons/s_${type}_overlay.png") ?: continue
+            icon.draw(x + w / 2 - 16 + dx, y + h / 2 - 16 + dy, PREVIEW_ICON)
         }
     }
 
@@ -122,31 +196,30 @@ class EditableShip(
         }
     }
 
+    private fun drawWalls(g: Graphics, room: EditableRoom) {
+        val x = room.pixelX
+        val y = room.pixelY
+        g.colour = Constants.ROOM_BORDER_COLOUR
+        g.fillRect(x.f, y.f, room.pixelWidth.f, 2f)
+        g.fillRect(x.f, (y + room.pixelHeight - 2).f, room.pixelWidth.f, 2f)
+        g.fillRect(x.f, y.f, 2f, room.pixelHeight.f)
+        g.fillRect((x + room.pixelWidth - 2).f, y.f, 2f, room.pixelHeight.f)
+    }
+
     private fun drawRoom(
         g: Graphics, state: SelectShipState, room: EditableRoom, drawSystems: Boolean,
-        visible: Boolean, airless: Boolean
+        visible: Boolean, airless: Boolean, index: Int = -1, stages: Stages? = null
     ) {
         val x = room.pixelX
         val y = room.pixelY
 
-        // Hyperspace (HS 1.23.2 + MV 5.5.1 hangar): the room of a system that does not start installed is drawn as a
-        // flat gray floor with a red inner border and the system's icon (the ship preview only, not the editor).
-        val sys0 = uninstalled[room]
-        if (visible && drawSystems && sys0 != null && room.system == null && xyz.znix.xftl.hs.HS.active) {
-            // The room's walls stay (2 px around): the border and the floor lie inside them, the icon is light.
-            g.colour = HS_UNINSTALLED_BORDER
-            g.fillRect(x + 2f, y + 2f, room.pixelWidth - 4f, room.pixelHeight - 4f)
-            g.colour = HS_UNINSTALLED_FLOOR
-            g.fillRect(x + 4f, y + 4f, room.pixelWidth - 8f, room.pixelHeight - 8f)
-            val icon = state.getImgOrNull(sys0.getBP(state).roomIconPath)
-            icon?.draw(x + (room.pixelWidth - icon.width) / 2, y + (room.pixelHeight - icon.height) / 2, xyz.znix.xftl.rendering.Colour(0.85f, 0.85f, 0.85f, 1f))
-            return
-        }
-
         if (visible) {
-            EditableRoom.drawFloor(g, x, y, room.w, room.h, airless)
+            EditableRoom.drawFloor(g, x, y, room.w, room.h, airless, grid = false)
             if (airless)
                 state.getImg("img/effects/low_o2_stripes_${room.w}x${room.h}.png").draw(x + 0f, y + 0f, 0.5f)
+            stages?.roomAnims(index, 0)
+            // the grid over the layer 0 animations, as in game (Room.renderFloorPart)
+            EditableRoom.drawFloorGrid(g, x, y, room.w, room.h)
         } else {
             // Like an unseen room in game: dark, with only its walls and icon.
             g.colour = Constants.ROOM_BORDER_COLOUR
@@ -180,21 +253,25 @@ class EditableShip(
                 state.getImgOrNull("img/ship/interior/clone_bottom.png")?.draw(px, py)
                 state.getImgOrNull("img/ship/interior/clone_top.png")?.draw(px, py)
             }
+            // Lit is the teleporter's power as the hangar's ShipManager has it: the hangar's ship when one is built, else
+            // the start's power of the blueprint. A reactor spent on the systems before it leaves the pads off (native
+            // Rhyme A hangar frame: 7 bars, none left for the teleporter).
             if (drawSystems && system.type == "teleporter") {
-                state.getImgOrNull("img/ship/interior/" + (if (system.startingPower > 0) "teleporter_selected" else "teleporter_off") + ".png")?.let { pad ->
+                val lit = stages?.let { xyz.znix.xftl.hs.ship.HsHangarShip.current()?.teleporter?.let { it.powerSupplied > 0 } }
+                    ?: state.hangarPresentation.poweredAtStart("teleporter")
+                state.getImgOrNull("img/ship/interior/" + (if (lit) "teleporter_selected" else "teleporter_off") + ".png")?.let { pad ->
                     for (cx in 0 until room.w) for (cy in 0 until room.h)
                         pad.drawAlignedCentred(x + cx * ROOM_SIZE + ROOM_SIZE / 2, y + cy * ROOM_SIZE + ROOM_SIZE / 2)
                 }
             }
+            stages?.roomAnims(index, 1)
             // The walls go over the room image (Ship::OnRenderWalls after the floors, as Room.render does in game):
             // an image wider than its room (the Kestrel's engines) does not cover the wall.
-            if (drawSystems) {
-                g.colour = Constants.ROOM_BORDER_COLOUR
-                g.fillRect(x.f, y.f, room.pixelWidth.f, 2f)
-                g.fillRect(x.f, (y + room.pixelHeight - 2).f, room.pixelWidth.f, 2f)
-                g.fillRect(x.f, y.f, 2f, room.pixelHeight.f)
-                g.fillRect((x + room.pixelWidth - 2).f, y.f, 2f, room.pixelHeight.f)
-            }
+            if (drawSystems) drawWalls(g, room)
+        } else if (visible && stages != null) {
+            // the room's animations go under its walls, as in game
+            stages.roomAnims(index, 1)
+            drawWalls(g, room)
         }
 
         // Draw the system icon.
@@ -419,7 +496,8 @@ class EditableRoom(
     }
 
     companion object {
-        fun drawFloor(g: Graphics, x: Int, y: Int, width: Int, height: Int, airless: Boolean = false) {
+        /** The room's floor; [grid]: with its grid ([drawFloorGrid]). */
+        fun drawFloor(g: Graphics, x: Int, y: Int, width: Int, height: Int, airless: Boolean = false, grid: Boolean = true) {
             val pixelWidth = width * ROOM_SIZE
             val pixelHeight = height * ROOM_SIZE
 
@@ -439,8 +517,13 @@ class EditableRoom(
                 pixelWidth - 2f * wallThickness,
                 pixelHeight - 2f * wallThickness
             )
+            if (grid) drawFloorGrid(g, x, y, width, height)
+        }
 
-            // Draw the floor grid
+        fun drawFloorGrid(g: Graphics, x: Int, y: Int, width: Int, height: Int) {
+            val pixelWidth = width * ROOM_SIZE
+            val pixelHeight = height * ROOM_SIZE
+            val wallThickness = 2
             g.colour = Constants.FLOOR_GRID_COLOUR
             for (i in 1 until width) {
                 val lineX = x + i * ROOM_SIZE - 1
@@ -512,17 +595,20 @@ class EditableDoor(
 
             g.pushTransform()
 
-            // Make the centre of the door sprite the origin
-            g.translate(centreX.f, centreY.f)
+            // Door::OnRender (1.6.14 0x471870): the sprite's corner at the centre less (17, 17); a horizontal door
+            // 35 px further right, then turned 90 degrees, so it covers the wall's cell as an upright one does (turned
+            // round its centre it would land 1 px left).
+            g.translate((centreX - ROOM_SIZE / 2).f, (centreY - ROOM_SIZE / 2).f)
 
             if (!isVertical) {
+                g.translate(ROOM_SIZE.f, 0f)
                 g.rotate(0f, 0f, 90f)
             }
 
-            highlight?.draw(-ROOM_SIZE / 2, -ROOM_SIZE / 2)
+            highlight?.draw(0, 0)
 
             doorsImage.drawSection(
-                -ROOM_SIZE / 2, -ROOM_SIZE / 2, ROOM_SIZE, ROOM_SIZE,
+                0, 0, ROOM_SIZE, ROOM_SIZE,
                 sheetX, sheetY, colour = if (level == 0) Constants.DOOR_BROKEN_FILTER else null
             )
 

@@ -337,12 +337,22 @@ class Beacon(
     val powerLossEffects = HashMap<String, Int>()
 
     /**
-     * This is a random value between 0-1 that's used to offset
-     * the timings of the 'this beacon will be overtaken' flash
-     * animation on the beacon map, to ensure all the beacons
-     * aren't flashing in sync.
+     * Location::flashTracker (Location +0x80): a 2 s looping tracker the Location constructor (1.6.9 0x5c6ad0) starts
+     * at (random32 % 2001) / 1000 s; StarMap::OnLoop advances it while the map is open. Its alpha level (rising to 1
+     * at 1 s and back) flashes the overtake warning, and the labels pulse between half and full alpha with it
+     * (StarMap::RenderLabels 1.6.14 0x5ef050). The generator sets the drawn start; a loaded map starts anywhere.
      */
-    val overtakeFlashAnimationOffset: Float = VisualRandom.nextFloat()
+    var flashTime: Float = VisualRandom.nextFloat() * 2f
+
+    /** AnimationTracker::Update (1.6.9 0x59ade0) for the 2 s loop: a finished loop restarts at 0, the end is held a frame. */
+    fun advanceFlash(seconds: Float) {
+        if (flashTime == 2f)
+            flashTime = 0f
+        flashTime = (flashTime + seconds).coerceAtMost(2f)
+    }
+
+    /** AnimationTracker::GetAlphaLevel (1.6.9 0x59c490) of [flashTime]: 0 at the ends of the loop, 1 halfway. */
+    val flashAlpha: Float get() = (1f - kotlin.math.abs(flashTime - 1f)).coerceIn(0f, 1f)
 
     var browserFleetThreatened = false
 

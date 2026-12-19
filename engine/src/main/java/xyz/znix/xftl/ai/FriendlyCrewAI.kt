@@ -173,11 +173,13 @@ class FriendlyCrewAI(private val ship: Ship) {
             // One task for each intruder (the count 0x49b930 CheckForProblems makes per room: intruders in the room,
             // not dying). A mind-controlled crew member (+0x53d) only counts while it fights (bFighting +0x99): in the
             // original and in HS, the enemy's pilot taken over at its station draws nobody to fight it until it fights
-            // the crew member who came to man the piloting it left.
+            // the crew member who came to man the piloting it left. bFighting is the last crew loop's (CheckFighting
+            // after the target pass), so the fight counts from the loop that gave the target (as in Hyperspace:
+            // the resisting Zoltan stays in the room of the crew member taken over beside it).
             for (crew in room.crew) {
                 if (crew.mode != AbstractCrew.SlotType.INTRUDER)
                     continue
-                if (crew is LivingCrew && crew.isMindControlled && crew.currentAction != AbstractCrew.Action.FIGHTING)
+                if (crew is LivingCrew && crew.isMindControlled && !crew.crewLoopFighting)
                     continue
 
                 problemFound = true
@@ -585,7 +587,7 @@ class FriendlyCrewAI(private val ship: Ship) {
         }
         if (budget <= 0 || ship.aiTeleportWaves >= 2 && !ship.sys.debugFlags.noTeleportLimit.set)
             return
-        val sent = teleporter.sendAtArrival(enemy.rooms.random(ftl.browser.BrowserRandom))
+        val sent = teleporter.sendAtArrival(sendRoom(teleporter, enemy) ?: return)
         // 0x6257d0: the send takes the crew on the pad off the budget; using it all up completes a wave.
         if (sent > 0 && budget - sent < 1)
             ship.aiTeleportWaves++
@@ -609,7 +611,22 @@ class FriendlyCrewAI(private val ship: Ship) {
                 return
         }
 
-        teleporter.selectTeleportAction(true, enemy.rooms.random(ftl.browser.BrowserRandom))
+        teleporter.selectTeleportAction(true, sendRoom(teleporter, enemy) ?: return)
+    }
+
+    /**
+     * The room an AI send goes to, or null when the original sends nothing and draws nothing. ShipAI's teleport
+     * command (1.6.14 0x6257d0; Hyperspace's GetTeleportCommand hook, TeleporterBugFixes.cpp) is a send only while the
+     * target is not cloaked (Hyperspace: unless teleporterHackFix and a hacked teleporter) and TeleportSystem::CanSend
+     * (0x6483d0) holds: powered, not locked, crew on the pads (iPreparedCrew), no super shield without Zoltan Shield
+     * Bypass. CompleteShip::InitiateTeleport (0x409ae0, Hyperspace's rewrite the same) then picks the room as
+     * random32() % RoomCount: one draw for any count, the low bits.
+     */
+    internal fun sendRoom(teleporter: Teleporter, enemy: Ship): Room? {
+        if (!teleporter.isSendAvailable) return null
+        if (enemy.isCloakActive && !(xyz.znix.xftl.hs.HS.active && teleporter.hsHackFix)) return null
+        if (enemy.superShield > 0 && !ship.hasAugment(xyz.znix.xftl.augments.AugmentBlueprint.ZOLTAN_BYPASS)) return null
+        return ftl.browser.BrowserRandom.pick(enemy.rooms)
     }
 
     fun onCrewTeleportedOut() {

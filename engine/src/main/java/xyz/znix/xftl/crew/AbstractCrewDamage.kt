@@ -35,7 +35,3 @@ class CombatDamage(amount: Float, val attacker: AbstractCrew) : AbstractCrewDama
 class ShipDamage(amount: Float, val source: Damage) : AbstractCrewDamage(amount) {
     override val halvedForDrone: Boolean get() = true
 }
-
-class ZoltanDeathDamage(amount: Float, val crew: CrewZoltan) : AbstractCrewDamage(amount) {
-    override val halvedForDrone: Boolean get() = true
-}

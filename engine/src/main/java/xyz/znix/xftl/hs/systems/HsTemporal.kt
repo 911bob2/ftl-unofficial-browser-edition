@@ -362,8 +362,8 @@ object HsTemporal {
         }
 
         if (list.targets.isNotEmpty()) {
-            // Select(): targets[random32() % size]
-            val pick = list.targets[rand.nextInt(list.targets.size)]
+            // Select(): targets[random32() % size], one draw also for a single target
+            val pick = list.targets[rand.nextBits(31) % list.targets.size]
             t.queue(pick.room, pick.speedUp)
         }
     }

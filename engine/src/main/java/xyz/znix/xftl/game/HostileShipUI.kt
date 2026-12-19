@@ -263,6 +263,25 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         desktopExtent[0] = anchorX; desktopExtent[1] = anchorY - 14
         desktopExtent[2] = (scale * box.width).roundToInt(); desktopExtent[3] = (scale * box.height).roundToInt() + 14
 
+        // CombatControl::UpdateSysBoxes (0x57ff60) places the boxes 30 px apart at boxPosition + (40, 470), with the
+        // boss frame at boxPosition + (80, 535), both 45 px further left with more than twelve systems. In the boss
+        // frame that is 47 px right and 9 px down of the normal row's offsets from the box (the same in Hyperspace,
+        // for the Laboratory Delta <bossShip> and the flagship).
+        val sortedSystems = enemy.systems.sortedBy { it.configuration.spec.systemIndex }
+        var rowX = if (enemy.isUsingBossUI) 47 else 0
+        val rowY = if (enemy.isUsingBossUI) 9 else 0
+        if (sortedSystems.size > 12) rowX -= 45
+        boxTouchLast = false
+        boxGeometry[0] = (gc.input.mouseX - mouseX + anchorX).f
+        boxGeometry[1] = (gc.input.mouseY - mouseY + anchorY).f
+        boxGeometry[2] = scale
+        boxGeometry[3] = (boxX + 49 + rowX).f
+        boxGeometry[4] = (boxBottomY - 49 + rowY).f
+        // the boxes' corners (the icon 19 px in): CombatControl::MouseMove (boxesMouseMove) finds the mouse from these
+        boxCornerX = boxX + 30 + rowX
+        boxCornerY = boxBottomY - 68 + rowY
+        boxDrawn = true
+
         g.pushTransform()
         g.translate(anchorX.f, anchorY.f)
         g.scale(scale, scale)
@@ -292,6 +311,8 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
 
             g.popTransform()
         }
+        // ShipManager::RenderChargeBars (0x4a6e80), right after the ship with the stencil off
+        xyz.znix.xftl.systems.Weapons.drawChargeBars(g, enemy, flyOut <= 0, floatArrayOf(anchorX.f, anchorY.f, scale))
 
         // The boss frame's bars and its TARGET label sit where the original draws them
         // (1.6.14 and Hyperspace: both at the same place;
@@ -322,26 +343,22 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
 
         // Draw the enemy's systems, in the order of the blueprint's systemList (the
         // original's vSystemList order).
-        // Hovering an icon glows it and shows its tooltip_<system>_enemy text.
-        val mouseLocalX = ((mouseX - anchorX) / scale).roundToInt()
-        val mouseLocalY = ((mouseY - anchorY) / scale).roundToInt()
-        // CombatControl::UpdateSysBoxes (0x57ff60) places the boxes 30 px apart at boxPosition + (40, 470), with the
-        // boss frame at boxPosition + (80, 535), both 45 px further left with more than twelve systems. In the boss
-        // frame that is 47 px right and 9 px down of the normal row's offsets from the box (the same in Hyperspace,
-        // for the Laboratory Delta <bossShip> and the flagship).
-        val sortedSystems = enemy.systems.sortedBy { it.configuration.spec.systemIndex }
-        var rowX = if (enemy.isUsingBossUI) 47 else 0
-        val rowY = if (enemy.isUsingBossUI) 9 else 0
-        if (sortedSystems.size > 12) rowX -= 45
+        // The box's hover shows its tooltip_<system>_enemy text; the glow is the system's selection.
         for ((i, sys) in sortedSystems.withIndex()) {
-            val y = boxBottomY - 49 + rowY
-            val x = boxX + i * 30 + 49 + rowX
+            // a Hyperspace script may move the box (its location)
+            val hsBox = xyz.znix.xftl.hs.systems.HsSystemBox.enemyBox(sys)
+            val y = boxBottomY - 49 + rowY + (hsBox?.shiftY ?: 0)
+            val x = boxX + i * 30 + 49 + rowX + (hsBox?.shiftX ?: 0)
 
             val roomPowerVisible = powerVisible || sys.hackedBy?.isPoweredUp == true
-            val hovered = mouseLocalX in x - 1 until x + 25 && mouseLocalY in y until y + 26
 
-            sys.drawIconAndPower(game, g, false, roomPowerVisible, hovered, x, y)
-            if (hovered && !game.shipUI.isWindowOpen)
+            // CombatControl::RenderTarget (0x578950) draws each box with OnRender(true): Hyperspace's
+            // RenderEvents.SYSTEM_BOX(box, true) in the box's frame
+            xyz.znix.xftl.hs.systems.HsSystemBox.renderAt(hsBox, g, true, (x - 19).f, (y - 19).f) {
+                sys.drawIconAndPower(game, g, false, roomPowerVisible, sys.boxSelected, x, y)
+            }
+            // The enemy's tooltip follows the box's hover (WeaponSystemBox::OnLoop 0x4e3090: tooltip_<system>_enemy).
+            if (boxHover[sys] == true && !game.shipUI.isWindowOpen)
                 g.tooltip = systemTooltips.getOrPut(sys.codename) { xyz.znix.xftl.rendering.FixedStandardTooltip(game, "tooltip_${sys.codename}_enemy") }
         }
 
@@ -544,6 +561,19 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         mutableShipPos.x = hudX + shipX.roundToInt()
         mutableShipPos.y = hudY + shipY.roundToInt()
 
+        // The boxes' mouse move (as the desktop's, boxesMouseMove): the finger's position only counts with the box at
+        // full size, 28 px squares from the box's corner + (18, 19).
+        val sortedSystems = enemy.systems.sortedBy { it.configuration.spec.systemIndex }
+        val fingerX = gc.input.mouseX - hudX
+        val fingerY = gc.input.mouseY - hudY
+        boxTouchLast = true
+        boxGeometry[0] = hudX.f
+        boxGeometry[1] = hudY.f
+        boxGeometry[2] = if (hud.focusAmount == 0f) 1f else 0f
+        boxCornerX = 491 + 80 - 7 + (432 - w)
+        boxCornerY = 72 + 477 + (h - 534) / 2 - 1
+        boxDrawn = true
+
         g.pushTransform()
         g.translate(hudX.f, hudY.f)
         game.windowRenderer.renderTinted(x, y, w, h, filter)
@@ -564,6 +594,7 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
             if (playerWeapons != null) enemy.renderTargeting(g, playerWeapons.selectedTargets)
             g.popTransform()
         }
+        xyz.znix.xftl.systems.Weapons.drawChargeBars(g, enemy, flyOut <= 0)
 
         // The hull and shields sit at the same offset from the box's corner at every focus.
         val box = if (boss) boxBoss else boxNormal
@@ -583,21 +614,18 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         val labelAlpha = 1f - hud.focusAmount
         if (labelAlpha > 0f) drawStatus(x + w - 10, y + 18, isHostile, labelAlpha)
 
-        val sortedSystems = enemy.systems.sortedBy { it.configuration.spec.systemIndex }
         val powerVisible = game.player.sensors?.showsEnemyPowerLevels == true || game.debugFlags.showEverything.set
-        val fingerX = gc.input.mouseX - hudX
-        val fingerY = gc.input.mouseY - hudY
         for ((i, sys) in sortedSystems.withIndex()) {
-            val iconX = 491 + 80 - 7 + 30 * i + (432 - w) + 19
-            val iconY = 72 + 477 + (h - 534) / 2 + 18
+            val hsBox = xyz.znix.xftl.hs.systems.HsSystemBox.enemyBox(sys)
+            val iconX = boxCornerX + 30 * i + 19 + (hsBox?.shiftX ?: 0)
+            val iconY = boxCornerY + 19 + (hsBox?.shiftY ?: 0)
             val roomPowerVisible = powerVisible || sys.hackedBy?.isPoweredUp == true
-            // The finger's position only counts with the box at full size, which is where the rectangles are.
-            val hitX = 491 + 80 - 7 + 30 * i + 18
-            val hovered = hud.focusAmount == 0f && fingerX in hitX until hitX + 28 && fingerY in 567 until 567 + 28
-            sys.drawIconAndPower(game, g, false, roomPowerVisible, hovered, iconX, iconY)
-            if (hovered && !game.shipUI.isWindowOpen)
+            xyz.znix.xftl.hs.systems.HsSystemBox.renderAt(hsBox, g, true, (iconX - 19).f, (iconY - 19).f) {
+                sys.drawIconAndPower(game, g, false, roomPowerVisible, sys.boxSelected, iconX, iconY)
+            }
+            if (boxHover[sys] == true && !game.shipUI.isWindowOpen)
                 g.tooltip = touchSystemTooltips.getOrPut(sys.codename) { xyz.znix.xftl.rendering.AboveFingerTooltip(game, "tooltip_${sys.codename}_enemy") }.also {
-                    it.centreX = hudX + hitX + 14
+                    it.centreX = hudX + iconX - 19 + 18 + 14
                     it.bottomY = 549 + hudY
                 }
         }
@@ -613,35 +641,186 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
         }
 
         if (isHostile && !enemy.isDead) {
-            if (labelAlpha > 0.5f) drawEscapeWarning(x + 70 + jumpWarningFont.getWidth(game.translator["warning_ftl_charging"]) / 2, y + 97)
-            else drawEscapeWarning(x + w / 2, y - 22, TouchMode.enabled)
+            // Two warnings cross-fade with the box's size: the short lines centred at (70, 97) in the big box, the
+            // one-line text centred 22 above the small box.
+            if (labelAlpha > 0f) drawEscapeWarning(x + 70, y + 97, labelAlpha, touchText = true)
+            drawEscapeWarning(x + w / 2, y - 22, hud.focusAmount)
         }
         g.popTransform()
     }
 
     private fun drawStatus(x: Int, classY: Int, isHostile: Boolean, alpha: Float = 1f) {
-        val relationY = classY + 15
-
-        enemy.type.shipClass?.let { enemyClass ->
-            val shipClassName = game.translator[enemyClass]
-            val classStr = game.translator["combat_class"].replaceArg(shipClassName)
-
-            statusFont.drawStringLeftAligned(x.f, classY.f, classStr, faded(Constants.SHIP_STATUS_PLAIN, alpha))
+        for ((i, line) in statusLines(isHostile).withIndex()) {
+            val (text, colour) = line ?: continue
+            statusFont.drawStringLeftAligned(x.f, classY + 15f * i, text, faded(colour, alpha))
         }
-
-        val relationText = when (isHostile) {
-            true -> game.translator["hostile"]
-            false -> game.translator["neutral"]
-        }
-        val relationColour = when (isHostile) {
-            true -> Constants.SHIP_STATUS_HOSTILE
-            false -> Constants.SHIP_STATUS_PLAIN
-        }
-        val relationStr = game.translator["combat_relationship"].replaceArg(relationText)
-        statusFont.drawStringLeftAligned(x.f, relationY.f, relationStr, faded(relationColour, alpha))
     }
 
-    private fun drawEscapeWarning(centreX: Int, y: Int, stacked: Boolean = false) {
+    /** The target box's two lines at its top right, each with its colour (null: not drawn). */
+    internal fun statusLines(isHostile: Boolean): List<Pair<String, Colour>?> {
+        // CombatControl::RenderTarget (0x578950): while the enemy's engines, piloting or oxygen is hacked
+        // (ShipManager::IsSystemHacked2 0x49fc80) the two lines read "<system> Hacked" (engines first, then oxygen,
+        // else piloting) and Current Evasion (GetNetDodgeFactor 0x4a0080), or Current Oxygen (0x49f420) for oxygen;
+        // the second line turns red while any of the three is in a hacking pulse.
+        val enginesHack = targetHackLevel(enemy.engines)
+        val pilotHack = targetHackLevel(enemy.piloting)
+        val oxygenHack = targetHackLevel(enemy.oxygen)
+        if (enginesHack != 0 || pilotHack != 0 || oxygenHack != 0) {
+            val title = when {
+                enginesHack != 0 -> "engines_hacked"
+                oxygenHack != 0 -> "oxygen_hacked"
+                else -> "pilot_hacked"
+            }
+            val readout = if (oxygenHack != 0)
+                game.translator["current_oxygen"].replaceArg(kotlin.math.round(enemy.averageOxygen * 100).toInt().toString())
+            else game.translator["current_evasion"].replaceArg(enemy.evasion.toString())
+            val pulse = enginesHack > 1 || pilotHack > 1 || oxygenHack > 1
+            return listOf(game.translator[title] to Constants.SHIP_STATUS_PLAIN,
+                readout to if (pulse) Constants.SHIP_STATUS_HOSTILE else Constants.SHIP_STATUS_PLAIN)
+        }
+
+        val classLine = enemy.type.shipClass?.let { enemyClass ->
+            game.translator["combat_class"].replaceArg(game.translator[enemyClass]) to Constants.SHIP_STATUS_PLAIN
+        }
+        val relationText = if (isHostile) game.translator["hostile"] else game.translator["neutral"]
+        val relationColour = if (isHostile) Constants.SHIP_STATUS_HOSTILE else Constants.SHIP_STATUS_PLAIN
+        return listOf(classLine, game.translator["combat_relationship"].replaceArg(relationText) to relationColour)
+    }
+
+    /**
+     * ShipManager::IsSystemHacked2 (0x49fc80): the system's iHackEffect while bUnderAttack is set, else 0. The hacking
+     * system's loop (0x62dc80) sets both on its landed drone's system while it has power: 1, or 2 during the pulse.
+     */
+    internal fun targetHackLevel(sys: AbstractSystem?): Int = sys?.underAttackHackLevel ?: 0
+
+    /**
+     * CombatControl::MouseMove (1.6.14 0x580d30, 1.6.9 0x567790), from CommandGui::MouseMove (1.6.9 0x5217c0) before
+     * SystemControl's boxes, while there is a target: each enemy box in CombatControl's order gets
+     * SystemBox::MouseMove(x - position.x, y - position.y), before the target picking (an armed weapon leaves them their
+     * hover; under a focus window the mouse is (-1, -1)). Hyperspace raises SYSTEM_BOX_MOUSE_MOVE(box, x - location.x,
+     * y - location.y) first and a pre-empt skips the box's own part, which takes the hover (the icon square strictly between
+     * location + 21 and + 42 both ways) and selects the system ([boxesLoop], [AbstractSystem.boxMouseMove]); the hover
+     * and selection then stand. In Hyperspace the enemy's boxes get the event every frame, before the player's, and
+     * under a focus window it carries (-1, -1) less the box's location. Not at all in a frame
+     * without CommandGui::MouseMove ([PlayerShipUI.boxMouse]). [screenX], [screenY]: the mouse; the boxes are found where
+     * the target box last drew them.
+     */
+    internal fun boxesMouseMove(screenX: Int, screenY: Int) {
+        boxMoves.clear()
+        boxMoveHover.clear()
+        val mode = game.shipUI.boxMouse
+        if (mode == PlayerShipUI.BOX_MOUSE_NONE) return
+        val on = mode == PlayerShipUI.BOX_MOUSE_ON && boxDrawn
+        val drawn = enemy.systems.sortedBy { it.configuration.spec.systemIndex }
+        // the mouse in the frame the boxes were drawn in: the box image's on the mouse layout, the HUD block's on touch
+        val mx: Int
+        val my: Int
+        if (!on) {
+            mx = 0; my = 0
+        } else if (boxTouchLast) {
+            mx = screenX - boxGeometry[0].roundToInt(); my = screenY - boxGeometry[1].roundToInt()
+        } else {
+            mx = ((screenX - boxGeometry[0]) / boxGeometry[2]).roundToInt(); my = ((screenY - boxGeometry[1]) / boxGeometry[2]).roundToInt()
+        }
+        fun hover(relX: Int, relY: Int): Boolean = when {
+            !on -> false
+            // the touch layout: the finger counts with the target box at full size
+            boxTouchLast -> boxGeometry[2] != 0f && relX in 18 until 46 && relY in 19 until 47
+            // the icon is drawn 19 px in from the corner
+            else -> enemySystemHovered(relX, relY, 19, 19)
+        }
+        val hsBoxes = xyz.znix.xftl.hs.systems.HsSystemBox.enemyBoxList()
+        if (hsBoxes.isEmpty()) {
+            for ((i, sys) in drawn.withIndex()) {
+                boxMoves += sys
+                boxMoveHover += hover(mx - (boxCornerX + 30 * i), my - boxCornerY)
+            }
+            return
+        }
+        for (box in hsBoxes.toList()) {
+            val sys = box.shown ?: box.system
+            val slot = drawn.indexOf(box.system)
+            val relX: Int
+            val relY: Int
+            if (on && slot >= 0) {
+                relX = mx - (boxCornerX + 30 * slot + box.shiftX); relY = my - (boxCornerY + box.shiftY)
+            } else {
+                // (-1, -1): CombatControl's (747, 0) and the location off it
+                relX = -1 - xyz.znix.xftl.hs.systems.HsSystemBox.COMBAT_X - box.location.x; relY = -1 - box.location.y
+            }
+            if (xyz.znix.xftl.hs.systems.HsSystemBox.mouseMoveRel(box, relX, relY)) continue
+            boxMoves += sys
+            boxMoveHover += slot >= 0 && hover(relX, relY)
+        }
+    }
+
+    /**
+     * The boxes' SystemBox::MouseMove own part, after the frame's input as the player's (PlayerShipUI.systemBoxesLoop):
+     * the hover [boxesMouseMove] found (the tooltip's, WeaponSystemBox::OnLoop 0x4e3090) and the systems' selection.
+     */
+    internal fun boxesLoop(dt: Float) {
+        for (i in boxMoves.indices) {
+            val sys = boxMoves[i]
+            val hover = boxMoveHover[i]
+            boxHover[sys] = hover
+            sys.boxMouseMove(hover, false, dt)
+        }
+        boxMoves.clear()
+        boxMoveHover.clear()
+    }
+
+    /** The boxes [boxesMouseMove] moved this frame (not pre-empted) and their hover, for [boxesLoop]. */
+    private val boxMoves = ArrayList<AbstractSystem>()
+    private val boxMoveHover = ArrayList<Boolean>()
+
+    /** SystemBox::mouseHover (+0x58) of each box, by its system: it stands while a script pre-empts the box's move. */
+    private val boxHover = java.util.IdentityHashMap<AbstractSystem, Boolean>()
+
+    /**
+     * The enemy boxes as last drawn. The mouse layout: the box's (0, 0) on the screen, its scale, the first box's place in
+     * it; the touch layout ([boxTouchLast]): the HUD's shift, 1 while the finger counts (the box at full size).
+     */
+    private val boxGeometry = FloatArray(5)
+    private var boxTouchLast = false
+
+    /** The first box's corner (its icon at + 19) in the frame [boxGeometry] gives, as last drawn; [boxDrawn]: drawn once. */
+    private var boxCornerX = 0
+    private var boxCornerY = 0
+    private var boxDrawn = false
+
+    /** Test-only: the screen point in the middle of [sys]'s box's hover square, as last drawn; null where none counts. */
+    internal fun diagnosticBoxPoint(sys: AbstractSystem): IntArray? {
+        val i = enemy.systems.sortedBy { it.configuration.spec.systemIndex }.indexOf(sys)
+        if (i < 0 || boxGeometry[2] == 0f) return null
+        val box = xyz.znix.xftl.hs.systems.HsSystemBox.enemyBox(sys)
+        val cx = boxCornerX + 30 * i + (box?.shiftX ?: 0)
+        val cy = boxCornerY + (box?.shiftY ?: 0)
+        if (boxTouchLast) return intArrayOf(boxGeometry[0].roundToInt() + cx + 32, boxGeometry[1].roundToInt() + cy + 33)
+        val x = boxGeometry[0] + boxGeometry[2] * (cx + 31)
+        val y = boxGeometry[1] + boxGeometry[2] * (cy + 31)
+        return intArrayOf(x.roundToInt(), y.roundToInt())
+    }
+
+    /** The enemy system box drawn at ([x], [y]) is under the mouse at ([mx], [my]): x + 3..x + 22, y + 3..y + 22. */
+    internal fun enemySystemHovered(mx: Int, my: Int, x: Int, y: Int): Boolean =
+        mx in x + 3..x + 22 && my in y + 3..y + 22
+
+    /**
+     * The imminent warning's alpha at [nanos]: CombatControl's tracker at +0x1020 (constructor 0x575e00: 0.66 s), read
+     * by RenderTarget (0x578950) through AnimationTracker::GetAlphaLevel (0x5bc000), up and down once per 0.66 s.
+     */
+    internal fun escapeFlashAlpha(nanos: Long): Float {
+        var timeNS = nanos
+        if (timeNS < 0) timeNS += Long.MAX_VALUE
+        val period = 660_000_000L
+        val progress = (timeNS % period).toFloat() / period
+        // Fade up then down
+        val alpha = progress * 2
+        return if (alpha > 1) 2 - alpha else alpha
+    }
+
+    /** [fade]: the touch box's cross-fade; [touchText]: the touch layout's short-line text of the warning, each line centred. */
+    private fun drawEscapeWarning(centreX: Int, y: Int, fade: Float = 1f, touchText: Boolean = false) {
         val timeRemaining = enemy.escapeTimer ?: return
 
         val warningKey = when {
@@ -650,35 +829,21 @@ class HostileShipUI(private val game: InGameState, private val enemy: Ship) {
             else -> "warning_ftl_charging"
         }
 
-        var alpha = 1f
+        // Flash the alpha if a jump is imminent; run the flashing animation while paused.
+        val alpha = if (warningKey == "warning_ftl_imminent") escapeFlashAlpha(System.nanoTime()) else 1f
 
-        // Flash the alpha if a jump is imminent.
-        if (warningKey == "warning_ftl_imminent") {
-            // Run the flashing animation while paused
-            var timeNS = System.nanoTime()
-            if (timeNS < 0) {
-                timeNS += Long.MAX_VALUE
-            }
-
-            val period = 700_000_000
-            val progress = (timeNS % period).toFloat() / period
-
-            // Fade up then down
-            alpha = progress * 2
-            if (alpha > 1) {
-                alpha = 2 - alpha
-            }
+        if (fade <= 0f) return
+        if (touchText) {
+            // Line by line downwards from [y], each line centred on [centreX].
+            for ((n, part) in game.translator[warningKey + "_ipad"].split('\n').withIndex())
+                UIUtils.drawStringWithGlow(game, jumpWarningFont, part, centreX - jumpWarningFont.getWidth(part) / 2, y + n * 19, GlowColour.RED, alpha * fade)
+            return
         }
-
-        // The small box has no room beside it on the touch layout: the short text stands over it, line on line.
-        val lines = if (stacked) game.translator[warningKey + "_ipad"].split("\n") else listOf(game.translator[warningKey])
-        for ((i, message) in lines.withIndex()) {
-            // The text's own line breaks go downwards: Multiverse's warning opens with two, beside the box's title.
-            val parts = message.split('\n')
-            val partX = centreX - parts.maxOf { jumpWarningFont.getWidth(it) } / 2
-            for ((n, part) in parts.withIndex())
-                UIUtils.drawStringWithGlow(game, jumpWarningFont, part, partX, y - (lines.size - 1 - i) * 20 + n * 19, GlowColour.RED, alpha)
-        }
+        // The text's own line breaks go downwards: Multiverse's warning opens with two, beside the box's title.
+        val parts = game.translator[warningKey].split('\n')
+        val partX = centreX - parts.maxOf { jumpWarningFont.getWidth(it) } / 2
+        for ((n, part) in parts.withIndex())
+            UIUtils.drawStringWithGlow(game, jumpWarningFont, part, partX, y + n * 19, GlowColour.RED, alpha * fade)
     }
 
     /** One of the box's labels (HULL, SHIELDS); returns the right end of its art. */

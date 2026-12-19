@@ -204,7 +204,7 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
     override fun render(g: Graphics) {
         if (isFiring) {
             val frame = animation.spriteAt(ship.sys, fireAnimationFrame)
-            frame.draw(0f, 0f)
+            frame.draw(0f, 0f, launcherAlpha)
 
             // Keep rendering the chain lights even when firing
             renderChainChargeLights()
@@ -416,15 +416,20 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
         // (we need the pre-firing value, as it determines the projectile damage)
         firingChainCount = chainCount
 
-        // Hyperspace ProjectileFactory::Fire: currentEntryAngle = random32() % 360 degrees.
-        entryAngle = if (hsQueueMode) Math.toRadians((xyz.znix.xftl.hs.weapons.HsWeapons.r32() % 360).toDouble()).toFloat()
-            else (ftl.browser.BrowserRandom.nextDouble() * Math.PI * 2).toFloat()
+        // The volley's projectiles take ProjectileFactory::currentEntryAngle, drawn when the weapon was aimed (aimDraw).
+        entryAngle = volleyEntryAngle()
         if (hsSimultaneousFire && maxTotalCharges > 1) hsAnimChargeOffset = totalReadyCharges - 1
         hsVolleyCharges = totalReadyCharges
+        // ProjectileFactory::NumTargetsRequired (0x40d5f0): a target a charge level, else a target a shot
+        val required = if (maxTotalCharges > 1) maxOf(1, totalReadyCharges) else maxOf(1, hsNumShots)
         fire()
+        browserVolleyLeaves(required)
         if (hsQueueMode) { hsConstructVolley(targets); hsStartPending = true; hsSpendMissiles() }
         primeShot()
     }
+
+    /** ProjectileFactory::QueuedShots: a shot of the volley not out yet (Hyperspace: its queued projectiles). */
+    override val browserQueuedShots: Boolean get() = hsQueuedShots > 0
 
     override fun fireFromDrone(drone: CombatDrone, target: Room) {
         // If this is a multi-shot weapon, only fire a single shot.
@@ -440,6 +445,9 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
                 xyz.znix.xftl.hs.weapons.HsWeapons.shipId(drone.ownerShip))
             xyz.znix.xftl.hs.weapons.HsProjectileConstruction.with(context) { buildProjectile(target) }
         } else buildProjectile(target)
+        // GetNextProjectile picks and plays the launch sound once the shot is built and initialised (its hit, shield
+        // and miss picks first), before it returns the shot: Hyperspace's DRONE_FIRE (priority -100) comes after.
+        type.launchSounds?.get()?.play()
         // Hyperspace SpaceDrone::GetNextProjectile (priority -100): DRONE_FIRE may stop the shot.
         if (xyz.znix.xftl.hs.HS.luaActive && xyz.znix.xftl.hs.weapons.HsWeaponsLua.droneFire(projectile, drone)) return
         target.ship.projectiles += projectile
@@ -454,8 +462,6 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
 
         projectile.setInitialPath(start, projectile.calculateTargetPosition())
         if (xyz.znix.xftl.hs.HS.active) projectile.hsCurrentSpace = target.ship
-
-        type.launchSounds?.get()?.play()
     }
 
     /**
@@ -474,21 +480,26 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
      * [origin]. [aimed]: Hyperspace's targetable artillery, fired at the player's aim.
      */
     open fun fireFromArtillery(possibleTargets: List<Room>, origin: IPoint, aimed: Boolean = false) {
-        val remaining = ArrayList(possibleTargets)
-        val shots = ArrayList<Room>()
-
-        // Pick as many shots as required, while avoiding targeting the
-        // same room with more than one projectile.
-        // (Note that flak overrides this function since it doesn't
-        //  have this requirement)
-        for (i in 0 until hsNumShots) {
-            val target = remaining.random(ftl.browser.BrowserRandom)
-            remaining.remove(target)
-            shots += target
-        }
-
+        val shots = if (aimed) possibleTargets else artilleryAimPoints(possibleTargets, hsNumShots)
+        // ArtillerySystem::OnLoop calls ProjectileFactory::Fire with its points; the player's aim drew at the click.
+        if (!aimed) aimDraw()
         fireArtilleryVolley(origin, shots, shots)
     }
+
+    /** ArtillerySystem::OnLoop's points picked again on a frame of a volley still leaving (Artillery.aimAgain). */
+    internal fun artilleryPoints(possibleTargets: List<Room>): List<Room> = artilleryAimPoints(possibleTargets, hsNumShots)
+
+    /** ProjectileFactory::currentEntryAngle in radians, for the projectiles of the volley starting now. */
+    private fun volleyEntryAngle(): Float = Math.toRadians(currentEntryAngle.toDouble()).toFloat()
+
+    /**
+     * ArtillerySystem::OnLoop (1.6.14 0x634f20, 1.6.9 0x60ef90) for a laser, missile or bomb: GetRandomTargettingPoint
+     * (false) (random32() % rooms) until [count] distinct points are held, a repeat taking the earlier one's place at
+     * the end (flak overrides this: a point per piece, repeats kept). Past the room count the original never ends;
+     * here each room is aimed at once then.
+     */
+    protected fun artilleryAimPoints(possibleTargets: List<Room>, count: Int): List<Room> =
+        xyz.znix.xftl.ai.ShipAI.aimPoints(count, possibleTargets.size, false) { ftl.browser.BrowserRandom.pick(possibleTargets) }
 
     /**
      * The artillery's factory fires like a weapon's (ProjectileFactory::Update, 1.6.14 0x40dc80): the launcher plays
@@ -502,7 +513,8 @@ abstract class AbstractProjectileWeaponInstance(type: AbstractWeaponBlueprint, s
 
         targets += shots
 
-        entryAngle = (ftl.browser.BrowserRandom.nextDouble() * Math.PI * 2).toFloat()
+        // drawn by the caller's ProjectileFactory::Fire (aimDraw), after its target picks
+        entryAngle = volleyEntryAngle()
 
         // This applies boost for artillery weapons
         // Eg multiverse's playable flagship.

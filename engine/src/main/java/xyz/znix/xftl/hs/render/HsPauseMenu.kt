@@ -36,6 +36,14 @@ class HsPauseMenu(ship: Ship) {
     val hasQuest: Boolean
     val questOn: Boolean
 
+    /** The victory and quest achievements' names: the layout's when the entry splits that achievement, else the entry's. */
+    private val victoryName: String?
+    private val questName: String?
+
+    /** CAchievement::newAchievement of the victory and quest achievements: the hook's "New!" ([HsNewMark]). */
+    val victoryNew: Boolean get() = victoryName != null && HsShipUnlocks.isNewVictory(null, victoryName)
+    val questNew: Boolean get() = hasQuest && questName != null && HsShipUnlocks.isNewQuest(questName)
+
     init {
         val cfg = HS.cfg()
         val button = entry?.first
@@ -44,6 +52,8 @@ class HsPauseMenu(ship: Ship) {
         achievements = if (button != null) HsAchievements.shipAchievements(button.name, entry!!.second, false).take(3) else emptyList()
         if (button != null) {
             val name = ship.type.name
+            victoryName = if (button.splitVictoryAchievement) name else button.name
+            questName = if (button.splitUnlockQuestAchievement) name else button.name
             fun won(n: String) = HsShipUnlocks.checkCustomShipVictory(n) > -1
             val layouts = (0..2).filter { button.variantExists(it) }.map { won(xyz.znix.xftl.hs.ship.HsShips.variantName(button.name, it)) }
             if (button.splitVictoryAchievement) {
@@ -63,6 +73,7 @@ class HsPauseMenu(ship: Ship) {
             }
         } else {
             victoryOn = false; victoryLayouts = null; hasQuest = false; questOn = false
+            victoryName = null; questName = null
         }
     }
 

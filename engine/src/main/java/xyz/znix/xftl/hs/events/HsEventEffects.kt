@@ -194,30 +194,43 @@ object HsEventEffects {
         for (d in custom.enemyDamage) damageEnemy(game, d)
     }
 
-    private fun damageEnemy(game: InGameState, d: HsEventDamage) {
+    /**
+     * EventDamageEnemy (CustomEvents.cpp 4040-4123): ShipManager::DamageHull(amount, true) unless effect has 16; the
+     * room (18: a system of vSystemList, random32() % its size, or random32() % RoomCount without systems; 19:
+     * random32() % RoomCount; else GetSystemRoom); then effect 8: GetSystemInRoom's AddDamage and its number in
+     * (255, 100, 100), else ShipManager::DamageSystem with that much iSystemDamage (no crew, Rock Plating, casing, fire or
+     * breach rolls: those belong to DamageArea); then the effect: 4 is random32() & 1 (odd: a fire, even: a breach),
+     * else 1 a fire and 2 a breach. A fire is ShipManager::StartFire (1.6.14 0x4a1ef0: Spreader_Fire::StartInRoom(room,
+     * 2), two cells drawn), a breach Ship::BreachRandomHull.
+     */
+    internal fun damageEnemy(game: InGameState, d: HsEventDamage) {
         val enemy = game.enemy ?: return
         if (game.isEnemyJumping) return
-        if (d.effect and 16 == 0) enemy.health = enemy.health - d.amount
+        if (d.effect and 16 == 0) enemy.nativeDamageHull(d.amount)
         if (d.system == -1 && d.systemName == null) return
+        val systems = xyz.znix.xftl.hs.lua.HsShipLuaState.systemList(enemy)
         val room = when (d.systemName) {
-            "random" -> if (enemy.systems.isNotEmpty()) enemy.systems[NativeRandom.next31() % enemy.systems.size].room
+            "random" -> if (systems.isNotEmpty()) systems[NativeRandom.next31() % systems.size].room
             else enemy.rooms[NativeRandom.next31() % enemy.rooms.size]
             "room" -> enemy.rooms[NativeRandom.next31() % enemy.rooms.size]
             null -> null
-            else -> enemy.systems.firstOrNull { it.codename == d.systemName }?.room
+            else -> d.systemName?.let { ftl.browser.BrowserEnemyTargeting.systemNamed(enemy, it) }?.room
         } ?: return
         if (d.effect and 8 != 0) {
-            val sys = enemy.systems.firstOrNull { it.room === room }
-            if (sys != null) sys.damagedEnergyLevels = (sys.damagedEnergyLevels + d.amount).coerceIn(0, sys.energyLevels)
+            val sys = systems.firstOrNull { it.room === room }
+            if (sys != null) {
+                sys.addDamage(d.amount)
+                enemy.showDamageTextAt(room.pixelCentre, d.amount, xyz.znix.xftl.rendering.Colour(255, 100, 100))
+            }
         } else {
             val damage = Damage()
             damage.pureSysDamage = d.amount
-            enemy.damage(room, damage, null)
+            xyz.znix.xftl.weapons.BeamDamageRules.damageSystem(enemy, room, damage)
         }
         if (d.effect and 4 != 0) {
-            if (NativeRandom.next31() and 1 != 0) room.spawnFire() else room.spawnBreach()
+            if (NativeRandom.next31() and 1 != 0) room.startFires(2) else room.spawnBreach()
         } else {
-            if (d.effect and 1 != 0) room.spawnFire()
+            if (d.effect and 1 != 0) room.startFires(2)
             if (d.effect and 2 != 0) room.spawnBreach()
         }
     }

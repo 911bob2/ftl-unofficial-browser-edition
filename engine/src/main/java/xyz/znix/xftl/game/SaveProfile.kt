@@ -51,6 +51,22 @@ class SaveProfile private constructor() {
         val shipVictoryLayouts: List<Boolean> = emptyList()
     )
     private val pendingNotifications = ArrayList<ProgressNotification>()
+
+    /**
+     * AchievementTracker's newAchievement flags (CAchievement +0x78), by achievement id, [victoryKey] or [questKey]:
+     * AchievementTracker::SetAchievement (0x432010) sets one whenever it records an achievement, a better ship victory
+     * (`<ship>_VICTORY`) or a ship quest (`<ship>_QUEST`), popup or not; AchievementTracker::ResetFlags (0x430f70, from
+     * WorldManager::CreateNewGame) clears them all. Never saved. CAchievement::OnRender marks a flagged one "New!".
+     */
+    private val newAchievements = HashSet<String>()
+    fun isNewAchievement(key: String) = key in newAchievements
+
+    /** AchievementTracker::ResetFlags, and Hyperspace's hook on it (ShipUnlocks.cpp: the custom achievements' flags too). */
+    fun resetAchievementFlags() {
+        newAchievements.clear()
+        if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.ship.HsAchievements.resetFlags()
+    }
+
     private var suppressNotifications = false
     val pendingNotificationCount get() = pendingNotifications.size
     fun pollNotification(): ProgressNotification? = if (pendingNotifications.isEmpty()) null else pendingNotifications.removeAt(0)
@@ -110,6 +126,7 @@ class SaveProfile private constructor() {
     fun recordLayoutVictory(ship: String, difficulty: Difficulty): Boolean {
         if ((layoutVictories[ship]?.difficulty?.ordinal ?: -1) >= difficulty.ordinal) return false
         layoutVictories[ship] = AchievementUnlockInfo(difficulty)
+        progressionFamilies?.byShipId?.get(ship)?.let { newAchievements.add(victoryKey(it)) }
         dirty = true
         return true
     }
@@ -323,6 +340,7 @@ class SaveProfile private constructor() {
         }
 
         unlockedAchievements[ach.id] = AchievementUnlockInfo(difficulty)
+        newAchievements.add(ach.id)
         dirty = true
         if ((current == null || ach.isMultiDifficulty) && achievementPopups && !suppressNotifications)
             pendingNotifications.add(ProgressNotification(achievement = ach.id))
@@ -372,6 +390,7 @@ class SaveProfile private constructor() {
             pendingNotifications.add(ProgressNotification(questShip = ship))
 
         unlockedShips[shipFamily.unlockId] = AchievementUnlockInfo(difficulty)
+        newAchievements.add(questKey(shipFamily))
         dirty = true
         reconcileProgression()
         return newlyUnlocked
@@ -570,6 +589,14 @@ class SaveProfile private constructor() {
     companion object {
         @JvmField
         val PROFILE_NAME = "save-profile.xml"
+
+        /** The new-flag key of a family's victory achievement (AchievementTracker::SetVictoryAchievement's `<ship>_VICTORY`). */
+        @JvmStatic
+        fun victoryKey(family: ShipFamily) = family.ships.first() + "_VICTORY"
+
+        /** The new-flag key of a family's quest achievement (`<ship>_QUEST`). */
+        @JvmStatic
+        fun questKey(family: ShipFamily) = (family.unlockId ?: family.ships.first()) + "_QUEST"
 
         // Make it a bit more explicit what this is doing
         @JvmStatic

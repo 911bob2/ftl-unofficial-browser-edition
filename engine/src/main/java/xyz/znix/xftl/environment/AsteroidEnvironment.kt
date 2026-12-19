@@ -3,7 +3,6 @@ package xyz.znix.xftl.environment
 import org.jdom2.Element
 import xyz.znix.xftl.Ship
 import xyz.znix.xftl.TWO_PI
-import xyz.znix.xftl.game.FTLSound
 import xyz.znix.xftl.game.InGameState
 import xyz.znix.xftl.layout.Room
 import xyz.znix.xftl.math.ConstPoint
@@ -327,9 +326,6 @@ class AsteroidProjectile(target: Room, drawn: IntArray? = null) : AbstractWeapon
         nativeFields.missSound = "miss"
     }
 
-    private fun sound(name: String, fallback: String): FTLSound? =
-        ship.sys.sounds.getSampleOrWarn(name.ifEmpty { fallback })
-
     init {
         // The constructor's own speed (35); Initialize never runs for an asteroid.
         hsExt?.let { it.speedMagnitude = 35f; it.initialized = true }
@@ -355,16 +351,6 @@ class AsteroidProjectile(target: Room, drawn: IntArray? = null) : AbstractWeapon
     }
 
     override fun renderPreTranslated(g: Graphics) {}
-
-    override fun hitHull() {
-        super.hitHull()
-        sound(nativeFields.hitSolidSound, "hitHull1")?.play()
-    }
-
-    override fun hitShields() {
-        super.hitShields()
-        sound(nativeFields.hitShieldSound, "hitShield1")?.play()
-    }
 
     override fun saveToXML(elem: Element, refs: ObjectRefs) {
         super.saveToXML(elem, refs)
@@ -412,6 +398,10 @@ class AsteroidProjectile(target: Room, drawn: IntArray? = null) : AbstractWeapon
         fun loadFromXML(elem: Element, refs: RefLoader, callback: ProjectileLoadCallback) {
             SaveUtil.getRoomRef(elem, "target", refs) { target ->
                 val projectile = AsteroidProjectile(target)
+                // The save keeps no sound names: a loaded asteroid plays the first of each kind.
+                projectile.nativeFields.hitSolidSound = "hitHull1"
+                projectile.nativeFields.hitShieldSound = "hitShield1"
+                projectile.nativeFields.missSound = "miss"
                 projectile.loadPropertiesFromXML(elem, refs)
                 callback(projectile)
             }

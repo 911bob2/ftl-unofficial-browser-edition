@@ -14,9 +14,11 @@ import xyz.znix.xftl.game.TouchRouter.UP
 import xyz.znix.xftl.sys.HostInput
 
 /**
- * A finger taps a screen's buttons (TouchRouter.LiftTargets): the button acts when the finger lifts, only when it lifts
- * on the button it went down on, as the original's touch buttons do; away from buttons the finger is the mouse from its
- * press. The screens act on the mouse's press, so the tap's press and its release (a step later) both go at the lift.
+ * A finger taps a screen's buttons (TouchRouter.LiftTargets): a button acts when the finger lifts on it, wherever the
+ * finger came down on the buttons, as the original's touch buttons do (each takes any finger's lift inside it); away
+ * from buttons the finger is the mouse from its press, unless the screen says nothing takes a press there (then it only
+ * points and its lift taps too). The screens act on the mouse's press, so the tap's press and its release (a step
+ * later) both go at the lift.
  */
 class TouchTapTest {
     private val log = ArrayList<String>()
@@ -61,22 +63,51 @@ class TouchTapTest {
     }
 
     @Test
-    fun aFingerLiftedOnAnotherButtonDoesNothing() {
+    fun aFingerLiftedOnAnotherButtonTapsIt() {
         send(DOWN, 10)
         send(MOVE, 150)
         send(UP, 150)
+        assertTrue(TouchRouter.afterStep())
         assertFalse(TouchRouter.afterStep())
-        assertEquals(listOf("0@10,10", "0@150,10", "0@-1,-1"), log)
+        assertEquals(listOf("0@10,10", "0@150,10", "0@150,10", "1@150,10", "2@150,10", "0@-1,-1"), log)
     }
 
     @Test
-    fun aFingerSlidingOntoAButtonDoesNotTapIt() {
+    fun aFingerSlidingFromASliderOntoAButtonDoesNotTapIt() {
         // It came down on the slider: it is the mouse, pressed there, and its release on B is the slider's end.
         send(DOWN, 250)
         send(MOVE, 150)
         send(UP, 150)
         TouchRouter.afterStep()
         assertEquals(listOf("0@250,10", "1@250,10", "0@150,10", "2@150,10", "0@-1,-1"), log)
+    }
+
+    /** As [buttons], with nothing that takes a press from x 200 on. */
+    private val bare = object : TouchRouter.LiftTargets, TouchRouter.Bare {
+        override fun liftTarget(x: Int, y: Int): Any? = buttons.liftTarget(x, y)
+        override fun pointsAt(x: Int, y: Int) = x >= 200
+    }
+
+    @Test
+    fun aFingerFromBesideTheButtonsTapsTheOneItLiftsOn() {
+        TouchRouter.route(null, bare, DOWN, 0, 250, 10, 0L, mouse)
+        TouchRouter.route(null, bare, MOVE, 0, 150, 10, 0L, mouse)
+        TouchRouter.route(null, bare, UP, 0, 150, 10, 0L, mouse)
+        TouchRouter.afterStep()
+        TouchRouter.afterStep()
+        // No press where it came down; the tap goes to B at the lift.
+        assertEquals(listOf("0@250,10", "0@150,10", "0@150,10", "1@150,10", "2@150,10", "0@-1,-1"), log)
+    }
+
+    @Test
+    fun aFingerFromBesideTheButtonsLiftedBesideThemDoesNothing() {
+        TouchRouter.route(null, bare, DOWN, 0, 250, 10, 0L, mouse)
+        TouchRouter.route(null, bare, UP, 0, 260, 10, 0L, mouse)
+        TouchRouter.afterStep()
+        TouchRouter.route(null, bare, DOWN, 0, 250, 10, 0L, mouse)
+        TouchRouter.route(null, bare, CANCEL, 0, 250, 10, 0L, mouse)
+        TouchRouter.afterStep()
+        assertEquals(listOf("0@250,10", "0@-1,-1", "0@250,10", "0@-1,-1"), log)
     }
 
     @Test

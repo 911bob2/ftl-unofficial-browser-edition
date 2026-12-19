@@ -146,14 +146,29 @@ class BrowserAchievementProgress(private val game: InGameState) {
         if (!game.isCurrentlyLoadingSave) damageAvoidedInCloak = 0
     }
 
-    fun damageDodged(ship: Ship, hullDamage: Int) {
-        // Every shot that misses a ship passes here: the one place for the miss and dodge haptics.
+    /**
+     * Every shot that misses a ship passes here: the one place for the miss and dodge haptics. DamageArea's miss
+     * ([Ship.damageAreaMissed]) and CollisionMoving's dodge at the shield ([Ship.collisionMovingDodged]) count in
+     * damageCloaked; a bomb's own dodge (BombProjectile::CollisionCheck 0x450080) does not.
+     */
+    fun damageDodged(ship: Ship) {
         xyz.znix.xftl.game.GameHaptics.shotMissed(ship)
-        if (game.isCurrentlyLoadingSave || ship !== game.player || !ship.isCloakActive) return
-        damageAvoidedInCloak += hullDamage.coerceAtLeast(0)
-        recordCounter("damageAvoidedInCloak", damageAvoidedInCloak)
-        if (damageAvoidedInCloak >= 9) earn("ACH_STEALTH_AVOID")
     }
+
+    /**
+     * ShipManager::damageCloaked (+0x890) of the player's ship: the one counter of the shots the cloaked ship avoided
+     * (DamageArea's miss 0x4a6100 and CollisionMoving's dodge 0x4a5591 add the Damage's iDamage), of Lua's
+     * damageCloaked and of ACH_STEALTH_AVOID, which
+     * ShipManager::OnLoop (0x4abd40) earns once it is 9 or more while the cloak is up ([update] clears it otherwise).
+     */
+    var cloakedDamageAvoided: Int
+        get() = damageAvoidedInCloak
+        set(value) {
+            if (game.isCurrentlyLoadingSave || value == damageAvoidedInCloak) return
+            damageAvoidedInCloak = value
+            recordCounter("damageAvoidedInCloak", value)
+            if (value >= 9 && game.player.isCloakActive) earn("ACH_STEALTH_AVOID")
+        }
 
     fun beamRoomHit(room: Room) {
         if (game.isCurrentlyLoadingSave || room.ship !== game.enemy) return
@@ -303,6 +318,7 @@ class BrowserAchievementProgress(private val game: InGameState) {
         checkCrewSlaughter()
         val player = game.player
         if (!player.isCloakActive) damageAvoidedInCloak = 0
+        else if (damageAvoidedInCloak >= 9) earn("ACH_STEALTH_AVOID")
         // These four native environment initializers set env_danger. ASB does
         // not share that flag; an ion storm does, despite being a nebula jump.
         if (game.currentBeacon.environmentType in listOf(Beacon.EnvironmentType.ASTEROID, Beacon.EnvironmentType.SUN,
@@ -346,6 +362,8 @@ class BrowserAchievementProgress(private val game: InGameState) {
     }
 
     private fun earn(id: String) {
+        // the hangar's ShipManager is no run: it earns nothing
+        if (game.isHangarHost) return
         val main = game.mainGame ?: return
         val achievement = game.content.achievements[id]
         val ship = game.progressionShipName() ?: return

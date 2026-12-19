@@ -142,6 +142,11 @@ class VanillaSaveData {
         var visitCount: Int = 0
         /** Location::spaceImage: the background image list (Hyperspace's changeBackground keeps it here). */
         var spaceImage: String = ""
+        /** Location::planetImage and the planet ImageDesc's x, y and rotation ("NONE": no planet). */
+        var planetImage: String = ""
+        var planetX: Int = 0
+        var planetY: Int = 0
+        var planetRot: Int = 0
         var seen: Boolean = false
         var enemyPresent: Boolean = false
         var shipEventId: String = ""
@@ -264,8 +269,8 @@ object VanillaSaveParser {
             beacon.visitCount = r.int()
             if (beacon.visitCount > 0) {
                 beacon.spaceImage = r.string() // bg starscape
-                r.string() // bg sprite
-                r.int(); r.int(); r.int() // sprite pos + rotation
+                beacon.planetImage = r.string() // bg sprite
+                beacon.planetX = r.int(); beacon.planetY = r.int(); beacon.planetRot = r.int() // sprite pos + rotation
             }
             beacon.seen = r.bool()
             beacon.enemyPresent = r.bool()

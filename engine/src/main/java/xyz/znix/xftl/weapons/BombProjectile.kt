@@ -107,7 +107,8 @@ class BombProjectile(type: AbstractWeaponBlueprint, room: Room, superShieldBypas
         val dodged = if (HS.active) HsDamage.with(hsExt, this) { nativeShieldDodged(receiver) } else nativeShieldDodged(receiver)
         if (dodged && HsWeapons.shipId(receiver) != hsOwnerId) {
             bMissed = true
-            receiver.sys.browserAchievements.damageDodged(receiver, computeDamage().hullDamage)
+            // BombProjectile::CollisionCheck's own dodge (0x450080): no DamageArea, so nothing in damageCloaked
+            receiver.sys.browserAchievements.damageDodged(receiver)
             pos.set(missLanding(receiver, pos, ftl.browser.BrowserRandom.nextBits(31) % 4))
             missMessageTime = 1f
             receiver.showDamageTextAt(xyz.znix.xftl.math.ConstPoint(pos.xf.toInt(), pos.yf.toInt() + 10), "text_miss", Colour.white)
@@ -135,7 +136,7 @@ class BombProjectile(type: AbstractWeaponBlueprint, room: Room, superShieldBypas
                 HsDamage.with(hsExt, this) { ShieldCollisionRules.real(receiver, position, damage, true) }
             }
         }
-        type.hitShipSounds?.get()?.play()
+        playOwnSound(nativeFields.hitSolidSound)
         deathAnimation.start(true)
     }
 

@@ -141,13 +141,13 @@ class BeamBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
                 // The beam draws itself; the launcher shows the frame it set, then the remaining fire frames.
                 val frame = if (tailFrom < 0) fireFrameIndex.coerceAtLeast(animation.fireFrame)
                     else tailFrom + (attackTimer / frameDuration).toInt()
-                animation.spriteAt(ship.sys, frame.coerceIn(0 until animation.length)).draw()
+                animation.spriteAt(ship.sys, frame.coerceIn(0 until animation.length)).draw(0f, 0f, launcherAlpha)
             } else if (isFiring) {
                 // Render the pre-beam-on animation
                 // This is used by mods, for example Multiverse's LANCE_1 beam.
                 val progress = if (preFireDuration <= 0f) 1f else (attackTimer / preFireDuration).coerceIn(0f, 1f)
                 val frameNum = animation.chargedFrame + (preFireFrames * progress).toInt()
-                animation.spriteAt(ship.sys, frameNum).draw()
+                animation.spriteAt(ship.sys, frameNum).draw(0f, 0f, launcherAlpha)
             } else {
                 super.render(g)
             }

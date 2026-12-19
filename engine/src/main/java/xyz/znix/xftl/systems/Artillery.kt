@@ -55,6 +55,16 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
     /** What the last frame left in the weapon's charge: a different value there is a script's write. */
     private var hsLastCharged = Float.NaN
+
+    /**
+     * Without Hyperspace, the frames left of a laser, missile or bomb volley still leaving: ProjectileFactory::Update
+     * (1.6.14 0x40dc80) takes one target a frame and keeps the charge level until the last one is gone, so for its
+     * shots - 1 frames ArtillerySystem::OnLoop (0x634f20), which runs Update first, finds the factory ready again
+     * and picks its points once more (GetRandomTargettingPoint until as many distinct ones are held) for
+     * ProjectileFactory::Fire, which returns at once while some targets are gone. A beam's two targets and a flak
+     * volley's pieces go in one frame.
+     */
+    private var leavingFrames = 0
     val browserSecondsUntilShot: Float get() = if (powerSupplied > 0) cooldown * (1f - chargeProgress) / (1f + ship.getAugmentValue(AugmentBlueprint.AUTOMATED_RELOADERS)) else Float.POSITIVE_INFINITY
 
     private val hardpoint by lazy {
@@ -122,11 +132,14 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         // times the blueprint's: unpowered it drains six charge seconds a
         // second, and a hacking pulse drains one.
         if (powerSupplied <= 0) {
+            // ProjectileFactory::Update unpowered: the targets are dropped.
+            leavingFrames = 0
             chargeProgress = (chargeProgress - dt * UNPOWERED_DRAIN / cooldown).coerceAtLeast(0f)
 
             // Make the beam disappear if we were shooting when we were turned off.
             weapon.forceSetPowered(false)
             weapon.update(dt, dt, false)
+            hackSparksLoop(dt)
             if (hsLua) {
                 weapon.timeCharged = weapon.chargeTime * chargeProgress
                 hsLastCharged = weapon.timeCharged
@@ -138,15 +151,23 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         var amount = dt / cooldown
         if (ship.sys.debugFlags.fastWeaponCharge.set)
             amount *= 5
-        if (isHackActive)
+        // ProjectileFactory::Update's drain tests the weapon's iHackLevel, which ArtillerySystem::OnLoop (0x634f20) sets to
+        // bUnderAttack ? iHackEffect : 0 (a script's SetHackingLevel alone does not drain it).
+        if (armamentHackLevel > 1)
             chargeProgress = (chargeProgress - amount).coerceAtLeast(0f)
         else if (!ship.opponentCloakActive)
             chargeProgress += amount * (1f + ship.getAugmentValue(AugmentBlueprint.AUTOMATED_RELOADERS))
 
+        if (leavingFrames > 0) {
+            leavingFrames--
+            val targetShip = ship.sys.getEnemyOf(ship)
+            if (targetShip != null) aimAgain(targetShip)
+        }
+
         if (chargeProgress >= 1f && hsManual) {
             // Fires only at the player's aim (WeaponControl arms it like a weapon); the charge waits for one.
-            hsFireAtAim()
-        } else if (chargeProgress >= 1f) {
+            if (missilesReady) hsFireAtAim()
+        } else if (chargeProgress >= 1f && missilesReady) {
             val targetShip = ship.sys.getEnemyOf(ship)
             // ArtillerySystem::OnLoop (0x634f20): a charged artillery holds its shot while the target is cloaked.
             if (targetShip != null && !targetShip.isCloakActive) {
@@ -158,11 +179,22 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
         weapon.forceSetPowered(true)
         weapon.update(dt, dt, true)
+        hackSparksLoop(dt)
 
         // Set the weapon's time charged to match our charge progress. This is
         // so the flagship's weapons show their usual charging animation.
         weapon.timeCharged = weapon.chargeTime * chargeProgress
         if (hsLua) hsLastCharged = weapon.timeCharged
+    }
+
+    /**
+     * ArtillerySystem::OnLoop (0x634f20) runs ProjectileFactory::Update (0x634f9b, which ends with WeaponAnimation::Update)
+     * before SetHacked(bUnderAttack ? iHackEffect : 0) (0x634fd5): the launcher's sparks follow the level a loop late.
+     */
+    private fun hackSparksLoop(dt: Float) {
+        if (dt <= 0f) return
+        weapon.hackSparks.update(dt)
+        weapon.hackSparks.setHacked(armamentHackLevel)
     }
 
     /** Hyperspace artilleryGibMountFix: the layout's gib this artillery's mount sits on (0 for none). */
@@ -178,12 +210,13 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         val anim = weapon.animation
         Weapons.translateHardpoint(g, hardpoint)
         g.translate(-anim.mountPoint.x.f, -anim.mountPoint.y.f)
-        weapon.render(g)
+        weapon.renderOnGib(g, hardpoint.mirror)
         g.popTransform()
     }
 
     override fun drawBackground(g: Graphics) {
         super.drawBackground(g)
+        Weapons.clearChargeBars(this)
         // A wrecked ship's artillery rides its gib instead when Hyperspace's artilleryGibMountFix is on (Ship.renderDestruction)
         if (ship.hsArtilleryOnGibs()) return
 
@@ -196,9 +229,9 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         Weapons.translateHardpoint(g, hardpoint)
         g.translate(-anim.mountPoint.x.f, -anim.mountPoint.y.f)
 
-        weapon.render(g)
+        weapon.renderOnShip(g, hardpoint.mirror)
 
-        Weapons.drawEnemyChargeBar(ship, weapon, hackedBy?.isPoweredUp == true, isHackActive)
+        Weapons.queueEnemyChargeBar(g, this, ship, weapon, hardpoint.mirror)
 
         g.popTransform()
     }
@@ -225,7 +258,7 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         browserBarDrawn = if (xyz.znix.xftl.hs.HS.active) {
             // Hyperspace ArtilleryBarFix (any power with a box image, purple while hacked). The bar box stays put with
             // the targetable artillery's button (as in the original, with and without ARTILLERY_ORDER).
-            HsArtillery.drawBar(game, g, powerSupplied, chargeProgress, isHackActive, boxX, boxY)
+            HsArtillery.drawBar(game, g, powerSupplied, chargeProgress, barHacked, boxX, boxY)
         } else {
             // ArtilleryBox::OnRender (1.6.14 0x4d9ec0): systemUI/button_artillery_<p>.png, p the effective power (1
             // while unpowered), and the bar (int)(charge * (1.5 - 0.25 p) * the weapon's base cooldown) high: one pixel
@@ -233,9 +266,16 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             // hacking pulse runs, as ArtilleryBarFix keeps it.
             val p = if (powerSupplied == 0) 1 else powerSupplied
             val height = (chargeProgress * (1.5f - 0.25f * p) * weapon.chargeTime).toInt()
-            HsArtillery.drawBox(game, g, p, height, isHackActive, boxX, boxY)
+            HsArtillery.drawBox(game, g, p, height, barHacked, boxX, boxY)
         }
     }
+
+    /**
+     * The bar's hack colour: the system's iHackEffect above 1 with bUnderAttack (ArtilleryBox::OnRender 1.6.14 0x4d9ec0, its read at 0x4da441,
+     * Hyperspace ArtilleryBarFix.cpp), the level ArtillerySystem::OnLoop hands its weapon. A script's SetHackingLevel(2)
+     * without bUnderAttack leaves it white.
+     */
+    internal val barHacked: Boolean get() = armamentHackLevel > 1
 
     /** Tests: what the last frame drew in this artillery's mouse-layout box (picture, bar height and colour). */
     internal var browserBarDrawn: HsArtillery.BarDrawn? = null
@@ -280,7 +320,7 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
             is BombBlueprint.BombInstance -> {
                 if (tgt !is SelectedTarget.RoomAim) { HsArtillery.clearAim(this); return }
-                weapon.fireFromArtillery(List(max(1, weapon.hsNumShots)) { tgt.room }, firePosition)
+                weapon.fireFromArtillery(List(max(1, weapon.hsNumShots)) { tgt.room }, firePosition, aimed = true)
             }
 
             else -> { HsArtillery.clearAim(this); return }
@@ -290,26 +330,63 @@ class Artillery(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         if (!HsArtillery.autofire(ship)) HsArtillery.clearAim(this)
     }
 
-    private fun fireAt(targetShip: Ship) {
+    /**
+     * ProjectileFactory::ReadyToFire's (0x40d000) and Update's missile test, blueprint missiles <= iAmmo: the
+     * artillery's iAmmo stays 0 ([AbstractWeaponInstance.browserArtilleryAmmo]), so an artillery weapon that uses
+     * missiles never fires (Hyperspace's FireNextShot tests the same), and none spends the ship's missiles.
+     */
+    private val missilesReady: Boolean get() = weapon.type.missilesUsed <= weapon.browserArtilleryAmmo
+
+    private fun leaving(shots: Int) {
+        leavingFrames = if (xyz.znix.xftl.hs.HS.active) 0 else max(0, shots - 1)
+    }
+
+    /**
+     * A frame of a volley still leaving ([leavingFrames]): unless the target ship is cloaked (the same hold as
+     * [fireAt]'s), the points are picked again; Fire draws nothing then.
+     */
+    internal fun aimAgain(targetShip: Ship) {
+        if (ship.sys.debugFlags.noEnemyFire.set && !ship.isPlayerShip) return
+        if (!missilesReady || targetShip.isCloakActive) return
+        when (val weapon = this.weapon) {
+            is BombBlueprint.BombInstance -> weapon.artilleryPoints(targetShip.rooms)
+            is AbstractProjectileWeaponInstance -> weapon.artilleryPoints(targetShip.rooms)
+            else -> {}
+        }
+    }
+
+    /** Diagnostics: the frames left of the volley leaving. */
+    internal val browserLeavingFrames: Int get() = leavingFrames
+
+    internal fun fireAt(targetShip: Ship) {
         if (ship.sys.debugFlags.noEnemyFire.set && !ship.isPlayerShip)
             return
 
         when (val weapon = this.weapon) {
             is BeamBlueprint.BeamInstance -> {
-                val startRoom = targetShip.rooms.random(ftl.browser.BrowserRandom)
+                // ArtillerySystem::OnLoop (1.6.14 0x634f20): a beam starts at GetRandomTargettingPoint(false).
+                val startRoom = ftl.browser.BrowserRandom.pick(targetShip.rooms)
                 // Hyperspace ProjectileFactory::Fire: an artillery pinpoint beam hits a random slot of the room.
                 val aim = if (xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.weapons.HsWeapons.isPinpoint(weapon.type))
                     xyz.znix.xftl.hs.weapons.HsWeapons.pinpointAim(weapon, startRoom, -1, null)
                 else weapon.buildLongestAim(startRoom)
 
+                // then ProjectileFactory::Fire: its entry angle draw
+                weapon.aimDraw()
                 weapon.fire(aim)
             }
 
             // This handles flak, missiles, and lasers.
-            is AbstractProjectileWeaponInstance -> weapon.fireFromArtillery(targetShip.rooms, firePosition)
+            is AbstractProjectileWeaponInstance -> {
+                weapon.fireFromArtillery(targetShip.rooms, firePosition)
+                if (weapon !is xyz.znix.xftl.weapons.FlakBlueprint.FlakInstance) leaving(weapon.hsNumShots)
+            }
 
             // A mod's artillery can name a bomb (Multiverse's Ancient Dreadnought).
-            is BombBlueprint.BombInstance -> weapon.fireFromArtillery(targetShip.rooms, firePosition)
+            is BombBlueprint.BombInstance -> {
+                weapon.fireFromArtillery(targetShip.rooms, firePosition)
+                leaving(max(1, weapon.hsNumShots))
+            }
 
             else -> error("Artillery system doesn't support weapon ${weapon.type.name} instance $weapon")
         }

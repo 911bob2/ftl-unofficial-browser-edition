@@ -32,6 +32,19 @@ class FTLAnimation(
     var frame: Int = -1
         private set
 
+    /**
+     * Show a random frame, never the one on screen, each time the timer moves on to the next frame, instead of the
+     * frames in order: the original's Animation::Update (0x5bb8e0) does this for an animation with its random-frames
+     * flag (+0x74), which CrewAnimation's constructor (0x483d70) sets on the four typing strips. So a crew member
+     * at a console shows the typing frames in no fixed order, always a new one.
+     * The picks come from [VisualRandom]: the original draws them from its one shared stream, which the port keeps
+     * for generation only (see ftl.browser.NativeRandom), so the frames shown never move a combat or event draw.
+     */
+    var randomFrames: Boolean = false
+
+    /** The frame the timer points at, which [frame] follows unless [randomFrames] is set. */
+    private var timerFrame: Int = -1
+
     var duration: Float = spec.totalTime
         set(value) {
             field = value
@@ -63,7 +76,17 @@ class FTLAnimation(
     private fun updateImage() {
         val effectiveTimer = if (backwards) duration - timer else timer
         val progress = effectiveTimer / duration // 0-1 progress through the animation
-        frame = (frameCount * progress).toInt().coerceIn(0 until frameCount)
+        val index = (frameCount * progress).toInt().coerceIn(0 until frameCount)
+        if (!randomFrames || timerFrame == -1) {
+            frame = index
+        } else if (index != timerFrame && frameCount >= 2) {
+            var pick: Int
+            do {
+                pick = VisualRandom.nextInt(frameCount)
+            } while (pick == frame)
+            frame = pick
+        }
+        timerFrame = index
     }
 
     fun spriteAt(i: Int): Image {

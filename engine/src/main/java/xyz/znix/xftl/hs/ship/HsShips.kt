@@ -70,6 +70,27 @@ object HsShips {
 
     fun definitions(): Map<String, CustomShipDefinition> = defs
 
+    /**
+     * Hyperspace's WorldManager::CreateShip hook (CustomShips.cpp, after super) on the new ship: the
+     * `<enemyPreigniterFix>` part ([xyz.znix.xftl.hs.weapons.HsWeapons.enemyCreated]), then, for shields of more than
+     * 10 levels, ShipSystem::IncreasePower(1, false) (the shields' own step, all or none) until it fails and
+     * Shields::InstantCharge. The generator's InstantPowerShields has filled them by then, so this adds the levels a
+     * GENERATOR_CREATE_SHIP_POST script gave them (in Hyperspace: MU_JUDGES' shields upgraded from 12 to 14
+     * there start on 14 bars and 7 layers, 8 to 10 stay on 8, [xyz.znix.xftl.Ship.browserShieldLevelsPowered]).
+     */
+    @JvmStatic
+    fun enemyCreated(ship: xyz.znix.xftl.Ship) {
+        xyz.znix.xftl.hs.weapons.HsWeapons.enemyCreated(ship)
+        val shields = ship.shields ?: return
+        if (shields.energyLevels <= 10) return
+        ship.updateAvailablePower()
+        for (i in shields.energyLevels downTo 1) {
+            if (!xyz.znix.xftl.hs.lua.LuaAdaptersWP5Systems.increasePower(shields, 1, false)) break
+        }
+        ship.browserShieldLevelsPowered = shields.energyLevels
+        shields.instantCharge()
+    }
+
     /** `GetDefinition`: the ship's definition, or the default one. */
     @JvmStatic
     fun def(name: String): CustomShipDefinition = defs[name] ?: defaultDef

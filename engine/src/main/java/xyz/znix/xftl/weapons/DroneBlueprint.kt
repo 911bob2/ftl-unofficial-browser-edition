@@ -105,6 +105,10 @@ class DroneBlueprint(xml: Element) : Blueprint(xml) {
             DroneType.BATTLE, DroneType.BOARDER -> if (name == "BOARDER_ION") "boarder_ion" else "battle"
             else -> null
         }
+        if (indoor != null && xyz.znix.xftl.hs.weapons.HsDrones.hasCustomDefinition(name)) {
+            drawHsCustomIcon(animations, pos, getImg)
+            return
+        }
         if (indoor != null) {
             val anim = animations.animations["${indoor}_walk_down"] ?: return
             val path = anim.sheet.sheetPath
@@ -135,6 +139,23 @@ class DroneBlueprint(xml: Element) : Blueprint(xml) {
         }
     }
 
+    /**
+     * Hyperspace's DroneBlueprint::RenderIcon hook (CustomDrones.cpp 182-219): a repair, anti-personnel or boarding
+     * drone with a hyperspace.xml `<drones><drone>` definition shows its crewBlueprint race (that race's
+     * `<animSheet>` if it has one): frame 0 of `<race>_walk_down` drawn from people/<race>_base.png and
+     * _layer1.png, the layer tinted (128,255,141), its top left at floor(-w/2)+1, floor(-h/2)+1 from [pos].
+     */
+    private fun drawHsCustomIcon(animations: Animations, pos: IPoint, getImg: (String) -> Image) {
+        var race = xyz.znix.xftl.hs.weapons.HsDrones.customDrones()[name]?.crewBlueprint ?: ""
+        xyz.znix.xftl.hs.crew.CustomCrewManager.definitionOrNull(race)?.animSheet?.get(1)?.ifEmpty { null }?.let { race = it }
+        // An unknown animation draws nothing (Animation::OnRender cannot set up its primitives).
+        val anim = animations.animations["${race}_walk_down"] ?: return
+        val x = pos.x + kotlin.math.floor(-anim.sheet.frameWidth / 2.0).toInt() + 1
+        val y = pos.y + kotlin.math.floor(-anim.sheet.frameHeight / 2.0).toInt() + 1
+        anim.sheet.getSprite(getImg("img/people/${race}_base.png"), anim.x, anim.y).draw(x.f, y.f)
+        anim.sheet.getSprite(getImg("img/people/${race}_layer1.png"), anim.x, anim.y).draw(x.f, y.f, HS_ICON_LAYER_COLOUR)
+    }
+
     fun makeInstance(): AbstractDrone {
         return when (type) {
             DroneType.REPAIR -> RepairDrone(this)
@@ -159,6 +180,9 @@ class DroneBlueprint(xml: Element) : Blueprint(xml) {
     companion object {
         /** RenderIcon's tint for the indoor drones' colour layer (the global at 0x0091a590). */
         private val ICON_LAYER_COLOUR = Colour(100, 255, 100)
+
+        /** Hyperspace's custom drone icon layer tint, GL_Color(128/255, 1, 141/255) (CustomDrones.cpp 212). */
+        private val HS_ICON_LAYER_COLOUR = Colour(128, 255, 141)
     }
 
     enum class DroneType(val needsHostileShip: Boolean) {

@@ -539,8 +539,9 @@ class DefenceDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false) {
         override val updatesInProjectileLoop: Boolean get() = true
 
         init {
-            // Hyperspace Projectile::Initialize(*weaponBlueprint) for drone shots.
-            if (xyz.znix.xftl.hs.HS.active) hsInitialize(weapon, speedFor(weapon) / 16)
+            // SpaceDrone::GetNextProjectile (1.6.14 0x429ee0) runs Projectile::Initialize (0x45a430) on every shot, in
+            // vanilla too: its hit, shield and miss sound picks, before the launch sound's.
+            if (xyz.znix.xftl.hs.HS.active) hsInitialize(weapon, speedFor(weapon) / 16) else nativeApplyBlueprint(weapon)
         }
 
         override val speed: Int = speedFor(weapon)

@@ -11,8 +11,8 @@ import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.hs.lua.LuaApi as A
 
 /**
- * The Lua face of one system box of the player's systems bar (FTL's SystemBox): location, pSystem, bPlayerUI and
- * extend. The engine draws the box as a button at [powerPos] (the icon, 19 px in from the box's corner); FTL's
+ * The Lua face of one system box (FTL's SystemBox) of the player's systems bar, the enemy's target box or the hangar:
+ * location, pSystem, bPlayerUI and extend. The engine draws the box as a button at [powerPos] (the icon, 19 px in from the box's corner); FTL's
  * SystemControl draws its boxes 382 px down, so [location] is the native value (main systems at y 269, subsystems
  * at y 251) and the events translate to the box's screen corner.
  */
@@ -176,28 +176,98 @@ class HsSystemBox private constructor(@JvmField val system: AbstractSystem, @Jvm
 
         /** The run was left: let go of its ships. */
         @JvmStatic
-        fun endRun() { playerShip = null; enemyShip = null; enemyBoxes.clear() }
+        fun endRun() { playerShip = null; enemyShip = null; enemyBoxes.clear(); hangarBoxes.clear() }
+
+        /** The hangar ship's boxes (ShipBuilder::sysBoxes), see [hangarShip]. */
+        private val hangarBoxes = ArrayList<HsSystemBox>()
 
         /**
-         * The target's system boxes (SystemBox with bPlayerUI false, as in the original): made when a new enemy ship is
-         * in play, one per system in vSystemList order at (165 + 30 * i, 515), CONSTRUCT_SYSTEM_BOX for each. Called every
-         * frame of the run.
+         * ShipBuilder::CreateSystemBoxes (Hyperspace CustomSystems.cpp 897-958) when the hangar shows a ship: each of its
+         * [systems] (in that order: CustomSystems.cpp's id list, then the custom systems) gets a new SystemCustomBox at
+         * (360 + 38 i, 425), bPlayerUI false, and CONSTRUCT_SYSTEM_BOX (natively: a box per system when the
+         * hangar opens, again on each ship change). Returns the boxes.
+         */
+        @JvmStatic
+        fun hangarShip(systems: List<AbstractSystem>): List<HsSystemBox> {
+            hangarBoxes.clear()
+            if (!HS.luaActive) return hangarBoxes
+            for ((i, sys) in systems.withIndex()) {
+                val box = HsSystemBox(sys, false)
+                box.location.x = 360 + 38 * i; box.location.y = 425
+                box.baseX = box.location.x; box.baseY = box.location.y
+                box.screenX = box.location.x; box.screenY = box.location.y
+                hangarBoxes += box
+                construct(box)
+            }
+            return hangarBoxes
+        }
+
+        /** The hangar's box [i] (null without Hyperspace Lua or when the hangar has none). */
+        @JvmStatic
+        fun hangarBox(i: Int): HsSystemBox? = if (HS.luaActive) hangarBoxes.getOrNull(i) else null
+
+        /** The hangar was left: its boxes go. */
+        @JvmStatic
+        fun endHangar() { hangarBoxes.clear() }
+
+        /** CombatControl's position: the enemy boxes' locations are from here (CombatControl::MouseMove and RenderTarget). */
+        const val COMBAT_X = 747
+
+        /**
+         * The target's system boxes (SystemBox with bPlayerUI false, as in the original), CombatControl::UpdateSysBoxes
+         * (1.6.14 0x57ff60) from CombatControl::OnLoop while there is a target: made anew, CONSTRUCT_SYSTEM_BOX for each,
+         * when their count or any box's pSystem differs from the ship's vSystemList; one per system in that order, 30 px
+         * apart from (165, 515), the boss frame's from (85, 542) (boxPosition + (40, 470) or + (80, 535)), 45 px further
+         * left with more than twelve. A box sits where the target box draws its system (HostileShipUI). Called every frame
+         * of the run.
          */
         @JvmStatic
         fun enemyFrame(game: xyz.znix.xftl.game.InGameState) {
             if (!HS.luaActive) return
             val enemy = game.enemy
-            if (enemy === enemyShip) return
+            if (enemy == null) { enemyShip = null; enemyBoxes.clear(); return }
+            val list = xyz.znix.xftl.hs.lua.HsShipLuaState.systemList(enemy)
+            if (enemy === enemyShip && list.size == enemyBoxes.size &&
+                list.indices.all { (enemyBoxes[it].shown ?: enemyBoxes[it].system) === list[it] }) return
             enemyShip = enemy
             enemyBoxes.clear()
-            if (enemy == null) return
-            for ((i, sys) in xyz.znix.xftl.hs.lua.HsShipLuaState.systemList(enemy).withIndex()) {
+            val drawn = enemy.systems.sortedBy { it.configuration.spec.systemIndex }
+            val boss = enemy.isUsingBossUI
+            val x0 = (if (boss) 85 else 165) - (if (list.size > 12) 45 else 0)
+            val y0 = if (boss) 542 else 515
+            for ((i, sys) in list.withIndex()) {
                 val box = HsSystemBox(sys, false)
-                box.location.x = 165 + 30 * i; box.location.y = 515
-                box.screenX = box.location.x; box.screenY = box.location.y
+                val slot = drawn.indexOf(sys).takeIf { it >= 0 } ?: i
+                box.location.x = x0 + 30 * slot; box.location.y = y0
+                box.baseX = box.location.x; box.baseY = box.location.y
+                box.screenX = COMBAT_X + box.location.x; box.screenY = box.location.y
                 enemyBoxes += box
                 construct(box)
             }
+        }
+
+        /** The target's boxes in CombatControl's order (none without Hyperspace Lua). */
+        @JvmStatic
+        fun enemyBoxList(): List<HsSystemBox> = if (HS.luaActive) enemyBoxes else emptyList()
+
+        /** The target's box for [system], if it has one. */
+        @JvmStatic
+        fun enemyBox(system: AbstractSystem): HsSystemBox? =
+            if (HS.luaActive) enemyBoxes.firstOrNull { it.system === system } else null
+
+        /**
+         * A box's SystemBox::MouseMove with the mouse at ([relX], [relY]) from its location (the original's x - location.x,
+         * y - location.y): SYSTEM_BOX_MOUSE_MOVE(box, relX, relY); true = pre-empted.
+         */
+        @JvmStatic
+        fun mouseMoveRel(box: HsSystemBox, relX: Int, relY: Int): Boolean {
+            if (!HsLua.hasInt[A.EV_SYSTEM_BOX_MOUSE_MOVE]) return false
+            LuaPush.obj(box, A.T_SystemBox)
+            LuaJs.pushinteger(relX.toDouble())
+            LuaJs.pushinteger(relY.toDouble())
+            val preempt = LuaJs.fireChain(A.EV_SYSTEM_BOX_MOUSE_MOVE, 3, 0)
+            LuaJs.pop(3)
+            return preempt
         }
 
         /** The box made for [system], if the bar shows one. */
@@ -244,19 +314,24 @@ class HsSystemBox private constructor(@JvmField val system: AbstractSystem, @Jvm
          * in the box's frame (translated to its corner); a negative index from the pre callbacks skips [body].
          */
         @JvmStatic
-        fun render(box: HsSystemBox?, g: Graphics, ignoreStatus: Boolean, body: () -> Unit) {
+        fun render(box: HsSystemBox?, g: Graphics, ignoreStatus: Boolean, body: () -> Unit) =
+            renderAt(box, g, ignoreStatus, box?.screenX?.toFloat() ?: 0f, box?.screenY?.toFloat() ?: 0f, body)
+
+        /** [render] with the box's corner at ([cornerX], [cornerY]) of the current transform (the target box's boxes). */
+        @JvmStatic
+        fun renderAt(box: HsSystemBox?, g: Graphics, ignoreStatus: Boolean, cornerX: Float, cornerY: Float, body: () -> Unit) {
             if (box == null || !HsLua.hasRen[A.RE_SYSTEM_BOX]) { body(); return }
             val prevG = HsLua.graphics
             HsLua.graphics = g
             try {
                 LuaPush.obj(box, A.T_SystemBox)
                 LuaJs.pushboolean(ignoreStatus)
-                g.pushTransform(); g.translate(box.screenX.toFloat(), box.screenY.toFloat())
+                g.pushTransform(); g.translate(cornerX, cornerY)
                 val idx = LuaJs.renderPre(A.RE_SYSTEM_BOX, 2)
                 LuaGraphics.restore()
                 g.popTransform()
                 if (idx >= 0) body()
-                g.pushTransform(); g.translate(box.screenX.toFloat(), box.screenY.toFloat())
+                g.pushTransform(); g.translate(cornerX, cornerY)
                 LuaJs.renderPost(A.RE_SYSTEM_BOX, if (idx < 0) -idx else idx, 2)
                 LuaGraphics.restore()
                 g.popTransform()

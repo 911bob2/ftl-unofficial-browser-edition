@@ -211,20 +211,31 @@ class HsCrewMember(blueprint: CrewBlueprint, animations: Animations, room: Room,
         else -> "crewLaser"
     }
 
-    /** CrewAnimation::GetShootingSound hook: a random <shootingSound>, else the animation type's own. */
+    /**
+     * CrewAnimation::GetShootingSound hook (CustomCrew.cpp, also on the Mantis and Rock animations): super() first (its
+     * random32() % 3 + 1, drawn in all three), then a random <shootingSound> in its place.
+     */
     override fun shootingSoundName(): String? {
+        val own = animBaseDefault() + (1 + ftl.browser.BrowserRandom.below(3))
         val s = def.shootingSounds
-        if (s.isNotEmpty()) return s[HsCrew.random32() % s.size]
-        return animBaseDefault() + (1..3).random(ftl.browser.BrowserRandom)
+        return if (s.isNotEmpty()) s[HsCrew.random32() % s.size] else own
     }
 
-    /** CrewAnimation::GetDeathSound hook: a random <deathSound> for the gender, else the generic one. */
+    /**
+     * CrewAnimation::GetDeathSound hook (also on the Mantis and Rock animations): super() first, then a random
+     * <deathSound> for the gender in its place. The plain animation's draws (female random32() % 3 + 1, male % 2 + 1);
+     * MantisAnimation::GetDeathSound and RockAnimation::GetDeathSound (1.6.9 0x46daf0, 0x46db30) name one sound.
+     */
     override fun deathSoundName(): String? {
         val female = !info.male
+        val own = when (def.animBase) {
+            "mantis" -> "mantisDeath"
+            "rock" -> "rockDeath"
+            else -> if (female) "femaleDeath${1 + ftl.browser.BrowserRandom.below(3)}"
+            else "death${1 + ftl.browser.BrowserRandom.below(2)}"
+        }
         val s = if (female) def.deathSoundsFemale else def.deathSounds
-        if (s.isNotEmpty()) return s[HsCrew.random32() % s.size]
-        return if (female) "femaleDeath${(1..3).random(ftl.browser.BrowserRandom)}"
-        else "death${(1..2).random(ftl.browser.BrowserRandom)}"
+        return if (s.isNotEmpty()) s[HsCrew.random32() % s.size] else own
     }
 
     /**
@@ -244,7 +255,7 @@ class HsCrewMember(blueprint: CrewBlueprint, animations: Animations, room: Room,
         if (ownerShip?.let { HsCrew.shipIdOf(it) } != 0) return
         if (stepped && frame == d.repairSoundFrame) {
             // Animation::Update plays one of the frame's queued sounds (rand() % count).
-            game.sounds.getSampleOrWarn(d.repairSounds[ftl.browser.BrowserRandom.nextInt(d.repairSounds.size)])?.play()
+            game.sounds.getSampleOrWarn(ftl.browser.BrowserRandom.pick(d.repairSounds))?.play()
         }
     }
 
@@ -281,8 +292,24 @@ class HsCrewMember(blueprint: CrewBlueprint, animations: Animations, room: Room,
                 val explosion = e.deathEffectChange
                 if (explosion.transformRace.isNotEmpty()) {
                     health = 0f
-                    e.triggerExplosion = true
-                    HsCrew.deathExplosion(this, e)
+                    // The transformation's explosion goes off at once (GetRoomDamage, then DamageArea on the ship it
+                    // stands on at its position), also inside the crew loop: blockDamageArea is cleared for it, and the
+                    // weapon being resolved is not its CustomDamage.
+                    val oldBlock = HsCrewRoomDamage.blockDamageArea
+                    HsCrewRoomDamage.blockDamageArea = false
+                    try {
+                        e.triggerExplosion = true
+                        val damage = HsCrewRoomDamage.roomDamage(this)
+                        val crewShip = if (hsInTeleportLimbo) null else room.ship
+                        if (damage != null && crewShip != null) {
+                            xyz.znix.xftl.hs.weapons.HsDamage.with(null, xyz.znix.xftl.hs.weapons.HsDamage.currentProjectile) {
+                                HsCrewRoomDamage.damageArea(crewShip, xyz.znix.xftl.math.ConstFPoint(hsCentreX, hsCentreY), damage,
+                                    true, e.deathEffectChange.customLockdown)
+                            }
+                        }
+                    } finally {
+                        HsCrewRoomDamage.blockDamageArea = oldBlock
+                    }
                     if (explosion.transformRaceDeathSound) deathSoundName()?.let { game.sounds.getSampleOrWarn(it)?.play() }
                     e.originalRace = explosion.transformRace
                     e.transformRaceTo(explosion.transformRace)
@@ -451,19 +478,11 @@ class HsCrewMember(blueprint: CrewBlueprint, animations: Animations, room: Room,
         // Crew ability loop/activation
         e.calculatePowerDef()
         for (p in ArrayList(e.crewPowers)) p.onUpdate(dt)
-        for (p in ArrayList(e.crewPowers)) HsCrew.powerDamageArea(p)
-        // ShipManager::UpdateCrewmembers: damageEnemiesAmount / healCrewAmount (room auras)
-        HsCrewEffects.roomAuras(this, dt)
         for (r in ArrayList(e.powerResources)) r.onUpdate(dt)
 
-        // CrewMember::OnLoop (CustomCrew.cpp 3960): arm the death explosion while dying.
-        if (currentAction == Action.DYING) {
-            if (!e.exploded && !e.triggerExplosion) e.triggerExplosion = true
-            HsCrew.deathExplosion(this, e)
-        } else if (health > 0f) {
-            e.triggerExplosion = false
-            e.exploded = false
-        }
+        // CrewMember::OnLoop (CustomCrew.cpp 3960): arm the death explosion while dying. ShipManager::UpdateCrewmembers
+        // takes it after the crew loop, with the activated powers' damage and the room auras (HsCrewRoomDamage.pass).
+        HsCrewRoomDamage.armExplosion(this)
 
         // ShipManager::OnLoop (CustomCrew.cpp): name and stat transformations.
         HsCrew.nameTransform(this, e)

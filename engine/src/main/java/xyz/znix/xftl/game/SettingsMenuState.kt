@@ -13,7 +13,7 @@ import xyz.znix.xftl.sys.Input
 class SettingsMenuState(
     private val main: MainGame, private val returnToMenu: () -> Unit,
     private val background: MainGame.GameState? = null
-) : MainGame.GameState(), TouchRouter.LiftTargets {
+) : MainGame.GameState(), TouchRouter.LiftTargets, TouchRouter.Grabs {
     private lateinit var context: SettingsContext
     private lateinit var window: Window
     private var lastTooltip: xyz.znix.xftl.rendering.ITooltipProvider? = null
@@ -68,6 +68,7 @@ class SettingsMenuState(
 
     override fun mousePressed(button: Int, x: Int, y: Int) { window.mouseClick(button, x, y) }
     override fun liftTarget(x: Int, y: Int): Any? = window.liftTarget(x, y)
+    override fun grabsAt(x: Int, y: Int): Boolean = (window as? OptionsWindow)?.grabsAt(x, y) == true
     override fun mouseReleased(button: Int, x: Int, y: Int) { window.mouseReleased(button, x, y) }
     override fun mouseWheelMoved(change: Int) { window.mouseScroll(change) }
     override fun keyPressed(key: Int, c: Char) {

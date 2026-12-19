@@ -99,7 +99,9 @@ internal object GameplayParityCrew7Checks {
         val steps = (seconds / DT).toInt()
         for (i in 1..steps) {
             val t = i * DT
-            shooter.update(DT); victim.update(DT)
+            // The ship's crew loop: both crew members' loops, then the pass that gives the shooter its target
+            // (ShipManager::UpdateCrewMembers 0x4aa670)
+            state.player.updateCrew(DT)
             val shots = state.player.crewShots
             for (shot in shots) if (seen.add(shot)) log.spawned += t to shot
             for (shot in shots.toList()) {
@@ -211,8 +213,9 @@ internal object GameplayParityCrew7Checks {
         val gaps = log.hits.map { it.first }.zipWithNext { a, b -> b - a }
         check(gaps.all { it in 0.94f..1.36f }) { "Punch gaps $gaps" }
         check(log.hits.all { it.second in 2.99f..7.01f }) { "Punch damage ${log.hits}" }
-        // Step times are i * 0.05f in floats: the 14th step reads 0.70000005.
-        check(log.hits.first().first in 0.49f..0.7001f) { "First punch landed at ${log.hits.first().first} s" }
+        // The crew loop gives the target at the end of the first step, so the punch starts in the second (0.1 s) and
+        // lands half its cycle, 500-649 ms, later. Step times are i * 0.05f in floats.
+        check(log.hits.first().first in 0.59f..0.7501f) { "First punch landed at ${log.hits.first().first} s" }
         return "punch 1.0-1.3 s"
     }
 

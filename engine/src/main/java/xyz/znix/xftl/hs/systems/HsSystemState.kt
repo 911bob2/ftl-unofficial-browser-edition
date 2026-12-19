@@ -140,6 +140,17 @@ class HsSystemState(@JvmField val system: AbstractSystem) {
             if (deferDepth > 0) pending += s else { firePending(); fire(s, true) }
         }
 
+        private var vanillaCreating = 0
+
+        /**
+         * Without Hyperspace: a system installed outside [creating] (a store, an event, the generator's additions) is
+         * ShipManager::AddSystem's (1.6.14 0x4a8370) push_back to the end of vSystemList.
+         */
+        @JvmStatic
+        fun vanillaInstalled(s: AbstractSystem) {
+            if (vanillaCreating == 0) s.room?.ship?.let { xyz.znix.xftl.hs.lua.HsShipLuaState.noteAdded(it, s) }
+        }
+
         /** Systems made inside [creating], in the engine's (room) order. */
         private val creatingList = ArrayList<AbstractSystem>()
         private var creatingDepth = 0
@@ -153,19 +164,55 @@ class HsSystemState(@JvmField val system: AbstractSystem) {
          */
         @JvmStatic
         fun <T> creating(ship: xyz.znix.xftl.Ship, block: () -> T): T {
-            if (!HS.active) return block()
+            if (!HS.active) {
+                // Without Hyperspace only vSystemList's order is kept: the list's order for these, the end for later ones.
+                vanillaCreating++
+                val result = try { block() } finally { vanillaCreating-- }
+                if (vanillaCreating == 0) xyz.znix.xftl.hs.lua.HsShipLuaState.systemList(ship)
+                return result
+            }
+            if (creatingDepth == 0) heldFactories.clear()
             creatingDepth++
             val result = try { block() } finally { creatingDepth-- }
             if (creatingDepth > 0) return result
-            val names = ship.type.systems.map { it.systemName }
-            val made = creatingList.sortedBy { names.indexOf(it.blueprint.name).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+            // the blueprint's starting systems in its list's order, then the ones a save adds, by id (0x4b22f0)
+            val made = creatingList.sortedBy { xyz.znix.xftl.ai.systemOrderKey(it) }
             creatingList.clear()
             for (s in made) xyz.znix.xftl.hs.lua.HsShipLuaState.noteAdded(ship, s)
             val shields = made.firstOrNull { it is xyz.znix.xftl.systems.Shields } ?: HsDetachedShields.create(ship)
-            if (!HS.luaActive || !HsLua.hasInt[A.EV_CONSTRUCT_SHIP_SYSTEM]) return result
-            if (shields != null) fire(shields, true)
-            for (s in made) if (s !== shields) fire(s, true)
+            if (!HS.luaActive || !HsLua.hasInt[A.EV_CONSTRUCT_SHIP_SYSTEM]) { releaseFactories(null); return result }
+            if (shields != null) { fire(shields, true); releaseFactories(shields) }
+            for (s in made) if (s !== shields) { fire(s, true); releaseFactories(s) }
+            releaseFactories(null)
             return result
+        }
+
+        /**
+         * ProjectileFactory constructors run inside [creating]: an artillery system's weapon. Native ArtillerySystem's
+         * constructor makes its factory after the ShipSystem constructor's CONSTRUCT_SHIP_SYSTEM (natively, with two
+         * artillery systems: each system's CONSTRUCT_SHIP_SYSTEM, then its CONSTRUCT_PROJECTILE_FACTORY);
+         * the engine makes it while it installs the system, so its event waits for the system's.
+         */
+        private val heldFactories = ArrayList<xyz.znix.xftl.weapons.AbstractWeaponInstance>()
+
+        /** CONSTRUCT_PROJECTILE_FACTORY for [w] waits while [creating] runs: true when it is held. */
+        @JvmStatic
+        fun holdFactory(w: xyz.znix.xftl.weapons.AbstractWeaponInstance): Boolean {
+            if (creatingDepth == 0) return false
+            heldFactories += w
+            return true
+        }
+
+        /** The held factory events of [owner]'s weapon (null: all that are left), in construction order. */
+        private fun releaseFactories(owner: AbstractSystem?) {
+            if (heldFactories.isEmpty()) return
+            val mine = if (owner == null) ArrayList(heldFactories)
+            else {
+                val w = (owner as? xyz.znix.xftl.systems.Artillery)?.let { runCatching { it.hsWeapon }.getOrNull() } ?: return
+                heldFactories.filter { it === w }
+            }
+            heldFactories.removeAll(mine.toSet())
+            for (f in mine) xyz.znix.xftl.hs.weapons.HsWeaponsLua.fireFactory(f)
         }
 
         /** Systems constructed inside [deferConstruct], waiting for their CONSTRUCT_SHIP_SYSTEM. */
@@ -193,6 +240,8 @@ class HsSystemState(@JvmField val system: AbstractSystem) {
         private val creationReactor = xyz.znix.xftl.hs.lua.HsRunMaps.run(java.util.IdentityHashMap<xyz.znix.xftl.Ship, IntArray>())
 
         private fun fire(s: AbstractSystem, creation: Boolean) {
+            // a run's ship that adopts the hangar's: its systems' events ran there
+            if (xyz.znix.xftl.hs.ship.HsHangarShip.quiet) return
             val st = of(s)
             val id = nativeSystemId(s)
             val customSub = id >= HsSystems.SYS_CUSTOM_FIRST && HsSystems.isSubsystemId(id)

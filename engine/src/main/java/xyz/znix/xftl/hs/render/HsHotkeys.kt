@@ -49,14 +49,18 @@ object HsHotkeys {
         return if (n < 4) "weapon${n + 1}" else "drone${n - 4 + 1}"
     }
 
-    /** ArmamentBox::hotKey, the box's number: DroneControl::OnLoop's hook renumbers the drone boxes as above. */
+    /**
+     * ArmamentBox::hotKey, the box's number: a weapon box's slot + 1; DroneControl::OnLoop (1.6.14 0x54f070) gives the
+     * drone boxes slot + 5 (with a keyboard), and Hyperspace's hook renumbers them only in the three cases above.
+     */
     @JvmStatic
     fun armamentBoxNumber(hs: Boolean, weapons: Int, drones: Int, weapon: Boolean, i: Int): Int = when {
-        !hs || weapon -> i + 1
+        weapon -> i + 1
+        !hs -> i + 5
         weapons > 4 -> weapons + i + 1
         weapons == 0 -> i + 1
         drones > 6 -> maxOf(weapons, 10 - drones) + i + 1
-        else -> i + 1
+        else -> i + 5
     }
 
     private class Def(val name: String, val id: String, val default: String?, val page: Int, val index: Int)

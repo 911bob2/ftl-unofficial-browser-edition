@@ -100,7 +100,8 @@ object BrowserRunStatisticsDiagnostics {
         check(state.browserProgress.crewRecruited == crewBefore && profile.browserLifetimeCrew == lifetimeBefore) { "Clone queue or restoration counted recruitment twice" }
         val hangarBefore = BrowserXml.write(profile.snapshot())
         main.switchToShipSelect()
-        check(BrowserXml.write(profile.snapshot()) == hangarBefore) { "Hangar preview changed lifetime statistics" }
+        val hangarAfter = BrowserXml.write(profile.snapshot())
+        check(hangarAfter == hangarBefore) { "Hangar preview changed lifetime statistics: ${firstChange(hangarBefore, hangarAfter)}" }
 
         BrowserEngine.diagnosticProgress("native statistics AE scores after choosing vanilla")
         profile.unlockLayout(ShipProgression.LANIUS, Difficulty.NORMAL)
@@ -114,15 +115,26 @@ object BrowserRunStatisticsDiagnostics {
         main.setCurrentState(stats)
         main.render(container, graphics)
         stats.mousePressed(Input.MOUSE_LEFT_BUTTON, 480, 65)
-        stats.mousePressed(Input.MOUSE_LEFT_BUTTON, 340, 170)
+        // Type C's button starts at x 340; a button takes only points strictly inside it (GenericButton::MouseMove).
+        stats.mousePressed(Input.MOUSE_LEFT_BUTTON, 342, 170)
         // (A mod's ship list has other ships at these places.)
         if (!xyz.znix.xftl.hs.HS.active) check(stats.diagnosticShip == "PLAYER_SHIP_HARD_3") { "BrowserRunStatisticsDiagnostics.kt:115" }
         main.render(container, graphics)
-        stats.keyPressed(Input.KEY_RIGHT, '\u0000')
-        // Hyperspace's ScoreKeeper::KeyDown swallows the arrow keys (BrowserStatisticsState.keyPressed).
+        // ScoreKeeper::KeyDown: the arrows keep the shown layout, so Up shows layout A first; Left then steps the ship
+        // id 0 -> 9, the Lanius, whose A is unlocked above. Hyperspace's KeyDown swallows the arrow keys
+        // (BrowserStatisticsState.keyPressed).
+        stats.keyPressed(Input.KEY_UP, '\u0000')
+        stats.keyPressed(Input.KEY_LEFT, '\u0000')
         if (!xyz.znix.xftl.hs.HS.active) check(stats.diagnosticShip == ShipProgression.LANIUS) { "BrowserRunStatisticsDiagnostics.kt:118" }
         main.render(container, graphics)
         check(!main.gameContent.enableAdvancedEdition && BrowserXml.write(profile.snapshot()) == statsBefore && BrowserRandom.snapshot() == randomBefore) { "Viewing AE scores changed next-run mode, progression or RNG" }
         stats.close()
+    }
+
+    /** Where [after] first differs from [before], with the text around it in each (a failure's message). */
+    internal fun firstChange(before: String, after: String): String {
+        val i = before.indices.firstOrNull { it >= after.length || before[it] != after[it] } ?: before.length
+        fun around(s: String) = s.substring(minOf(s.length, maxOf(0, i - 60)), minOf(s.length, i + 60))
+        return "at $i: '${around(before)}' -> '${around(after)}'"
     }
 }

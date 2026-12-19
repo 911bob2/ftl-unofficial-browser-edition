@@ -5,7 +5,6 @@ import xyz.znix.xftl.hs.crew.CustomCrewManager
 import xyz.znix.xftl.hs.crew.HsCrew
 import xyz.znix.xftl.hs.crew.HsDamage
 import xyz.znix.xftl.hs.crew.addCrewMemberFromString
-import xyz.znix.xftl.hs.crew.damageArea
 import xyz.znix.xftl.hs.crew.luaKill
 import xyz.znix.xftl.hs.crew.toDamage
 
@@ -98,7 +97,12 @@ object BrowserPsC6Checks {
                     room.updateCrewInRoom() // the room's list is rebuilt by the ship's update; the check runs between
                     val before = x.health
                     val dmg = HsCrew.toDamage(HsDamage(iDamage = 1, iPersDamage = 2), state.player)
-                    HsCrew.damageArea(state.player, room, dmg, false)
+                    xyz.znix.xftl.hs.crew.HsCrewRoomDamage.shipFriendlyFire = false
+                    try {
+                        xyz.znix.xftl.hs.crew.HsCrewRoomDamage.damageArea(state.player, room.pixelCentre, dmg, true)
+                    } finally {
+                        xyz.znix.xftl.hs.crew.HsCrewRoomDamage.shipFriendlyFire = true
+                    }
                     val lost = before - x.health
                     if (Math.abs(lost - 45f) > 0.01f) "lost " + lost + " (want 45)" else null
                 } finally {

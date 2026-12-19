@@ -21,21 +21,31 @@ object BrowserParity {
     }
 
     /**
-     * Open the named event's dialogue with the first seed whose resolved text
-     * contains [needle], so the port shows the same text the original chose.
+     * Open the named event's dialogue showing the text that contains [needle], so a screenshot shows the text the
+     * original chose. EventCreator picks the event's text from the global stream, so a text list is narrowed to that
+     * text for this one showing and then put back as it was.
      */
     fun showEvent(game: InGameState, name: String, needle: String): Boolean {
         // Event lists resolve to a random member, so retry until one can match.
         repeat(200) {
             val event = game.eventManager[name].resolve()
             val text = event.text ?: return@repeat
-            for (seed in 0 until 2_000) {
-                // DialogueWindow resolves the text first from Random(seed).
-                if (needle in text.resolve(Random(seed))) {
-                    game.shipUI.showEventDialogue(event, seed)
-                    return true
-                }
+            val list = text as? xyz.znix.xftl.sector.TextList
+            if (list == null) {
+                if (needle !in text.resolve(Random(0))) return@repeat
+                game.shipUI.showEventDialogue(event, 0)
+                return true
             }
+            val index = list.items.indexOfFirst { needle in ((it as? xyz.znix.xftl.sector.EventText)?.localised ?: "") }
+            if (index < 0) return@repeat
+            val state = list.stateToString()
+            list.loadState("$index;")
+            try {
+                game.shipUI.showEventDialogue(event, 0)
+            } finally {
+                list.loadState(state)
+            }
+            return true
         }
         return false
     }

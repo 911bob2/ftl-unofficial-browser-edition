@@ -225,19 +225,41 @@ object LuaAdaptersSweepCrew {
         m(A.M_CrewMember_GetUniqueRepairing, LuaMethod { ret.str("repair") })
         m(A.M_CrewMember_ActivatePower, LuaMethod { HsCrew.ex(c(arg.obj(1))).firstCrewPower()?.activatePower(); 0 })
         m(A.M_CrewMember_ResetPower, LuaMethod { HsCrew.ex(c(arg.obj(1))).crewPowers.forEach { it.cancelPower(false) }; 0 })
-        m(A.M_CrewMember_BlockRoom, LuaMethod { ret.num(-1) })
+        // CrewMember::BlockRoom is virtual (vtable +0xd4): -1 (1.6.14 0x755860), but IonDrone::BlockRoom (0x439890) and
+        // Hyperspace's CrewDrone::_HS_BlockRoom (DroneVTable.cpp) for its ion drones return lastRoom, the room of the
+        // ion intruder's last pulse ([AbstractCrew.blockRoom])
+        m(A.M_CrewMember_BlockRoom, LuaMethod { ret.num(c(arg.obj(1)).blockRoom?.id ?: -1) })
+        // CrewMember::GetRoomDamage is virtual (vtable +0xd8) and returns a Damage by value: CrewMember's (1.6.14 0x7555a0)
+        // the default Damage (ownerId and selfId -1, bFriendlyFire set, the rest 0); IonDrone's (0x4398a0) takes a ready
+        // pulse (IonDroneAnimation::FireShot 0x43a4c0, which plays ionHit1 and starts the blast), sets lastRoom and gives 3
+        // ion and a 6 s stun; EnergyAlien's (0x478c20) takes the armed death blast, one personnel damage; Hyperspace's
+        // CrewMember hook a race's death explosion with its boosts, spawns and event. Hyperspace's
+        // ShipManager::UpdateCrewmembers hook (CustomCrew.cpp) runs the original crew loop with blockDamageArea set, so
+        // there (CREW_LOOP) the IonDrone and EnergyAlien hooks answer a plain Damage() and the CrewMember hook only the
+        // original's default, and then asks every crew member for its room damage, taking each pulse or blast the frame
+        // it is armed (HsCrewRoomDamage.pass). The binding makes the same virtual call: with blockDamageArea clear it
+        // takes what is armed ([HsCrewRoomDamage.roomDamage]), which only a callback inside that pass can find (a later
+        // crew member's pulse, blast or death explosion, its boosts, spawns and shipFriendlyFire included; the pass then
+        // gets the default for it). Otherwise, and for nothing armed, a new default Damage, of the type
+        // Hyperspace.Damage() makes, which keeps a script's writes and which ShipManager:DamageArea takes.
         m(A.M_CrewMember_GetRoomDamage, LuaMethod {
-            val x = c(arg.obj(1))
-            ret.obj(HsDamageView({ HsDamage(iSystemDamage = 0, iPersDamage = 0) }), A.T_Damage)
+            val crew = c(arg.obj(1))
+            val armed = if (xyz.znix.xftl.hs.crew.HsCrewRoomDamage.blockDamageArea) null
+                else xyz.znix.xftl.hs.crew.HsCrewRoomDamage.roomDamage(crew)
+            ret.obj(armed ?: xyz.znix.xftl.weapons.Damage(), A.T_Damage)
         })
         m(A.M_CrewMember_UpdateRepair, LuaMethod { 0 })
         m(A.M_CrewMember_CanStim, LuaMethod { ret.bool(!dyingOrDead(c(arg.obj(1)))) })
         m(A.M_CrewMember_BadAtCombat, LuaMethod { ret.bool(false) })
         m(A.M_CrewMember_CheckFighting, LuaMethod { 0 })
         m(A.M_CrewMember_CheckForTeleport, LuaMethod { 0 })
+        // CrewMember::CheckRoomPath (1.6.14 0x47ab70): FindSlot(room, -1, false) (0x47a950) has a slot only when
+        // Ship::FullRoom (0x48f350; a room id out of range counts as full) is false for the crew member's side, its own
+        // slot counted, and ShipGraph::FindPath (0x4643c0) from where it stands to that slot has a distance: a chain of
+        // doors between rooms (the boarders' room pick uses the same, IntruderCrewAI)
         m(A.M_CrewMember_CheckRoomPath, LuaMethod {
             val x = c(arg.obj(1)); val r = x.room.ship.rooms.getOrNull(arg.int(2))
-            ret.bool(r != null && (r === x.room || x.room.ship.rooms.contains(r)))
+            ret.bool(r != null && r.anySlotsFree(x.mode) && r in xyz.znix.xftl.layout.PathFinder.reachableRooms(x.room))
         })
         m(A.M_CrewMember_CheckSkills, LuaMethod { 0 })
         m(A.M_CrewMember_ClearPath, LuaMethod { st(arg.obj(1))[A.A_CrewMember_new_path] = true; 0 })

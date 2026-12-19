@@ -63,6 +63,24 @@ class Drones(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         powerManager.increasePower()
     }
 
+    /**
+     * The drone system box's power-up, its click or hotkey (SystemBox::MouseClick1 0x4da730 -> ShipSystem::IncreasePower
+     * 0x63d650 -> the drone system's own): the next drone that fits is powered, and one not out yet is launched as a
+     * click on its own box would launch it. The drones hotkey on an undeployed combat drone plays droneLaunch and
+     * powerUpSystem and launches it.
+     * Other power-ups (Zoltan power, the power put back after a load) launch none.
+     */
+    fun increasePowerFromBox() {
+        boxPowerUp = true
+        try {
+            powerManager.increasePower()
+        } finally {
+            boxPowerUp = false
+        }
+    }
+
+    private var boxPowerUp = false
+
     override fun decreasePower() {
         powerManager.decreasePower()
     }
@@ -79,14 +97,17 @@ class Drones(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             if (info == null)
                 continue
 
+            // DroneSystem::OnLoop (0x639a50): SetHacked(bUnderAttack ? iHackEffect : 0), which Drone::GetStunned reads.
+            // Set before the drones that loop here read it; space drones read it in the next space loop.
+            info.iHackLevel = armamentHackLevel
+
             // Space drones run their OnLoop in the space loop (DroneRuntime.spaceLoop) before the ships; zero-time
             // updates (save restoration) still reach them here.
             if (dt <= 0f || !xyz.znix.xftl.drones.DroneRuntime.loopsInSpace(info)) info.instance?.update(dt)
 
-            // DroneSystem::OnLoop (0x639a50): SetHacked(bUnderAttack ? iHackEffect : 0), Drone::UpdateRebuilding
-            // (0x462470: the timer only counts while above zero, so it ends just below it), poweredAtLocation
-            // latches once powered, and a dead drone (Lua SetDestroyed) is undeployed and revived.
-            info.iHackLevel = if (hackedBy == null && hsHackLevel <= 0) 0 else if (isHackActive) 2 else 1
+            // DroneSystem::OnLoop (0x639a50): Drone::UpdateRebuilding (0x462470: the timer only counts while above
+            // zero, so it ends just below it), poweredAtLocation latches once powered, and a dead drone (Lua
+            // SetDestroyed) is undeployed and revived.
             if (info.destroyedTimer > 0f) info.destroyedTimer -= dt
             if (info.powered) info.poweredAtLocation = true
             // Only a deployed dead drone is undeployed and revived (0x639a50 checks GetDeployed). A combat drone whose
@@ -204,7 +225,7 @@ class Drones(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
         // If we're allowed to deploy a drone, it only counts once. Hyperspace: only for that drone, since the power
         // update in between re-powers 0-power drones (MV's MANNING) through here (as in the original)
-        val allowDeploy = allowDroneDeploy == info
+        val allowDeploy = allowDroneDeploy == info || boxPowerUp
         if (allowDeploy || !xyz.znix.xftl.hs.HS.active) allowDroneDeploy = null
 
         // If the drone is already powered appropriately, nothing needs to be done.

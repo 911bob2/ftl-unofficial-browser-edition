@@ -25,7 +25,7 @@ object HsCrewSave {
 
     fun save(crew: AbstractCrew, ex: CrewExtend, e: Element, healthMax: Float) {
         e.setAttribute("selfId", ex.selfId.toString())
-        e.setAttribute("health", "${crew.health},$healthMax")
+        e.setAttribute("health", "${crew.health.toDouble()},$healthMax") // every digit, as AbstractCrew's health
         e.setAttribute("noSlot", ex.noSlot.toString())
         timer(e, "passiveHeal", ex.passiveHealTimer)
         timer(e, "death", ex.deathTimer)
@@ -129,6 +129,6 @@ object HsCrewSave {
         xyz.znix.xftl.hs.stat.StatBoostManager.statCacheFrame++
 
         val h = e.getAttributeValue("health")?.split(',') ?: return null
-        return h[0].toFloat() to h[1].toFloat()
+        return h[0].toDouble().toFloat() to h[1].toFloat()
     }
 }

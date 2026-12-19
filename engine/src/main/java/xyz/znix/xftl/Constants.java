@@ -8,7 +8,9 @@ public class Constants {
     public static final Colour FLOOR_COLOUR = new Colour(230, 226, 219);
     public static final Colour FLOOR_COLOUR_NO_VISION = new Colour(55, 55, 55);
     public static final Colour FLOOR_COLOUR_NO_OXYGEN = new Colour(254, 178, 171);
-    public static final Colour FLOOR_GRID_COLOUR = new Colour(0, 0, 0, 66);
+    // Ship::OnInit's grid line primitive (0x496720): black at 0.25 (constant at 0x8798b0). It gives (172,169,164) over the
+    // floor's (230,226,219) in every frame of the original; 66/255 would give (170,168,162).
+    public static final Colour FLOOR_GRID_COLOUR = new Colour(0f, 0f, 0f, 0.25f);
     public static final Colour ROOM_BORDER_COLOUR = Colour.black;
     public static final Colour ROOM_BORDER_COLOUR_SELECTED = Colour.yellow;
     public static final Colour ROOM_BORDER_COLOUR_SELECTED_INNER = new Colour(255, 188, 0);
@@ -19,6 +21,8 @@ public class Constants {
     public static final Colour SYSTEM_NORMAL = new Colour(125, 125, 125);
     public static final Colour SYSTEM_IONISED = new Colour(133, 231, 237);
     public static final Colour SYSTEM_HACKED = new Colour(207, 70, 253);
+    /** The room icon's outline while the system is selected (ShipSystem::OnRender 1.6.14 0x63a310). */
+    public static final Colour SYSTEM_SELECTED = new Colour(255, 255, 50);
     public static final Colour SYSTEM_DAMAGED = new Colour(255, 153, 76);
     public static final Colour SYSTEM_BROKEN = new Colour(255, 0, 0);
 
@@ -77,8 +81,8 @@ public class Constants {
 
     public static final Colour SECTOR_CUTOUT = new Colour(53, 75, 89);
     public static final Colour SECTOR_CUTOUT_TEXT = new Colour(235, 245, 229);
-    public static final Colour SECTOR_CUTOUT_TEXT_GREEN = new Colour(46, 236, 54);
-    public static final Colour SECTOR_CUTOUT_TEXT_PURPLE = new Colour(177, 190, 179);
+    /** StarMap::RenderLabels (0x5ef050): the EXIT label's text, (0.180392, 0.988235, 0.2) at 0x883abc / ab8 / ab4. */
+    public static final Colour SECTOR_CUTOUT_TEXT_GREEN = new Colour(46, 252, 51);
 
     public static final Colour STORE_BUY_HOVER = new Colour(245, 238, 163);
     public static final Colour STORE_SELL_TITLE = new Colour(28, 21, 21);
@@ -129,7 +133,8 @@ public class Constants {
     public static final Colour BEACON_LINE_HOVER = Colour.yellow;
     public static final Colour BEACON_LINE_FLAGSHIP = new Colour(230, 100, 100);
 
-    public static final Colour BEACON_NEBULA_CIRCLE = new Colour(0f, 0f, 1f, 0.25f);
+    /** StarMap's nebula circle primitive (constructor 1.6.14 0x5f1d20: GL_CreateCirclePrimitive radius 10, 0x883af0). */
+    public static final Colour BEACON_NEBULA_CIRCLE = new Colour(50 / 255f, 50 / 255f, 1f, 0.5f);
 
     // These are the colours of the augment box
     public static final Colour AUGMENT_BOX_OUTLINE = SECTOR_CUTOUT_TEXT;
@@ -154,11 +159,13 @@ public class Constants {
     public static final Colour CREW_BOX_NORMAL = new Colour(100, 100, 100);
     public static final Colour CREW_BOX_HOVER = new Colour(235, 235, 235);
     public static final Colour CREW_BOX_SELECT = new Colour(120, 255, 120);
-    public static final Colour CREW_BOX_LOW_HEALTH = new Colour(255, 120, 120);
+    // CrewBox::OnRender (1.6.14 0x516aa0): the health flash's first half, (1, 100/255, 100/255).
+    public static final Colour CREW_BOX_LOW_HEALTH = new Colour(255, 100, 100);
     public static final Colour CREW_BOX_STUNNED = new Colour(255, 255, 100);
     public static final Colour CREW_BOX_MIND_CONTROLLED = new Colour(255, 0, 255);
     public static final Colour CREW_BOX_CLONING = SYSTEM_IONISED;
-    public static final Colour CREW_BOX_CLONE_DYING_OVERLAY = new Colour(255, 0, 0, 128);
+    // CrewBox::RenderCloneDying (1.6.14 0x512690): (1, 0, 0) at alpha 0.5.
+    public static final Colour CREW_BOX_CLONE_DYING_OVERLAY = new Colour(1f, 0f, 0f, 0.5f);
     public static final float CREW_BOX_BG_ALPHA = 0.25f;
     public static final Colour CREW_BOX_NAME_COLOUR = new Colour(200, 200, 200);
 

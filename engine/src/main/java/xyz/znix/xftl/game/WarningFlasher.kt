@@ -1,6 +1,5 @@
 package xyz.znix.xftl.game
 
-import xyz.znix.xftl.VisualRandom
 import xyz.znix.xftl.f
 import xyz.znix.xftl.math.ConstPoint
 import xyz.znix.xftl.math.IPoint
@@ -17,8 +16,11 @@ class WarningFlasher(
     val warningWarning: Boolean = true,
     var linePoints: List<IPoint> = emptyList(),
     val colour: GlowColour = GlowColour.RED,
-    /** Hyperspace's warningMessage r g b: the text (and line) colour, the glow staying [colour]. */
-    val textColour: Colour? = null,
+    /**
+     * Hyperspace's warningMessage r g b: the text (and line) colour, the glow staying [colour]. WarningMessage's SetText
+     * with a colour (1.6.14 0x5d7890) changes it later too.
+     */
+    var textColour: Colour? = null,
     val animated: Boolean = true,
     val alwaysOn: Boolean = false,
     /** Underline WARNING! across its width, as the original's WarningMessage does without a pointer line. */
@@ -65,35 +67,45 @@ class WarningFlasher(
 
     private var stopTime: Long = 0
 
-    // Stop all the warnings flashing in sync.
-    private val flashOffset = VisualRandom.nextLong()
+    /**
+     * WarningMessage's flash (1.6.14 constructor 0x5d7330, Start 0x5d7a50, OnRender 0x5d7690): a 0.66 s looping tracker
+     * that Start restarts only when the message wasn't running, drawn at 0.9 alpha in its first half and 0.4 in the
+     * second. The clock's time of that start.
+     */
+    private var flashStart: Long = 0
 
     var timeRemaining: Float = 0f
         private set
 
-    /** When the message stops (System.nanoTime), for the diagnostics. */
+    /** When the message stops (on [now]'s clock), for the diagnostics. */
     internal val stopNanos: Long get() = stopTime
 
     // Read the clock rather than the last drawn frame's timeRemaining, so a message started this frame counts.
-    val isRunning: Boolean get() = alwaysOn || stopTime - System.nanoTime() > 0
+    val isRunning: Boolean get() = alwaysOn || stopTime - now() > 0
 
     /**
      * If this flasher is flashing, this checks if it's at it's stronger intensity.
      *
      * This is used for flashing other components when this warning running.
      */
-    var isFlashingHigh: Boolean = false
-        private set
+    val isFlashingHigh: Boolean
+        get() {
+            if (!isRunning) return false
+            val t = ((now() - flashStart) % FLASH_PERIOD + FLASH_PERIOD) % FLASH_PERIOD
+            return t <= FLASH_PERIOD / 2
+        }
 
     fun draw(g: Graphics) {
         update()
 
         // A message drawn only while its condition holds (alwaysOn) counts as started when it reappears.
-        val now = System.nanoTime()
-        if (isRunning && (!wasShowing || (alwaysOn && now - lastDrawNanos > 200_000_000L)))
+        val drawnAt = now()
+        if (isRunning && (!wasShowing || (alwaysOn && drawnAt - lastDrawNanos > 200_000_000L))) {
             startSound()
+            if (alwaysOn) flashStart = drawnAt
+        }
         wasShowing = isRunning
-        lastDrawNanos = now
+        lastDrawNanos = drawnAt
 
         if (!isRunning)
             return
@@ -141,7 +153,7 @@ class WarningFlasher(
     }
 
     private fun update() {
-        val current = System.nanoTime()
+        val current = now()
         val remainingNS = stopTime - current
 
         timeRemaining = when {
@@ -152,20 +164,6 @@ class WarningFlasher(
 
             else -> remainingNS / 1_000_000_000f
         }
-
-        if (!isRunning) {
-            isFlashingHigh = false
-        } else {
-            // Calculate our flash timer.
-            // Don't use the time remaining, as that might be constantly reset.
-            val period = 1_000_000_000
-            var timeNS = (current + flashOffset) % period
-            if (timeNS < 0)
-                timeNS += period
-            val time = timeNS.toFloat() / period
-
-            isFlashingHigh = time > 0.5f
-        }
     }
 
     fun startFor(time: Float) {
@@ -173,7 +171,8 @@ class WarningFlasher(
             throw IllegalStateException("Cannot start always-on warning")
         }
 
-        val current = System.nanoTime()
+        val current = now()
+        if (!isRunning) flashStart = current
         stopTime = current + (time * 1_000_000_000f).toLong()
     }
 
@@ -202,6 +201,21 @@ class WarningFlasher(
     }
 
     companion object {
+        /** WarningMessage's flash tracker loop (0x3f28f5c3), in nanoseconds. */
+        const val FLASH_PERIOD = 660_000_000L
+
+        /**
+         * The super shield refusals' time: HackBox (1.6.14 0x4b9e70), MindBox (0x4b8990) and TeleportBox (0x4df170)
+         * InitText their WarningMessage with 2.31 s (0x4013d70a).
+         */
+        const val SUPER_SHIELD_WARNING_TIME = 2.31f
+
+        /** The checks' clock: while not 0, the messages read it in place of System.nanoTime. */
+        @JvmField
+        var diagnosticClock: Long = 0L
+
+        private fun now(): Long = diagnosticClock.let { if (it != 0L) it else System.nanoTime() }
+
         /**
          * A WarningMessage placed as the original's text render (0x005d6490) does: [x], [y] is the
          * top of WARNING! when [warningLine] is set, with the text 24 below it, and otherwise the top

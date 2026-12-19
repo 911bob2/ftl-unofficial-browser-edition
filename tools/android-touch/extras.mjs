@@ -27,12 +27,16 @@ function check(ok, what, detail = '') {
     return ok;
 }
 
-/** One finger tap at canvas units, through `input tap` in landscape screen pixels. */
+// `wm size <w>x<h>` gives an override size, which input events use.
+const wm = /Override size: (\d+)x(\d+)/.exec(d.shell('wm size'));
+const size = wm ? { panelW: Number(wm[1]), panelH: Number(wm[2]) } : d.size;
+
+/** One finger tap at canvas units, through `input tap` in landscape screen pixels: the frame fitted to the screen, centred. */
 function tap(s, cx, cy) {
-    const { panelW, panelH } = d.size;
-    const scale = panelW / 768;
-    const sx = Math.round((panelH - s.canvasW * scale) / 2 + cx * scale);
-    const sy = Math.round(cy * scale);
+    const long = Math.max(size.panelW, size.panelH), short = Math.min(size.panelW, size.panelH);
+    const scale = Math.min(long / s.canvasW, short / s.canvasH);
+    const sx = Math.round((long - s.canvasW * scale) / 2 + cx * scale);
+    const sy = Math.round((short - s.canvasH * scale) / 2 + cy * scale);
     d.shell(`input tap ${sx} ${sy}`);
 }
 

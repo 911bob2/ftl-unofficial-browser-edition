@@ -127,7 +127,7 @@ object LuaAdaptersModFix {
         // GetRandomTargettingPoint(true): a random system's room; false: any room (one random draw, as the drones' picks)
         wrap(A.M_Targetable_GetRandomTargettingPoint) { s, _ ->
             val systems = if (arg.bool(2)) s.rooms.filter { it.system != null } else emptyList()
-            LuaPush.obj(centre(systems.ifEmpty { s.rooms }.random(ftl.browser.BrowserRandom)), A.T_Pointf)
+            LuaPush.obj(centre(ftl.browser.BrowserRandom.pick(systems.ifEmpty { s.rooms })), A.T_Pointf)
         }
         wrap(A.M_Targetable_GetShape) { s, _ ->
             val ox = s.offset.x; val oy = s.offset.y

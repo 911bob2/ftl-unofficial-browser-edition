@@ -154,12 +154,13 @@ internal object GameplayParityCombat3Checks {
      */
     private fun rockStrike(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
-        val (rock, victim, _) = duel(state, "rock")
+        val (rock, _, _) = duel(state, "rock")
         check(rock.throwsOnShootFrame) { "Rock doesn't throw on its shoot strip" }
         val seen = HashSet<xyz.znix.xftl.crew.CrewShot>()
         val throws = ArrayList<Float>()
         for (i in 1..240) {
-            rock.update(0.05f); victim.update(0.05f)
+            // The ship's crew loop, which gives the Rock its target (ShipManager::UpdateCrewMembers 0x4aa670)
+            state.player.updateCrew(0.05f)
             for (shot in state.player.crewShots) if (seen.add(shot)) throws += i * 0.05f
             stepShots(state, 0.05f)
         }
@@ -172,12 +173,12 @@ internal object GameplayParityCombat3Checks {
     /** A crew laser's damage lands when the laser arrives, rolled 3..7, not half-way through the shot cycle. */
     private fun laserOnArrival(main: MainGame, container: GameContainer): String {
         val state = BrowserGameplayParityDiagnostics.fresh(main, container)
-        val (shooter, victim, _) = duel(state, "human")
+        val (_, victim, _) = duel(state, "human")
         var firstShot = -1f
         var firstHit = -1f
         val start = victim.health
         for (i in 1..80) {
-            shooter.update(0.05f); victim.update(0.05f)
+            state.player.updateCrew(0.05f)
             if (firstShot < 0f && state.player.crewShots.isNotEmpty()) firstShot = i * 0.05f
             stepShots(state, 0.05f)
             if (firstHit < 0f && victim.health < start) firstHit = i * 0.05f

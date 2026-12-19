@@ -23,8 +23,11 @@ import kotlin.random.Random
  * live in GameplayParity*Checks.kt files and are run from [run].
  */
 object BrowserGameplayParityDiagnostics {
-    internal fun fresh(main: MainGame, container: GameContainer, ship: String = "PLAYER_SHIP_HARD", difficulty: Difficulty = Difficulty.NORMAL): InGameState {
-        main.startDiagnosticGame(ship, difficulty)
+    internal fun fresh(
+        main: MainGame, container: GameContainer, ship: String = "PLAYER_SHIP_HARD", difficulty: Difficulty = Difficulty.NORMAL,
+        customised: xyz.znix.xftl.hangar.EditableShip? = null,
+    ): InGameState {
+        main.startDiagnosticGame(ship, difficulty, customised)
         repeat(90) {
             main.update(container, .05f)
             (main.currentState as InGameState).shipUI.diagnosticDialogue?.selectOption(0)
@@ -155,12 +158,38 @@ object BrowserGameplayParityDiagnostics {
             step("GameplayParityTargetBoxClearChecks.run") { GameplayParityTargetBoxClearChecks.run(main, container, graphics) }
             step("GameplayParityR32StormChecks.run") { GameplayParityR32StormChecks.run(main, container) }
             step("GameplayParityR32ArtyChecks.run") { GameplayParityR32ArtyChecks.run(main, container) }
+            step("GameplayParityR34HsChecks.run") { GameplayParityR34HsChecks.run(main, container, graphics) }
             step("GameplayParityR32HazChecks.run") { GameplayParityR32HazChecks.run(main, container, graphics) }
             step("GameplayParityR32ChargeChecks.run") { GameplayParityR32ChargeChecks.run(main, container) }
             step("GameplayParityR33SurgeChecks.run") { GameplayParityR33SurgeChecks.run(main, container) }
             step("GameplayParityR33SysChecks.run") { GameplayParityR33SysChecks.run(main, container) }
+            step("GameplayParityR34TouchChecks.run") { GameplayParityR34TouchChecks.run(main, container) }
             step("GameplayParityR33ArtyChecks.run") { GameplayParityR33ArtyChecks.run(main, container) }
             step("GameplayParityR33WreckChecks.run") { GameplayParityR33WreckChecks.run() }
+            step("GameplayParityR34HudChecks.run") { GameplayParityR34HudChecks.run(main, container) }
+            step("GameplayParityR34FxChecks.run") { GameplayParityR34FxChecks.run(main, container, graphics) }
+            step("GameplayParityR34ScreensChecks.run") { GameplayParityR34ScreensChecks.run(main, container, graphics) }
+            step("GameplayParityR34SndChecks.run") { GameplayParityR34SndChecks.run(main, container) }
+            step("GameplayParityR34DmgChecks.run") { GameplayParityR34DmgChecks.run(main, container) }
+            step("GameplayParityR34BrdChecks.run") { GameplayParityR34BrdChecks.run(main, container) }
+            step("GameplayParityR34HackChecks.run") { GameplayParityR34HackChecks.run(main, container) }
+            step("GameplayParityR34CrewAreaChecks.run") { GameplayParityR34CrewAreaChecks.run(main, container) }
+            step("GameplayParityR34FireChecks.run") { GameplayParityR34FireChecks.run(main, container) }
+            step("GameplayParityR34Fire2Checks.run") { GameplayParityR34Fire2Checks.run(main, container) }
+            step("GameplayParityR34Fire3Checks.run") { GameplayParityR34Fire3Checks.run(main, container) }
+            step("GameplayParityR34Fire4Checks.run") { GameplayParityR34Fire4Checks.run(main, container) }
+            step("GameplayParityR34Fire5Checks.run") { GameplayParityR34Fire5Checks.run(main, container) }
+            step("GameplayParityR34Fire6Checks.run") { GameplayParityR34Fire6Checks.run(main, container) }
+            step("GameplayParityR34Fire7Checks.run") { GameplayParityR34Fire7Checks.run(main, container) }
+            step("GameplayParityR34Fire8Checks.run") { GameplayParityR34Fire8Checks.run(main, container) }
+            step("GameplayParityR34Fire9Checks.run") { GameplayParityR34Fire9Checks.run(main, container) }
+            step("GameplayParityR34Fire10Checks.run") { GameplayParityR34Fire10Checks.run(main, container) }
+            step("GameplayParityR34Fire11Checks.run") { GameplayParityR34Fire11Checks.run(main, container) }
+            step("GameplayParityR34Fire12Checks.run") { GameplayParityR34Fire12Checks.run(main, container) }
+            step("GameplayParityR34Fire13Checks.run") { GameplayParityR34Fire13Checks.run(main, container) }
+            step("GameplayParityR34Fire14Checks.run") { GameplayParityR34Fire14Checks.run(main, container) }
+            step("GameplayParityR34Fire15Checks.run") { GameplayParityR34Fire15Checks.run(main, container) }
+            step("GameplayParityR34Fire16Checks.run") { GameplayParityR34Fire16Checks.run(main, container) }
         } finally {
             BrowserRandom.restore(rng)
             NativeRandom.restore(nativeRng)
@@ -517,7 +546,10 @@ object BrowserGameplayParityDiagnostics {
 
         // Crystal Vengeance launches the real CRYSTAL_1 shard.
         val enemy = spawnCrewed(state)
+        // (Its constructor makes Initialize's sound picks; the later steps keep the stream they had without it.)
+        val rngBefore = BrowserRandom.snapshot()
         val shard = xyz.znix.xftl.weapons.VengeanceShardProjectile(enemy.rooms.first())
+        BrowserRandom.restore(rngBefore)
         if (!modded) check(shard.type.name == "CRYSTAL_1" && shard.type.shieldPiercing == 5) { "Shard blueprint ${shard.type.name}" }
         val shardDamage = Damage(shard.type)
         if (!modded) check(shardDamage.breachChance == 10 && shardDamage.stunChance == 20 && shard.speed == 35 * 16) { "Shard stats" }
@@ -620,7 +652,13 @@ object BrowserGameplayParityDiagnostics {
         check(room.crew.containsAll(listOf(own, boarder, zoltan))) { "Blast fixture crew not together" }
         val ownHealth = own.health
         val boarderHealth = boarder.health
+        // it dies: the blast is armed and the crew loop takes it right after the Zoltan's loop (0x4aa670); its draws
+        // (GameplayParityR34CrewAreaChecks counts them) are given back, so the later steps keep their streams
+        val blastRng = BrowserRandom.snapshot()
+        zoltan.health = 0f
         zoltan.onStartedDying()
+        if (!xyz.znix.xftl.hs.HS.active) (zoltan as? xyz.znix.xftl.crew.CrewZoltan)?.takeDeathBlast()
+        BrowserRandom.restore(blastRng)
         // (Hyperspace: the race's own explosion, which this vanilla entry point does not run.)
         check(modded || own.health == ownHealth - 15f && boarder.health == boarderHealth) { "Zoltan blast own=${own.health} boarder=${boarder.health}" }
 

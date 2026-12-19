@@ -15,4 +15,17 @@ object BrowserRandom : Random() {
     }
     @JvmStatic fun snapshot(): String = state.toString()
     @JvmStatic fun restore(value: String?) { if (value != null) state = value.toLong() and MASK }
+
+    /**
+     * The original's `random32() % n` (one draw for every n, one included). Kotlin's `nextInt(n)` and `random()`
+     * draw nothing for n = 1 and take the top bits for a power of two, so a pick the original makes this way goes
+     * through here.
+     */
+    @JvmStatic fun below(n: Int): Int {
+        require(n > 0) { "below($n)" }
+        return nextBits(31) % n
+    }
+
+    /** `list[random32() % size]`: one draw, also for a list of one. */
+    @JvmStatic fun <T> pick(list: List<T>): T = list[below(list.size)]
 }

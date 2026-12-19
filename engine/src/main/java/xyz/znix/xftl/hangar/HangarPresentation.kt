@@ -5,7 +5,11 @@ import xyz.znix.xftl.crew.CrewBlueprint
 import xyz.znix.xftl.crew.CrewNameManager
 import xyz.znix.xftl.game.StartingCrew
 import xyz.znix.xftl.game.Buttons
+import xyz.znix.xftl.game.AchievementMarks
+import xyz.znix.xftl.game.SaveProfile
 import xyz.znix.xftl.rendering.*
+import xyz.znix.xftl.math.ConstPoint
+import xyz.znix.xftl.math.IPoint
 import xyz.znix.xftl.sys.Input
 import xyz.znix.xftl.weapons.AbstractWeaponBlueprint
 import xyz.znix.xftl.weapons.DroneBlueprint
@@ -26,6 +30,44 @@ class HangarPresentation(private val state: SelectShipState) {
     /** Ship-select panel geometry from ShipBuilder::OnInit (0x004f1dd0): sized from the labels. */
     private class ShipBox(val listX: Int, val listWidth: Int, val randomX: Int, val randomWidth: Int,
                           val roomsWidth: Int, val extra: Int)
+
+    /**
+     * Touch layout: the ship-select box sized from its labels (its art's width at least): LIST (font 63) with 164 px
+     * for the arrows, RANDOM SHIP (font 62) with 42, the rooms button's label with 42 a side. The buttons are centred
+     * in it; a box wider than its art is stretched in its middle column, and the layout buttons spread over the extra.
+     */
+    private class TouchShipBox(val width: Int, val extra: Int, val listX: Int, val listWidth: Int, val nextX: Int,
+                               val randomX: Int, val randomWidth: Int, val layoutShift: Int, val layoutStep: Int)
+
+    private val touchShipBox by lazy {
+        val list = font(63).measure(state.translator["ship_list_button"])
+        val random = font(BUTTON_FONT).measure(state.translator["ship_random_button"])
+        val rooms = maxOf(font(BUTTON_FONT).measure(state.translator["ship_hiderooms_button"]), font(BUTTON_FONT).measure(state.translator["ship_showrooms_button"]))
+        val art = state.getImgOrNull("img/ipad/customizeUI/box_shipselect.png")?.width ?: TOUCH_SHIP_BOX_WIDTH
+        val width = maxOf(rooms + 8 + 2 * TOUCH_ROOMS_X, random + 42, list + 164, art)
+        val centre = width / 2
+        val listX = centre - (list + 6) / 2
+        val extra = width - art
+        val step = Math.floorDiv(extra + 2, 4)
+        TouchShipBox(width, extra, listX, list + 6, listX + list + 17, centre - (random + 8) / 2, random + 8,
+            Math.floorDiv(extra - 2 * step + 1, 2), step)
+    }
+
+    /** The crew member's details box (CrewCustomizeBox) opens at (100, 542); the touch layout opens it at (25, 588). */
+    private val crewBoxDx get() = pick(0, -75)
+    private val crewBoxDy get() = pick(0, 46)
+
+    /** For the checks: the crew details box's place. */
+    internal val diagnosticCrewBox get() = xyz.znix.xftl.math.ConstPoint(100 + crewBoxDx, 542 + crewBoxDy)
+
+    /** For the checks: the equipment box's top on the touch layout. */
+    internal val diagnosticEquipmentBoxY get() = TOUCH_EQUIPMENT_BOX_Y
+
+    /** Touch layout: MAIN MENU fits its label with 5 px a side, its right edge kept at 1010. */
+    private val touchMainMenuWidth by lazy { font(63).measure(state.translator["hangar_exit_button"]) + 10 }
+
+    /** Diagnostics: where MAIN MENU's base picture goes on the touch layout. */
+    internal val diagnosticMainMenuBase get() = xyz.znix.xftl.math.ConstPoint(1010 - touchMainMenuWidth - 7, 8)
 
     private val shipBox by lazy {
         val f = font(BUTTON_FONT)
@@ -73,6 +115,19 @@ class HangarPresentation(private val state: SelectShipState) {
     private var blink = 0f
     private var blinkCursor = -1
     private var hovered: String? = null
+    // ShipBuilder's walkingMan ("custom_rock"): from (1245, 136) at each opening of the hangar (MainMenu::OpenShipBuilder's
+    // set-up 0x4f1dd0 copies the static Point at 1.6.14 0x915920), moved by ShipBuilder::OnLoop (0x4eeb90).
+    private var walkX = 1245f
+    private var walkY = 136f
+    /** The walking man's place, as ShipBuilder::OnLoop hands it to the animation (truncated to whole pixels). */
+    internal val walkingMan: IPoint get() = ConstPoint(walkX.toInt(), walkY.toInt())
+    // ShipBuilder's encourageShipList: OnLoop sets it while the profile's list tutorial is unseen and a ship other than
+    // the Kestrel A is unlocked; an open ship list clears it, as does the hangar's opening. Its arrow pulses with a
+    // 0.75 s looping tracker (ShipBuilder constructor, updated by OnLoop).
+    private var encourageList = false
+    private var encourageClock = 0f
+    /** The "You've unlocked a new ship!" box is up (diagnostics). */
+    internal val diagnosticEncourageList get() = encourageList
     val isEditing get() = editing != -2
     val isCustomizing get() = customizing >= 0
     val diagnosticEditing get() = editing
@@ -82,21 +137,116 @@ class HangarPresentation(private val state: SelectShipState) {
         "{\"id\":${ftl.browser.BrowserDebug.quote(it.id)},\"x\":${it.x},\"y\":${it.y},\"width\":${it.w},\"height\":${it.h},\"enabled\":${it.enabled},\"selected\":${it.selected}}"
     }
 
+    // custom_type's shown frame and the frame step it was picked at: MainMenu::OpenShipBuilder's set-up (1.6.14 0x4f1dd0)
+    // sets its randomizeFrames, so Animation::Update (0x5bb8e0) shows a random other frame at each frame change.
+    private var typeFrame = 0
+    private var typeStep = -1
+    /** The typing man's shown frame (diagnostics). */
+    internal val diagnosticTypeFrame get() = typeFrame
+
+    /** An animation of the hangar art; [mirror]: drawn mirrored (Animation bAlwaysMirror). */
+    private fun drawAnimation(name: String,x: Int,y: Int,mirror: Boolean=false) {
+        val anim=state.animations[name]
+        val step=(elapsed/anim.time).toInt()
+        val frame=if(name=="custom_type") {
+            if(step!=typeStep) {
+                typeStep=step
+                if(anim.length>1) { var f: Int; do { f=random.nextInt(anim.length) } while(f==typeFrame); typeFrame=f }
+            }
+            typeFrame.coerceIn(0,anim.length-1)
+        } else step%anim.length
+        val img=anim.sheet.getSprite(state.getImg(anim.sheet.sheetPath),anim.x+frame,anim.y)
+        val g=Graphics.current
+        if(!mirror || g==null) { img.draw(x,y); return }
+        g.pushTransform(); g.translate((x+img.width).toFloat(),y.toFloat()); g.scale(-1f,1f); img.draw(0,0); g.popTransform()
+    }
+
+    /** What is drawn right after the hangar art (the touch layout: its animations with the art). */
     fun drawBackgroundAnimations() {
-        fun draw(name: String,x: Int,y: Int) {
-            val anim=state.animations[name]
-            val frame=(elapsed/anim.time).toInt()%anim.length
-            anim.sheet.getSprite(state.getImg(anim.sheet.sheetPath),anim.x+frame,anim.y).draw(x,y)
-        }
         // The iPad art is the desktop's 12 px to the right, and ends before the desktop's other animations.
         if(state.hasTouchBackground) {
-            draw("custom_type",99,96)
+            drawAnimation("custom_type",99,96)
             return
         }
-        draw("custom_type",87,96)
-        draw("custom_repair",1090,100)
-        draw("custom_repair",1077,342)
-        draw("custom_rock",1245,136)
+        // Hyperspace's <ships><hangarAnims><anim x y>name: looping animations drawn right after the hangar art
+        // (CustomShipSelect.cpp 831-839 and its ShipBuilder::OnRender rewrite 2913-2926); an unknown name draws nothing.
+        if (hs != null) for ((x, y, name) in xyz.znix.xftl.hs.ship.HsShips.hangarAnims) {
+            if (state.animations.getOrNull(name) != null) drawAnimation(name, x, y)
+        }
+        if(touch) drawHangarAnimations()
+    }
+
+    /**
+     * ShipBuilder::OnRender's animations list and walkingMan (1.6.14 0x4edb80; Hyperspace CustomShipSelect.cpp
+     * 3048-3055): on the desktop after the boxes, headings, hull and box_start, before the name box.
+     */
+    fun drawHangarAnimations() {
+        drawAnimation("custom_type",87,96)
+        // The first repair man has bAlwaysMirror (the set-up's flag at the Animation's +0x84).
+        drawAnimation("custom_repair",1090,100,mirror=true)
+        drawAnimation("custom_repair",1077,342)
+        drawAnimation("custom_rock",walkingMan.x,walkingMan.y)
+    }
+
+    /**
+     * ShipBuilder::OnLoop (0x4eeb90): the walking man's y grows by the frame's speed factor (CFPS: 16 a second, at most
+     * 0.5 a frame); past y 400 x grows too; past y 460 he starts again at (1275, 100); x shrinks back to 1245 while y is
+     * under 400.
+     */
+    private fun walk(delta: Float) {
+        val speed = (delta * 16f).coerceIn(0f, 0.5f)
+        walkY += speed
+        if (walkY > 400f) walkX += speed
+        if (walkY > 460f) {
+            walkY = 100f
+            walkX = 1275f - speed
+        } else if (walkX > 1245f && walkY < 400f) {
+            walkX -= speed
+        }
+    }
+
+    /** ShipBuilder::OnLoop (1.6.14 0x4eeb90): when the LIST box comes up; the 10 ships in ScoreKeeper::GetShipUnlocked's sense. */
+    private fun encourage(delta: Float) {
+        if (state.isShipListVisible) encourageList = false
+        if (!touch && state.profile.listTutorialState == 0 && !encourageList) {
+            encourageList = SelectShipState.NATIVE_ORDER.any { base ->
+                listOf(base, base + "_2", base + "_3").any { it != xyz.znix.xftl.game.ShipProgression.KESTREL && state.isShipUnlocked(it) }
+            }
+        }
+        encourageClock = (encourageClock + delta) % 0.75f
+    }
+
+    /**
+     * ShipBuilder::OnRender (1.6.14 0x4edb80) with encourageShipList: the profile's list tutorial becomes "encouraged",
+     * tutorial/arrow2.png mirrored at (LIST + 75, LIST y - 4) 164x38 in red, then in white at the tracker's
+     * GetAlphaLevel, WindowFrame(7, 7, 323, 121) from (LIST + 245, LIST y - 47) and tutorial_list_open (font 12) from
+     * (LIST + 265, LIST y - 27), 308 wide. Hyperspace's OnRender draws the arrow once in white (CustomShipSelect.cpp
+     * 3128-3139).
+     */
+    private fun drawEncourageList(g: Graphics) {
+        if (!encourageList) return
+        val list = controls().firstOrNull { it.id == "list" } ?: return
+        if (state.profile.listTutorialState == 0) {
+            state.profile.listTutorialState = 1
+            state.profile.markDirty()
+        }
+        val arrow = state.getImg("img/tutorial/arrow2.png")
+        fun blit(colour: Colour) {
+            g.pushTransform()
+            g.translate((list.x + 75 + 164).f, (list.y - 4).f)
+            g.scale(-1f, 1f)
+            arrow.draw(0f, 0f, 164f, 38f, colour)
+            g.popTransform()
+        }
+        if (xyz.znix.xftl.hs.HS.active) blit(Colour.white)
+        else {
+            blit(Colour(1f, 0f, 0f, 1f))
+            blit(Colour(1f, 1f, 1f, 1f - kotlin.math.abs(1f - 2f * encourageClock / 0.75f)))
+        }
+        state.windowRenderer.render(list.x + 245 + 7, list.y - 47 + 7, 323, 121)
+        val f = font(12)
+        val lines = state.translator["tutorial_list_open"].split('\n').flatMap { if (it.isEmpty()) listOf("") else f.font.wrapString(it, 308) }
+        lines.forEachIndexed { i, line -> f.print((list.x + 265).f, (list.y - 27 + i * f.lineHeight).f, line, Colour.white) }
     }
 
     fun drawThrusters() {
@@ -113,7 +263,8 @@ class HangarPresentation(private val state: SelectShipState) {
     data class Control(val id: String, val x: Int, val y: Int, val w: Int, val h: Int,
                        val label: String = "", val enabled: Boolean = true, val selected: Boolean = false,
                        val art: String? = null, val hint: String? = null, val action: () -> Unit) {
-        fun contains(px: Int, py: Int) = px in x until x+w && py in y until y+h
+        /** ShipBuilder::MouseMove (0x4ebea0) asks each button's GenericButton::MouseMove: strictly inside. */
+        fun contains(px: Int, py: Int) = xyz.znix.xftl.ui.NativeHit.inside(px, py, x, y, w, h)
     }
 
     fun select() {
@@ -151,25 +302,24 @@ class HangarPresentation(private val state: SelectShipState) {
         if (isCustomizing) {
             val c = crew[customizing]
             val race = state.blueprints[c.species] as CrewBlueprint
-            add("crewPrevious",111,559,32,28,enabled=race.numberOfColours>1,art="button_arrow") {
+            val bx = crewBoxDx; val by = crewBoxDy
+            add("crewPrevious",111+bx,559+by,32,28,enabled=race.numberOfColours>1,art="button_arrow") {
                 c.colour=(c.colour+race.numberOfColours-1)%race.numberOfColours
             }
-            add("crewNext",263,559,32,28,enabled=race.numberOfColours>1,art="button_arrow") {
+            add("crewNext",263+bx,559+by,32,28,enabled=race.numberOfColours>1,art="button_arrow") {
                 c.colour=(c.colour+1)%race.numberOfColours
             }
-            add("crewRename",105,635,94,24,state.translator["crewbox_rename"]) { edit(customizing) }
-            add("crewAccept",206,635,94,24,state.translator["crewbox_accept"]) { commit();customizing=-1 }
+            add("crewRename",105+bx,635+by,94,24,state.translator["crewbox_rename"]) { edit(customizing) }
+            add("crewAccept",206+bx,635+by,94,24,state.translator["crewbox_accept"]) { commit();customizing=-1 }
         }
         val box = shipBox
         if (touch) {
-            val listWidth = font(BUTTON_FONT).width(state.translator["ship_list_button"]) + 8
-            val listX = (TOUCH_SHIP_BOX_WIDTH - listWidth) / 2
-            val randomWidth = font(BUTTON_FONT).width(state.translator["ship_random_button"]) + 8
-            add("previous",listX-58,159,47,41,enabled=state.canCycleShips(-1),art="button_arrow") { state.selectNextShip(-1) }
-            add("list",listX,159,listWidth,41,state.translator["ship_list_button"]) { state.openShipList() }
-            add("next",listX+listWidth+17,159,47,41,enabled=state.canCycleShips(1),art="button_arrow") { state.selectNextShip(1) }
-            add("random",(TOUCH_SHIP_BOX_WIDTH-randomWidth)/2,210,randomWidth,32,state.translator["ship_random_button"],state.unlockedFamilyCount>1) { state.selectRandomShip(random) }
-            add("mainMenu",815,15,195,36,state.translator["hangar_exit_button"]) { commit();state.back() }
+            val t = touchShipBox
+            add("previous",t.listX-58,159,47,41,enabled=state.canCycleShips(-1),art="button_arrow") { state.selectNextShip(-1) }
+            add("list",t.listX,159,t.listWidth,41,state.translator["ship_list_button"]) { state.openShipList() }
+            add("next",t.nextX,159,47,41,enabled=state.canCycleShips(1),art="button_arrow") { state.selectNextShip(1) }
+            add("random",t.randomX,210,t.randomWidth,32,state.translator["ship_random_button"],state.unlockedFamilyCount>1) { state.selectRandomShip(random) }
+            add("mainMenu",1010-touchMainMenuWidth,15,touchMainMenuWidth,36,state.translator["hangar_exit_button"]) { commit();state.back() }
         } else {
         add("previous",box.listX-37,145,32,28,enabled=state.canCycleShips(-1),art="button_arrow") { state.selectNextShip(-1) }
         add("list",box.listX,145,box.listWidth,28,state.translator["ship_list_button"]) { state.openShipList() }
@@ -185,13 +335,12 @@ class HangarPresentation(private val state: SelectShipState) {
             val exists = id != null && state.ships.any { it.name == id }
             val unlocked = exists && state.isShipUnlocked(id!!)
             // ShipBuilder::MouseMove sets no tooltip for the layout buttons, locked or not.
-            if (touch) add("layout$i",27+i*66+(if (twoLayouts) 33 else 0),280,46,44,state.translator["typebutton_"+('a'+i)],unlocked,id==state.selectedShipId) { state.selectShipVariant(i) }
+            if (touch) add("layout$i",27+i*66+(if (twoLayouts) 33 else 0)+touchShipBox.layoutShift+i*touchShipBox.layoutStep,280,46,44,state.translator["typebutton_"+('a'+i)],unlocked,id==state.selectedShipId) { state.selectShipVariant(i) }
             else add("layout$i",32+i*45+(if (twoLayouts) 22 else 0),248,36,34,"${'A'+i}",unlocked,id==state.selectedShipId) { state.selectShipVariant(i) }
         }
         val roomsLabel = state.translator[if (state.roomsVisible) "ship_hiderooms_button" else "ship_showrooms_button"]
         if (touch) {
-            val roomsWidth = maxOf(149, font(BUTTON_FONT).width(state.translator["ship_hiderooms_button"]) + 8, font(BUTTON_FONT).width(state.translator["ship_showrooms_button"]) + 8)
-            add("rooms",(TOUCH_SHIP_BOX_WIDTH-roomsWidth)/2,340,roomsWidth,28,roomsLabel) { state.setRoomsVisible(!state.roomsVisible) }
+            add("rooms",TOUCH_ROOMS_X,340,touchShipBox.width-2*TOUCH_ROOMS_X,28,roomsLabel) { state.setRoomsVisible(!state.roomsVisible) }
         } else add("rooms",20,301,box.roomsWidth,28,roomsLabel) { state.setRoomsVisible(!state.roomsVisible) }
         add("rename",pick(14,15),16,94,32,state.translator["ship_rename_button"]) { edit(-1) }
         // Native button locations are set while slicing the panel: 24px cap, then each button.
@@ -235,6 +384,8 @@ class HangarPresentation(private val state: SelectShipState) {
 
     fun update(delta: Float) {
         elapsed += delta
+        walk(delta)
+        encourage(delta)
         if (cursor != blinkCursor) { blinkCursor = cursor; blink = 0f }
         blink += delta
         if (blink > 1f) blink = 0f
@@ -318,23 +469,27 @@ class HangarPresentation(private val state: SelectShipState) {
      *  achievements, AE. */
     private fun drawPanels(g: Graphics) {
         if (touch) {
-            drawTouchPanel("box_shipequip",0,526,1024,242)
-            drawTouchPanel("box_shipselect",0,118,TOUCH_SHIP_BOX_WIDTH,269)
+            drawTouchPanel("box_shipequip",0,TOUCH_EQUIPMENT_BOX_Y,1024,242)
+            drawTouchShipBox()
         } else {
             state.getImg("img/customizeUI/box_shipequip.png").draw(0,478)
             drawShipSelectBox()
         }
         atAchievements(g) { drawAchievementBox() }
         if (!xyz.znix.xftl.hs.HS.forceDlc()) drawAdvancedBox()
-        heading.drawStringFromTop(pick(19,20).f,pick(117,129).f,state.translator["hangar_frame_ship"],Constants.JUMP_DISABLED_TEXT)
-        heading.drawStringFromTop(pick(19,20).f,pick(219,253).f,state.translator["hangar_frame_layout"],Constants.JUMP_DISABLED_TEXT)
-        heading.drawStringFromTop(pick(19,20).f,pick(489,535).f,state.translator["hangar_frame_crew"],Constants.JUMP_DISABLED_TEXT)
-        heading.drawStringFromTop(pick(388,253).f,pick(489,535).f,state.translator["equipment_frame_weapons"],Constants.JUMP_DISABLED_TEXT)
-        heading.drawStringFromTop(pick(388,253).f,pick(599,645).f,state.translator["equipment_frame_drones"],Constants.JUMP_DISABLED_TEXT)
-        heading.drawStringFromTop(pick(954,733).f,pick(489,535).f,state.translator["equipment_frame_augments"],Constants.JUMP_DISABLED_TEXT)
+        // Hyperspace's ShipBuilder::OnRender rewrite (CustomShipSelect.cpp) prints the headings in the TextButton text
+        // colour and both titles in its active colour (g_defaultTextButtonColors[3] and [1], which hyperspace.xml
+        // <colors><textButtons> sets); HsColors gives the vanilla constants outside Hyperspace.
+        val headingColour = xyz.znix.xftl.hs.render.HsColors.tbText()
+        heading.drawStringFromTop(pick(19,20).f,pick(117,129).f,state.translator["hangar_frame_ship"],headingColour)
+        heading.drawStringFromTop(pick(19,20).f,pick(219,253).f,state.translator["hangar_frame_layout"],headingColour)
+        heading.drawStringFromTop(pick(19,20).f,pick(489,535).f,state.translator["hangar_frame_crew"],headingColour)
+        heading.drawStringFromTop(pick(388,253).f,pick(489,535).f,state.translator["equipment_frame_weapons"],headingColour)
+        heading.drawStringFromTop(pick(388,253).f,pick(599,645).f,state.translator["equipment_frame_drones"],headingColour)
+        heading.drawStringFromTop(pick(954,733).f,pick(489,535).f,state.translator["equipment_frame_augments"],headingColour)
         // ShipBuilder::OnRender prints both titles with font 13 in the idle button colour.
         if (hs == null) font(13).printCenter((achievementPadding/2+124+HangarLayout.achievementDx).f,(374+HangarLayout.achievementDy).f,state.translator["hangar_achievements_title"],Constants.TEXT_BUTTON_NORMAL)
-        if (!xyz.znix.xftl.hs.HS.forceDlc()) font(13).printCenter((advancedBox.start/2+advancedX+134).f,pick(400,374).f,state.translator["hangar_advanced_title"],Constants.TEXT_BUTTON_NORMAL)
+        if (!xyz.znix.xftl.hs.HS.forceDlc()) font(13).printCenter((advancedBox.start/2+advancedX+134).f,pick(400,374).f,state.translator["hangar_advanced_title"],xyz.znix.xftl.hs.render.HsColors.tbActive())
     }
 
     /**
@@ -344,7 +499,16 @@ class HangarPresentation(private val state: SelectShipState) {
      * difficulty box). On touch the panels stay over the ship.
      */
     fun drawUnderShip(g: Graphics) {
-        if (!touch) drawPanels(g)
+        if (!touch && hs == null) drawPanels(g)
+    }
+
+    /**
+     * Hyperspace's ShipBuilder::OnRender rewrite (CustomShipSelect.cpp 2929-2993) draws the ship first, then
+     * startButtonBox, the equipment, ship select, achievement and AE boxes and the headings: under Hyperspace a hull
+     * that reaches a box goes under it.
+     */
+    fun drawOverShip(g: Graphics) {
+        if (!touch && hs != null) drawPanels(g)
     }
 
     /** The wheel over the hangar: an info box lower than its text moves the text (InfoStack). */
@@ -357,7 +521,8 @@ class HangarPresentation(private val state: SelectShipState) {
     fun draw(g: Graphics) {
         infoPanel.frame()
         if (touch) drawPanels(g)
-        if (touch) state.getImgOrNull("img/ipad/customizeUI/box_mainmenu.png")?.let { xyz.znix.xftl.game.TouchArt.frame(it,808,8,209,50,13) }
+        // MAIN MENU's base picture, 7 px up and left of the button, grown past the button's 17 px minimum.
+        if (touch) state.getImgOrNull("img/ipad/customizeUI/box_mainmenu.png")?.let { xyz.znix.xftl.game.TouchArt.baseImage(it,diagnosticMainMenuBase.x,diagnosticMainMenuBase.y,touchMainMenuWidth-TOUCH_MAIN_MENU_MIN) }
         state.getImg("img/customizeUI/box_shipname.png").draw(pick(6,7),8)
         // TextInput::OnRender(font 24, (273,7)): centred on 273 (ShipBuilder::OnRender).
         drawNativeName(g,if(editing==-1) text else shipName,pick(273,274),7,editing==-1,font(24))
@@ -380,13 +545,14 @@ class HangarPresentation(private val state: SelectShipState) {
                 // Native TextButton insets and fonts set by ShipBuilder::OnInit.
                 val layout = control.id.startsWith("layout")
                 val inset = when {
+                    // the touch layout's type buttons cut 7 px, its LIST 3
+                    layout && touch -> 7
+                    control.id == "list" && touch -> 3
                     layout || control.id == "rename" -> 6
                     control.id == "aeOff" || control.id == "aeOn" -> 3
                     else -> 4
                 }
-                // The touch layout buttons sit in a frame whose hole is stretched around them.
-                if (touch && layout) state.getImgOrNull("img/ipad/customizeUI/button_type_box.png")?.let { xyz.znix.xftl.game.TouchArt.frame(it,control.x-13,control.y-13,control.w+26,control.h+26,13) }
-                drawNativeTextButton(g, control, inset, if (layout || control.id == "mainMenu") 63 else BUTTON_FONT, bgColour)
+                drawNativeTextButton(g, control, inset, if (layout || control.id == "mainMenu" || (touch && control.id == "list")) 63 else BUTTON_FONT, bgColour)
             }
         }
         if(!isCustomizing) drawCrew(g)
@@ -399,6 +565,7 @@ class HangarPresentation(private val state: SelectShipState) {
         } else atAchievements(g) { drawAchievements(g) }
         // The open box lies over the weapon slots next to it.
         if(isCustomizing) drawCrew(g)
+        drawEncourageList(g)
         if(!state.isSelectedUnlocked) {
             g.colour=Colour(0,0,0,180);g.fillRect(pick(300,240),pick(365,330),pick(630,500),86)
             drawTooltip(g,state.lockReason,pick(310,250),pick(375,340),pick(600,470))
@@ -452,6 +619,18 @@ class HangarPresentation(private val state: SelectShipState) {
             draw()
             g.popTransform()
         } else draw()
+    }
+
+    /** Touch layout: the ship-select box at (0, 118), its art's middle column stretched over the extra width. */
+    private fun drawTouchShipBox() {
+        val art = state.getImgOrNull("img/ipad/customizeUI/box_shipselect.png")
+        val extra = touchShipBox.extra
+        if (art == null || extra <= 0) return drawTouchPanel("box_shipselect",0,118,touchShipBox.width,269)
+        val half = art.width / 2
+        val h = art.height.f
+        art.draw(0f, 118f, half.f, 118f + h, 0f, 0f, half.f, h)
+        art.draw(half.f, 118f, (half + extra).f, 118f + h, half.f, 0f, half.f, h)
+        art.draw((half + extra).f, 118f, (art.width + extra).f, 118f + h, half.f, 0f, art.width.f, h)
     }
 
     /** A panel's iPad art, or the desktop's stretched over the same place when the data has none. */
@@ -527,7 +706,8 @@ class HangarPresentation(private val state: SelectShipState) {
         if(isCustomizing) {
             // CrewCustomizeBox::OnRender (0x00545b40), relative to customizeLocation (100,542):
             // panel, Rename/Accept, name, 3x portrait, rename hint, then the arrows.
-            state.getImg("img/customizeUI/box_crew_details.png").draw(100,542)
+            val bx = crewBoxDx; val by = crewBoxDy
+            state.getImg("img/customizeUI/box_crew_details.png").draw(100+bx,542+by)
             val labels=controls().filter { it.art==null && it.id.startsWith("crew") }
             // Both labels fall back to font 12 when either is wider than 91px in font 62.
             val labelFont=if(labels.any { font(BUTTON_FONT).width(it.label)>91 }) 12 else BUTTON_FONT
@@ -536,11 +716,11 @@ class HangarPresentation(private val state: SelectShipState) {
                 val over=control.contains(state.mousePos.x,state.mousePos.y)
                 drawNativeTextButton(g,control,3,labelFont,if(over) xyz.znix.xftl.hs.render.HsColors.tbSelected() else xyz.znix.xftl.hs.render.HsColors.tbActive())
             }
-            drawNativeName(g,if(editing==customizing) text else crew[customizing].name,202,599,editing==customizing,font(14))
+            drawNativeName(g,if(editing==customizing) text else crew[customizing].name,202+bx,599+by,editing==customizing,font(14))
             // CrewCustomizeBox: RenderIcon at (205,579) scaled 3x; the 35px frame
             // starts 17 source pixels (51px) up and left (as in the original).
-            drawCrewSprite(customizing,154f,528f,105f,"portrait")
-            if(editing==customizing) font(12).printCenter(197f,672f,state.translator["rename"],Colour.white)
+            drawCrewSprite(customizing,154f+bx,528f+by,105f,"portrait")
+            if(editing==customizing) font(12).printCenter(197f+bx,672f+by,state.translator["rename"],Colour.white)
             for(control in controls().filter { it.art!=null && it.id.startsWith("crew") }) {
                 val over=!isEditing && control.contains(state.mousePos.x,state.mousePos.y)
                 val img=state.getImg("img/customizeUI/${control.art}_${if(!control.enabled) "off" else if(over) "select2" else "on"}.png")
@@ -623,9 +803,36 @@ class HangarPresentation(private val state: SelectShipState) {
             val slot=room.system?.computerPoint ?: xyz.znix.xftl.math.ConstPoint(defaultSlot%room.w,defaultSlot/room.w)
             val x=slot?.x ?: 0;val y=slot?.y ?: 0
             val direction=room.system?.computerDirection?.name?.lowercase() ?: when(type) {"pilot"->"right";"shields"->"left";"weapons"->"up";"engines"->"down";else->null}
-            val pose=direction?.let { "type_$it" } ?: "portrait"
-            drawCrewSprite(index,(room.pixelX+x*35).toFloat(),(room.pixelY+y*35).toFloat(),35f,pose,true)
+            // The hangar runs the ship's own loop (ShipBuilder::OnLoop -> ShipManager::OnLoop): CrewMember::SetCurrentSystem
+            // mans only a powered system, so at the weapons (no weapon powered) or a system the reactor did not reach
+            // the crew member stands idle facing down (as in the original hangar, the Zoltan C's shields too).
+            val pose=if(type==null || !poweredAtStart(type)) "stand" else direction?.let { "type_$it" } ?: "stand"
+            // CrewMember::OnRender (1.6.14 0x479250) draws a crew member PositionShift (3 px) below its place.
+            drawCrewSprite(index,(room.pixelX+x*35).toFloat(),(room.pixelY+y*35+3).toFloat(),35f,pose,true)
         }
+    }
+
+    /**
+     * Whether a station's system has power at the start, as a new player ship powers its systems
+     * (Ship.browserStartingReactorPower: the blueprint's systems in file order, each one bar, the shields as many whole
+     * layers as left, the weapons and drones none, while the reactor lasts; the subsystems need no reactor).
+     */
+    fun poweredAtStart(type: String): Boolean {
+        val bp=state.blueprint
+        var left=bp.startingReactorPower
+        for (sys in bp.systems) {
+            if (!sys.availableByDefault) continue
+            val level=sys.startingPower
+            val bars=when (sys.systemName) {
+                "pilot","sensors","doors","battery" -> level
+                "weapons","drones" -> 0
+                "shields" -> minOf(level,left)/2*2
+                else -> minOf(1,level,left)
+            }
+            if (sys.systemName !in listOf("pilot","sensors","doors","battery")) left-=bars
+            if (sys.systemName==type) return bars>0
+        }
+        return false
     }
 
     private fun drawCrewSprite(i: Int,x: Float,y: Float,size: Float,pose: String,outlined: Boolean=false) {
@@ -633,18 +840,22 @@ class HangarPresentation(private val state: SelectShipState) {
             val bp=state.blueprints[c.species] as CrewBlueprint
             val female=c.species=="human" && c.colour>=bp.baseNumberOfColours
             val anim=state.animations.getOrNull("${c.species}_$pose") ?: state.animations.getOrNull("${c.species}_portrait") ?: return
-            val frame=(elapsed/anim.time).toInt()%anim.length
+            // "stand": an idle crew member shows the sheet's top-left frame, as AbstractCrew's idle portrait animation does
+            // (the portrait frame has no colour frame for the outline).
+            val still=pose=="stand"
+            val fx=if(still) 0 else anim.x+(elapsed/anim.time).toInt()%anim.length
+            val fy=if(still) 0 else anim.y
             val path=if(female) "img/people/female_base.png" else anim.sheet.sheetPath
             // The ship's crew in the hangar carry the selected outline (ShipBuilder renders them highlighted).
             if (outlined) state.getImgOrNull("img/people/${c.species}_color.png")?.let {
-                anim.sheet.getSprite(it,anim.x+frame,anim.y).draw(x,y,size,size,HANGAR_CREW_OUTLINE)
+                anim.sheet.getSprite(it,fx,fy).draw(x,y,size,size,HANGAR_CREW_OUTLINE)
             }
-            val img=anim.sheet.getSprite(state.getImg(path),anim.x+frame,anim.y)
+            val img=anim.sheet.getSprite(state.getImg(path),fx,fy)
             img.draw(x,y,size,size)
             val layers=if(female) bp.femaleLayerImageNames else bp.layerImageNames
             layers.forEachIndexed { index,p ->
                 val colour=bp.colourFilters[index][(c.colour%bp.baseNumberOfColours)%bp.colourFilters[index].size]
-                anim.sheet.getSprite(state.getImg(p),anim.x+frame,anim.y).draw(x,y,size,size,colour)
+                anim.sheet.getSprite(state.getImg(p),fx,fy).draw(x,y,size,size,colour)
             }
     }
 
@@ -653,14 +864,21 @@ class HangarPresentation(private val state: SelectShipState) {
         val weaponsInstalled=bp.systems.any { it.systemName=="weapons" && it.availableByDefault }
         val dronesInstalled=bp.systems.any { it.systemName=="drones" && it.availableByDefault }
         val weaponsX=pick(435,257);val weaponsY=pick(514,562);val dronesY=pick(624,672)
-        // ShipBuilder::OnRender: font 63 centred at (662,539)/(662,649) in the idle button colour.
-        if(!weaponsInstalled) font(63).printCenter(pick(662,484).f,pick(539,585).f,state.translator["equipment_no_system"],Constants.TEXT_BUTTON_NORMAL)
-        if(!dronesInstalled) font(63).printCenter(pick(662,484).f,pick(649,695).f,state.translator["equipment_no_system"],Constants.TEXT_BUTTON_NORMAL)
+        // ShipBuilder::OnRender: font 63 centred at (662,539)/(662,649) in the idle button colour. Hyperspace's rewrite
+        // (CustomShipSelect.cpp ShipBuilder::OnRender) prints it in white after the equipment boxes and their dummy slots.
+        val hsText = xyz.znix.xftl.hs.HS.active
+        fun noSystem() {
+            val colour = if (hsText) Colour.white else Constants.TEXT_BUTTON_NORMAL
+            if(!weaponsInstalled) font(63).printCenter(pick(662,484).f,pick(539,585).f,state.translator["equipment_no_system"],colour)
+            if(!dronesInstalled) font(63).printCenter(pick(662,484).f,pick(649,695).f,state.translator["equipment_no_system"],colour)
+        }
+        if (!hsText) noSystem()
         // Hyperspace showDummyEquipmentSlots: the empty slot art of a missing system, at the configured opacity.
         if (hs != null && hs.dummySlots()) {
             if (!weaponsInstalled) for (i in 0 until (bp.weaponSlots?:4)) state.getImg("img/upgradeUI/Equipment/box_weapons_off.png").draw(weaponsX+(4-(bp.weaponSlots?:4))*58+i*117,weaponsY,hs.dummyOpacity())
             if (!dronesInstalled) for (i in 0 until (bp.droneSlots?:2)) state.getImg("img/upgradeUI/Equipment/box_drones_off.png").draw(weaponsX+(4-(bp.droneSlots?:2))*58+i*117,dronesY,hs.dummyOpacity())
         }
+        if (hsText) noSystem()
         for(i in 0 until (if(weaponsInstalled) bp.weaponSlots?:4 else 0)) {
             val x=weaponsX+(4-(bp.weaponSlots?:4))*58+i*117
             val weapon=bp.initialWeapons.getOrNull(i)?.let { state.blueprints.getOrNull(it) as? AbstractWeaponBlueprint }
@@ -689,11 +907,12 @@ class HangarPresentation(private val state: SelectShipState) {
     private fun equipmentSlot(): String? {
         val x=state.mousePos.x;val y=state.mousePos.y;val bp=state.blueprint
         for((kind,slots,top) in listOf(Triple("weapon",bp.weaponSlots?:4,pick(514,562)),Triple("drone",bp.droneSlots?:2,pick(624,672)))) {
-            for(i in 0 until slots) {val left=pick(435,257)+(4-slots)*58+i*117;if(x in left until left+109 && y in top until top+76)return "$kind$i"}
+            // EquipmentBox::MouseMove (0x53fa00): strictly inside.
+            for(i in 0 until slots) {val left=pick(435,257)+(4-slots)*58+i*117;if(xyz.znix.xftl.ui.NativeHit.inside(x,y,left,top,109,76))return "$kind$i"}
         }
         val augments=if (hs != null) hs.augmentRange().toList() else bp.hangarAugments.indices.toList()
         val augmentX=pick(988,752);val augmentY=pick(529,577)
-        for(i in augments) if(i<bp.hangarAugments.size && x in augmentX until augmentX+232 && y in augmentY+(i%3)*60 until augmentY+46+(i%3)*60) return "augment$i"
+        for(i in augments) if(i<bp.hangarAugments.size && xyz.znix.xftl.ui.NativeHit.inside(x,y,augmentX,augmentY+(i%3)*60,232,46)) return "augment$i"
         return null
     }
 
@@ -726,19 +945,26 @@ class HangarPresentation(private val state: SelectShipState) {
                 g.colour=Colour(0f,0f,0f,0.75f);g.fillRect(x,y,64,64)
                 state.getImg("img/customizeUI/box_lock_on.png").draw(x+24,y+21)
             }
+            if(state.profile.isNewAchievement(id)) newMark(x,y,64)
             g.colour=if(achievementSlot()=="achievement$i") Constants.ACHIEVEMENT_OUTLINE_HIGHLIGHT else Constants.ACHIEVEMENT_OUTLINE
             g.drawRect(x,y,63,63);g.drawRect(x+1,y+1,61,61)
         }
         val wins=family.ships.map { state.profile.getLayoutVictory(it) }
         state.getImg("img/achievements/S_V_${if(wins.any { it!=null }) "on" else "off"}.png").draw(244,438)
+        // CAchievement::OnRender: the New! mark before the dots, which are drawn over it.
+        if(state.profile.isNewAchievement(SaveProfile.victoryKey(family))) newMark(244,438,32)
         // CAchievement::OnRender: dots 24px down, +1 (or +6 for two-layout families).
         val dotX=244+(if(family.ships.size<3) 6 else 1)
         if(wins.any { it!=null }) family.ships.forEachIndexed { i,_ -> state.getImg("img/achievements/S_V_dot_${if(wins[i]!=null) "on" else "off"}.png").draw(dotX+i*10,462) }
         if(family.hasQuest) {
             val earned=family.unlockId!=null && state.profile.getShipUnlock(family)!=null
             state.getImg("img/achievements/S_Q_${if(earned) "on" else "off"}.png").draw(244,404)
+            if(state.profile.isNewAchievement(SaveProfile.questKey(family))) newMark(244,404,32)
         }
     }
+
+    /** CAchievement::OnRender's "New!" (ShipBuilder::OnRender asks for it): [AchievementMarks]. */
+    private fun newMark(x: Int, y: Int, size: Int) = AchievementMarks.drawNew(font(12), state.translator["new_achievement"], x, y, size)
 
     private fun achievementSlot(): String? {
         if (hs != null) return hs.achievementSlot()
@@ -766,7 +992,8 @@ class HangarPresentation(private val state: SelectShipState) {
     fun achievementHint(id: String): String {
         val a=state.achievements[id]
         val earned=state.profile.getAchievement(a)
-        return state.translator[a.name]+"\n"+state.translator[a.desc]+(earned?.let { "\n\n"+state.translator["ach_"+it.difficulty.name.lowercase()] } ?: "")
+        // AchievementTracker::SetTooltip (0x0042ed30): " \n\n" and the difficulty only on an unlocked multiDifficulty one.
+        return state.translator[a.name]+"\n"+state.translator[a.desc]+(earned?.takeIf { a.isMultiDifficulty }?.let { " \n\n"+state.translator["ach_"+it.difficulty.name.lowercase()] } ?: "")
     }
 
     fun familyAchievementHint(family: xyz.znix.xftl.game.ShipFamily,kind: String): String {
@@ -780,18 +1007,63 @@ class HangarPresentation(private val state: SelectShipState) {
     }
 
     private fun installedSystems() = state.previewEditor.ship.rooms.mapNotNull { it.system }.filter { it.startingPower>0 }.sortedBy {
-        listOf("shields","engines","oxygen","weapons","drones","medbay","pilot","sensors","doors","teleporter","cloaking","artillery","battery","clonebay","mind","hacking").indexOf(it.type)
+        // Hyperspace's ShipBuilder::CreateSystemBoxes (CustomSystems.cpp 897-958) puts the subsystems after the main
+        // systems and the custom systems last, by id; the original goes by system id.
+        val order = if (hs != null) HS_SYSTEM_BOX_ORDER else VANILLA_SYSTEM_BOX_ORDER
+        order.indexOf(it.type).let { i -> if (i >= 0) i else order.size + maxOf(0, xyz.znix.xftl.hs.systems.HsSystems.nameToId(it.type)) }
+    }
+
+    /** The system boxes' systems, left to right (diagnostics). */
+    internal val diagnosticSystemBoxes: List<String> get() = installedSystems().map { it.type }
+
+    /**
+     * The hangar shows another ship: the hangar's ShipManager is built (HsHangarShip) and each box gets Hyperspace's Lua
+     * SystemBox (HsSystemBox.hangarShip), its pSystem that ship's system (ShipBuilder::CreateSystemBoxes). Should the
+     * build fail, a box's pSystem is a system made from its blueprint at its starting level.
+     */
+    fun hangarShipShown() {
+        if (hs == null || !xyz.znix.xftl.hs.HS.luaActive) return
+        val ship = state.buildHangarShip(crew)
+        val systems = installedSystems().mapNotNull { es ->
+            ship?.systems?.firstOrNull { it.codename == es.type } ?: runCatching {
+                val bp = es.getBP(state)
+                (bp.info ?: return@runCatching null).create(bp).also { it.energyLevels = es.startingPower }
+            }.getOrNull()
+        }
+        xyz.znix.xftl.hs.systems.HsSystemBox.hangarShip(systems)
+    }
+
+    /**
+     * Hyperspace's ShipBuilder::Open under hideFirstShipPage: the ship the original's Open builds first ([blueprint],
+     * Kestrel A in a new process) gets its boxes, on its own hangar ShipManager, before the switch to the first custom
+     * ship (CustomShipSelect.cpp's Open hook; in Multiverse Kestrel A's eight boxes come first, then the custom
+     * Kestrel's). Its crew are the blueprint's, unnamed: the boxes don't show them.
+     */
+    fun hangarFirstBuild(blueprint: xyz.znix.xftl.game.ShipBlueprint) {
+        if (hs == null || !xyz.znix.xftl.hs.HS.luaActive) return
+        val crew = blueprint.initialCrew.flatMap { spec -> List(spec.amount) { StartingCrew(spec.race, "", 0) } }
+        val ship = state.buildHangarShip(crew, blueprint, first = true) ?: return
+        val systems = ship.systems.sortedBy {
+            HS_SYSTEM_BOX_ORDER.indexOf(it.codename).let { i -> if (i >= 0) i else HS_SYSTEM_BOX_ORDER.size + maxOf(0, xyz.znix.xftl.hs.systems.HsSystems.nameToId(it.codename)) }
+        }
+        xyz.znix.xftl.hs.systems.HsSystemBox.hangarShip(systems)
     }
 
     private fun drawSystems(g: Graphics) {
         installedSystems().forEachIndexed { i,system ->
             val x=373+i*38;val dy=HangarLayout.systemDy
             state.getImg("img/customizeUI/box_system_${if(systemSlot()=="strip$i") "select2" else "on"}.png").draw(x,380+dy)
-            val icon=state.getImg(system.getBP(state).onIconPath)
-            icon.draw(x+(38-icon.width)/2,438+dy+(38-icon.height)/2)
-            // SystemBox power boxes: 16x6 at the box location (x-13) + 24, normal power colour.
-            repeat(system.startingPower) { level ->
-                g.colour=Constants.SYS_ENERGY_ACTIVE;g.fillRect(x+11,433+dy-level*8,16,6)
+            // SystemCustomBox::OnRender: Button::OnRender (the box), then SystemBox::OnRender(true) at the box's location
+            // (x - 13, 425), which Hyperspace wraps in RenderEvents.SYSTEM_BOX.
+            val box=xyz.znix.xftl.hs.systems.HsSystemBox.hangarBox(i)
+            val sx=box?.shiftX ?: 0;val sy=box?.shiftY ?: 0
+            xyz.znix.xftl.hs.systems.HsSystemBox.renderAt(box,g,true,(x-13+sx).toFloat(),(425+dy+sy).toFloat()) {
+                val icon=state.getImg(system.getBP(state).onIconPath)
+                icon.draw(x+sx+(38-icon.width)/2,438+dy+sy+(38-icon.height)/2)
+                // SystemBox power boxes: 16x6 at the box location (x-13) + 24, normal power colour.
+                repeat(system.startingPower) { level ->
+                    g.colour=Constants.SYS_ENERGY_ACTIVE;g.fillRect(x+sx+11,433+dy+sy-level*8,16,6)
+                }
             }
         }
     }
@@ -871,6 +1143,18 @@ class HangarPresentation(private val state: SelectShipState) {
         const val BUTTON_FONT = 62
         /** The touch layout's ship select art. */
         const val TOUCH_SHIP_BOX_WIDTH = 233
+
+        /** The hangar's system boxes: the original's ShipBuilder::CreateSystemBoxes (1.6.9 0x4dc750) asks HasSystem for ids 0 to 15. */
+        val VANILLA_SYSTEM_BOX_ORDER = listOf("shields","engines","oxygen","weapons","drones","medbay","pilot","sensors","doors",
+            "teleporter","cloaking","artillery","battery","clonebay","mind","hacking")
+        /** Hyperspace's ShipBuilder::CreateSystemBoxes list (CustomSystems.cpp 910), then the custom systems. */
+        val HS_SYSTEM_BOX_ORDER = listOf("shields","engines","oxygen","weapons","drones","medbay","teleporter","cloaking",
+            "artillery","clonebay","mind","hacking","temporal","pilot","sensors","doors","battery")
+        /** Touch layout: the rooms button's left edge in the ship-select box (and its margin on the right). */
+        private const val TOUCH_ROOMS_X = 42
+        private const val TOUCH_EQUIPMENT_BOX_Y = 524
+        /** Touch layout: MAIN MENU's minimum width, below which its base picture is drawn as it is. */
+        private const val TOUCH_MAIN_MENU_MIN = 17
     }
 }
 

@@ -77,6 +77,10 @@ class Doors(blueprint: SystemBlueprint) : SubSystem(blueprint) {
             if (open) VanillaHotkeys.SYS_ACTION_DOOR_OPEN else VanillaHotkeys.SYS_ACTION_DOOR_CLOSE
         )
 
+        // DoorBox's buttons (10, 10) and (10, 33) 20 x 20 from its corner, taken strictly inside
+        // (GenericButton::MouseMove 0x58dd90).
+        override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, 0, 0, 20, 20)
+
         override fun draw(g: Graphics) {
             val img = when {
                 disabled -> imgSet.off

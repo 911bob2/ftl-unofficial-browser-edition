@@ -17,6 +17,8 @@ const resultsPath=process.env.BASELINE_RESULTS??('.build/'+(origin.endsWith('808
 if(!['chromium','firefox'].includes(browserName))throw Error('Unknown diagnostic browser '+browserName);
 const type=browserName==='firefox'?firefox:chromium;
 const options={headless:!(browserName==='firefox'&&process.env.RUNNER_FIREFOX_WINDOWED==='1')};if(browserName==='chromium')options.channel='chromium';
+// BASELINE_JS_FLAGS: V8 flags for Chromium's pages (docs/TESTS.md), e.g. --max-old-space-size=2048 for a long single-task mode.
+if(browserName==='chromium'&&process.env.BASELINE_JS_FLAGS)options.args=['--js-flags='+process.env.BASELINE_JS_FLAGS];
 const browser=withOnboarding(await type.launch(options),origin),page=await browser.newPage();page.setDefaultTimeout(90000);
 // FTL_NOPIXELS=1: no rasterising and no texture pixels (tests/lib/nopixels.mjs) unless a selected mode reads the canvas.
 const modeList=(process.env.BASELINE_MODES??'vanilla,ae,encounters,mechanics,warnings,gameplay-options,gameplay-parity,progress,combat,campaign,tutorial,tutorial-isolation,tutorial-gates,tutorial-adapter,tutorial-overlay,tutorial-entry,tutorial-encounters,tutorial-play').split(',');

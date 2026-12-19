@@ -89,6 +89,37 @@ class HsPower {
         }
 
         /**
+         * The reactor bars the systems may hold as PowerManager::IncreasePower (0x647760) reads them right now: the level
+         * after the environment, under min(iTempPowerCap, level - (iTempPowerLoss + iHacked)) as they stand (the divisor
+         * only sets the cap at the next UpdateReactor).
+         */
+        private fun liveLimit(ship: Ship): Int {
+            val power = HashMap<EnergySource, Int>()
+            for (type in EnergySource.GLOBAL_TYPES) type.adjustShipPower(ship, power)
+            ship.sys.currentBeacon.powerEnvironment(ship.sys)?.adjustPowerStack(ship, power)
+            val reactor = power[ReactorEnergySource] ?: 0
+            val p = ship.hsPower ?: if (ship.sys.player === ship) of(ship) else return reactor
+            if (p.cap >= CAP_NONE && p.loss == 0 && p.hacked == 0) return reactor
+            return min(reactor, max(0, min(p.cap, ship.reactorPower - p.loss - p.hacked)))
+        }
+
+        /**
+         * A Lua write of the PowerManager's currentPower.second, iTempPowerCap or iTempPowerLoss ([write]) counts for the
+         * next PowerManager::IncreasePower at once (as in Hyperspace: a cap one bar over the used
+         * bars refuses a shield pair; a written level counts too), so the free reactor bars move with [liveLimit];
+         * the systems keep their bars until the next power update.
+         */
+        @JvmStatic
+        fun luaWrite(ship: Ship, write: () -> Unit) {
+            val before = liveLimit(ship)
+            write()
+            val change = liveLimit(ship) - before
+            if (change == 0) return
+            val free = ship.powerAvailableTypes[ReactorEnergySource] ?: 0
+            ship.powerAvailableTypes[ReactorEnergySource] = max(0, free + change)
+        }
+
+        /**
          * A `<status system="reactor">` effect (WorldManager 0x613a10 / 0x613760 -> ShipManager): limit = SetPowerCap,
          * loss = SetPowerLoss, divide = SetDividePower, clear = ClearStatus. The player's also go on the beacon, as
          * the engine keeps the player's system statuses there.

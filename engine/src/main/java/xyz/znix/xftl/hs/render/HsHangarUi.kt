@@ -3,6 +3,8 @@ package xyz.znix.xftl.hs.render
 import xyz.znix.xftl.Constants
 import xyz.znix.xftl.GameText
 import xyz.znix.xftl.augments.AugmentBlueprint
+import xyz.znix.xftl.game.AchievementMarks
+import xyz.znix.xftl.game.SaveProfile
 import xyz.znix.xftl.hangar.HangarLayout
 import xyz.znix.xftl.hangar.SelectShipState
 import xyz.znix.xftl.hs.HS
@@ -151,10 +153,10 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
         g.drawRect(x, y, size - 1, size - 1); g.drawRect(x + 1, y + 1, size - 3, size - 3)
     }
 
-    /** The "new" label of a just-earned achievement (CAchievement::OnRender with newAchievement). */
+    /** The "new" label of a just-earned achievement (CAchievement::OnRender with newAchievement, [HsNewMark]). */
     private fun newLabel(x: Int, y: Int, size: Int, isNew: Boolean) {
         if (!isNew) return
-        font(12).printCenter(x + size / 2f, y + (if (size == 32) 17f else 47f), state.translator["new_achievement"], Colour(255, 255, 50))
+        HsNewMark.draw(font(12), state.translator["new_achievement"], x, y, size)
     }
 
     private fun drawPips(x: Int, y: Int, layouts: IntArray, kind: Int, button: xyz.znix.xftl.hs.ship.ShipButtonDefinition?, shipForQuest: String) {
@@ -182,7 +184,8 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
             c == null -> state.translator["hangar_achievements_title"]
             else -> state.translator[cfg.shipAchievementsTitle]
         }
-        font(13).printCenter(124f, 374f, head, Constants.TEXT_BUTTON_NORMAL)
+        // CustomShipSelect.cpp ShipBuilder::OnRender: the title in g_defaultTextButtonColors[1] (<colors><textButtons><active>).
+        font(13).printCenter(124f, 374f, head, HsColors.tbActive())
         if (c == null) {
             drawVanillaAchievements(g, show, hoverSlot)
         } else {
@@ -190,6 +193,8 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
             // Victory then quest icon (32 px, mode 3 / 2 when hovered).
             val v = victoryOf(null, entryShip()!!)
             drawIcon(g, 244, 438, 32, v.unlocked, if (hoverSlot == "hsvictory") 2 else 3, v.icon, v.iconLocked)
+            // CAchievement::OnRender (ShipUnlocks.cpp 1523-1529): "New!" after the icon, before the pips.
+            newLabel(244, 438, 32, HsShipUnlocks.isNewVictory(null, entryShip()!!))
             if (v.unlocked && v.multiLayout) drawPips(244, 438, v.layouts, 4, b, b.name)
             if (hasQuest()) {
                 val qShip = questShip()!!
@@ -205,6 +210,7 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
                         HsShipUnlocks.unlocksOf(b.name + "_3").any { it.type == HsShipUnlocks.Type.EVENT }
                 }
                 drawIcon(g, 244, 404, 32, unlocked, if (hoverSlot == "hsquest") 2 else 3, "achievements/S_Q_on.png", "achievements/S_Q_off.png")
+                newLabel(244, 404, 32, HsShipUnlocks.isNewQuest(qShip))
                 if (unlocked && multi) drawPips(244, 404, layouts, 2, b, b.name)
             }
             if (show) {
@@ -237,6 +243,8 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
                     g.colour = Colour(0f, 0f, 0f, 0.75f); g.fillRect(x, y, 64, 64)
                     state.getImg("img/customizeUI/box_lock_on.png").draw(x + 24, y + 21)
                 }
+                // The vanilla CAchievement::OnRender with the New! asked for (CustomShipSelect.cpp 3180-3197).
+                if (state.profile.isNewAchievement(id)) AchievementMarks.drawNew(font(12), state.translator["new_achievement"], x, y, 64)
                 g.colour = if (hoverSlot == "achievement$i") Constants.ACHIEVEMENT_OUTLINE_HIGHLIGHT else Constants.ACHIEVEMENT_OUTLINE
                 g.drawRect(x, y, 63, 63); g.drawRect(x + 1, y + 1, 61, 61)
             }
@@ -244,11 +252,13 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
         val wins = family.ships.map { state.profile.getLayoutVictory(it) }
         val on = wins.any { it != null }
         state.getImg("img/achievements/S_V_${if (on) "on" else "off"}.png").draw(244, 438)
+        if (state.profile.isNewAchievement(SaveProfile.victoryKey(family))) AchievementMarks.drawNew(font(12), state.translator["new_achievement"], 244, 438, 32)
         val dotX = 244 + (if (family.ships.size < 3) 6 else 1)
         if (on) family.ships.forEachIndexed { i, _ -> state.getImg("img/achievements/S_V_dot_${if (wins[i] != null) "on" else "off"}.png").draw(dotX + i * 10, 462) }
         if (family.hasQuest) {
             val earned = family.unlockId != null && state.profile.getShipUnlock(family) != null
             state.getImg("img/achievements/S_Q_${if (earned) "on" else "off"}.png").draw(244, 404)
+            if (state.profile.isNewAchievement(SaveProfile.questKey(family))) AchievementMarks.drawNew(font(12), state.translator["new_achievement"], 244, 404, 32)
         }
     }
 
@@ -261,6 +271,7 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
             val (x, y) = victoryIconPos(i, types.size)
             val v = victoryOf(t, victoryShipName())
             drawIcon(g, x, y, 32, v.unlocked, if (hoverSlot == "hsvt$i") 2 else 3, v.icon, v.iconLocked)
+            newLabel(x, y, 32, HsShipUnlocks.isNewVictory(t, victoryShipName()))
             if (v.unlocked && v.multiLayout) drawPips(x, y, v.layouts, 6, current?.first, "")
         }
     }
@@ -410,7 +421,7 @@ class HsHangarUi(private val state: SelectShipState, private val font: (Int) -> 
     fun drawAugmentPager(g: Graphics) {
         checkShip()
         if (maxAugPage <= 0) return
-        font(62).printRight(1256f + pagerDx, 489f + pagerDy, "${augPage + 1}/${maxAugPage + 1}", Constants.JUMP_DISABLED_TEXT)
+        font(62).printRight(1256f + pagerDx, 489f + pagerDy, "${augPage + 1}/${maxAugPage + 1}", HsColors.tbText())
         for ((x, y, name) in listOf(Triple(1238 + pagerDx, 575 + pagerDy, "up"), Triple(1238 + pagerDx, 629 + pagerDy, "down"))) {
             val over = arrowHover(x, y, name) && !state.isShipListVisible
             state.getImgOrNull("img/statusUI/button_crew_${name}_${if (over) "select2" else "on"}.png")?.draw(x, y)

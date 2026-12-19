@@ -14,11 +14,14 @@ import kotlin.random.Random
  * a power allocation whose answer follows from the native order, the stalemate timers and the save round trip.
  */
 internal object GameplayParityEnemyAiChecks {
-    /** A random source that returns the scripted values (modulo the bound), cycling when it runs out. */
+    /**
+     * A random source that returns the scripted values (modulo the bound), cycling when it runs out. The targeting
+     * takes random32() (nextBits(31)) `% n`, so a value is also what that draw returns.
+     */
     private class Script(vararg val values: Int) : Random() {
         private var next = 0
 
-        override fun nextBits(bitCount: Int): Int = 0
+        override fun nextBits(bitCount: Int): Int = if (bitCount == 0) 0 else values[next++ % values.size]
 
         override fun nextInt(until: Int): Int {
             val value = values[next++ % values.size]

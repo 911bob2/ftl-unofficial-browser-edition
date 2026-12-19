@@ -24,34 +24,43 @@ class BrowserRunProgress(private val game: InGameState) {
 
     val score: Int get() = score(scrapCollected, beaconsVisited, shipsDefeated, game.difficulty)
 
+    /**
+     * The profile the run's statistics go to; none for the hangar's host, whose ShipManager is no run. The original
+     * counts a crew member hired only where a run gets one: ScoreKeeper::AddCrew (1.6.9 0x4417b0) is called by
+     * WorldManager::CreateNewGame (0x5f46b0) for each starting crew member, WorldManager::ModifyResources (0x5f0290) for
+     * an event's crew and CrewStoreBox::Purchase (0x50acf0), never by ShipManager::AddCrewMember (0x49c1b0), with which
+     * ShipBuilder builds the hangar's ship; Hyperspace hooks none of them. So the hangar's preview changes no lifetime
+     * statistic.
+     */
+    private val profile: SaveProfile? get() = if (game.isHangarHost) null else game.mainGame?.profile
+
     fun visit(sector: Int) {
         beaconsVisited++
-        game.mainGame?.profile?.visitBrowserBeacon()
+        profile?.visitBrowserBeacon()
         if (sector >= 4) unlock("ACH_SECTOR_5")
         if (sector >= 7) unlock("ACH_SECTOR_8")
         game.browserAchievements.visit(sector)
         if (sector >= 4) game.progressionShipName()?.let {
-            game.mainGame?.profile?.visitSector(it, sector, game.content.enableAdvancedEdition, game.difficulty)
+            profile?.visitSector(it, sector, game.content.enableAdvancedEdition, game.difficulty)
         }
     }
 
     fun collectScrap(amount: Int) {
         if (amount <= 0) return
         scrapCollected += amount
-        game.mainGame?.profile?.collectBrowserScrap(amount, game.difficulty)
+        profile?.collectBrowserScrap(amount, game.difficulty)
     }
     fun defeatShip() {
         shipsDefeated++
-        game.mainGame?.profile?.defeatBrowserShip(game.difficulty)
+        profile?.defeatBrowserShip(game.difficulty)
     }
     fun recruitCrew() {
         crewRecruited++
-        game.mainGame?.profile?.recruitBrowserCrew()
+        profile?.recruitBrowserCrew()
     }
 
     private fun unlock(id: String) {
-        val main = game.mainGame ?: return
-        main.profile.unlockAchievement(game.content.achievements[id], game.difficulty)
+        profile?.unlockAchievement(game.content.achievements[id], game.difficulty)
     }
 
     private var victoryAwarded = false
@@ -69,7 +78,7 @@ class BrowserRunProgress(private val game: InGameState) {
         victoryAwarded = true
         unlock("ACH_WIN_EASY")
         if (game.difficulty != Difficulty.EASY) unlock("ACH_WIN_NORMAL")
-        game.mainGame?.profile?.recordShipVictory(game.player.type.name, game.difficulty)
+        profile?.recordShipVictory(game.player.type.name, game.difficulty)
     }
 
     /**
@@ -81,7 +90,7 @@ class BrowserRunProgress(private val game: InGameState) {
     fun shipVictoryOnly() {
         if (victoryAwarded) return
         victoryAwarded = true
-        game.mainGame?.profile?.recordShipVictory(game.player.type.name, game.difficulty)
+        profile?.recordShipVictory(game.player.type.name, game.difficulty)
     }
 
     /** The console's victory opens the credits without defeating anything: only the victory screen's unlocks. */
@@ -99,16 +108,16 @@ class BrowserRunProgress(private val game: InGameState) {
             // hook, 6974) and an event's <win> (5643) call AchievementTracker::SetVictoryAchievement alone, with no
             // ACH_WIN_* (HS sets CommandGui::alreadyWon itself, so the original's flagship victory never runs).
             shipVictoryOnly()
-            game.mainGame?.profile?.recordVictoryScreen(game.player.type.name, game.difficulty)
+            profile?.recordVictoryScreen(game.player.type.name, game.difficulty)
         }
-        game.mainGame?.profile?.recordBrowserRun(snapshot())
+        profile?.recordBrowserRun(snapshot())
     }
 
     /** Native scorekeeper Save(true) submits restart/hangar scores once. */
     fun finishAbandoned() {
         if (finished) return
         finished = true
-        game.mainGame?.profile?.recordBrowserRun(snapshot())
+        profile?.recordBrowserRun(snapshot())
         BrowserDebug.record("statistics", "run.abandoned", "{\"score\":$score}")
     }
 

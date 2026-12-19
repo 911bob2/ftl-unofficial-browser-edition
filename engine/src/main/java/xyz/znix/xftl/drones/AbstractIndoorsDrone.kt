@@ -6,7 +6,6 @@ import xyz.znix.xftl.crew.AbstractCrew
 import xyz.znix.xftl.crew.AbstractCrewDamage
 import xyz.znix.xftl.crew.CrewBlueprint
 import xyz.znix.xftl.game.InGameState
-import xyz.znix.xftl.hs.crew.powerDamageArea
 import xyz.znix.xftl.layout.Room
 import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.savegame.ObjectRefs
@@ -277,17 +276,18 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
         }
 
         /**
-         * CrewMember::OnLoop's HS power part (CustomCrew.cpp), which CrewDrone::OnLoop runs as well: the powers' definitions,
+         * CrewMember::OnLoop's HS part (CustomCrew.cpp), which CrewDrone::OnLoop runs as well: the powers' definitions,
          * their charge and activation (a ready activateWhenReady power fires: the roomba's cooldown restarts at 15 s), the
-         * activated power's room damage (ShipManager::UpdateCrewMembers) and the power resources.
+         * power resources, and the death explosion armed while dying. ShipManager::UpdateCrewmembers deals an activated
+         * power's damage and the explosion after the crew loop (HsCrewRoomDamage.pass).
          */
         private fun hsPowerLoop(dt: Float) {
             if (!xyz.znix.xftl.hs.HS.active || hsDefinition() == null || pawn !== this) return
             val e = xyz.znix.xftl.hs.crew.HsCrew.ex(this)
             e.calculatePowerDef()
             for (p in ArrayList(e.crewPowers)) p.onUpdate(dt)
-            for (p in ArrayList(e.crewPowers)) xyz.znix.xftl.hs.crew.HsCrew.powerDamageArea(p)
             for (r in ArrayList(e.powerResources)) r.onUpdate(dt)
+            xyz.znix.xftl.hs.crew.HsCrewRoomDamage.armExplosion(this)
         }
 
         // Hyperspace CrewDrone vtable (DroneVTable.cpp): a raced drone answers from its race's stats.
@@ -358,6 +358,9 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
         }
         // CrewDrone::CanFight / CanRepair (powered) / CanSabotage (intruders) from the race under Hyperspace.
         override val canFight: Boolean get() = hsFlag(xyz.znix.xftl.hs.stat.CrewStat.CAN_FIGHT) ?: false
+        // CrewDrone::ReadyToFight (0x775bd0) is 0: the crew loop never gives a crew drone a target (Hyperspace leaves
+        // that entry alone); the boarding and anti-personnel drones have their own ReadyToFight
+        override val readyToFight: Boolean get() = false
         override val canRepair: Boolean get() = hsFlag(xyz.znix.xftl.hs.stat.CrewStat.CAN_REPAIR)?.let { it && isPowered } ?: false
         override val canSabotage: Boolean
             get() = hsFlag(xyz.znix.xftl.hs.stat.CrewStat.CAN_SABOTAGE)?.let { it && mode == SlotType.INTRUDER } ?: super.canSabotage
@@ -553,8 +556,12 @@ abstract class AbstractIndoorsDrone(type: DroneBlueprint) : AbstractDrone(type) 
             // Hyperspace: a boarder pod made by CreateSpaceDrone (MV temporary drones) has no DroneSystem, the only
             // thing that turns its crew drone's death into the pod's SetDestroyed (DroneSystem::OnLoop 0x639a50; the
             // BoarderPodDrone and its CrewDrone are separate native objects). The pod stays deployed and delivered
-            // (in the original: the temporary boarder stays deployed to the end).
-            if (xyz.znix.xftl.hs.HS.active && drone is BoardingDrone && drone.body?.let { it.system == null } == true)
+            // (in the original: the temporary boarder stays deployed to the end). So does the pod of a destroyed
+            // ship, in both editions: ShipManager::OnLoop1 (1.6.14 0x4ada30, 1.6.9 0x4a2830) runs only Ship::OnLoop
+            // once bDestroyed (+0x499) is set, so that ship's DroneSystem::OnLoop never runs again (in Hyperspace the
+            // flagship's four drones, two boarders among them, all stay deployed after its death).
+            if (drone is BoardingDrone && drone.body?.let { (xyz.znix.xftl.hs.HS.active && it.system == null) ||
+                    drone.ownerShip.nativeDestroyed } == true)
                 drone.hsCrewLost = true
             else
                 destroy()

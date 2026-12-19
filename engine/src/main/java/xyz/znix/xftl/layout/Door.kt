@@ -164,18 +164,26 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
     /** The mouse is over this door (CrewControl::selectedDoor, Hyperspace Lua). */
     val isHovered: Boolean get() = hovered
 
-    // Set during the update cycle by crew walking through this door.
-    // This is how we know if a door should appear to open for
-    // a crewmember or not.
+    // Door+0x20, the door held open for crew: Door::FakeOpen (0x4702c0, each loop of a crew member's leg through it)
+    // sets it, Door::FakeClose (0x4703a0, any crew member's next leg or death) clears it whoever else still walks
+    // through, and Door::OnLoop (0x471380) lets it go 1 s after the last FakeOpen (Door+0x218).
     private var crewOpenDemand: Boolean = false
+    private var crewOpenTime = 0f
+
+    // The door Animation's reverse (+0x31) and done (+0x32) flags, see [reconcileAnimation].
+    private var animationReverse = true
+    private var animationDone = true
 
     // How open this door is. This is updated to produce the animation.
     private var stateAnimation: Float = 0f
+
+    /** The open/close animation's progress (0 shut, 1 open), for diagnostics. */
+    internal val diagnosticProgress: Float get() = stateAnimation
     val animationProgress: Float get() = stateAnimation
 
     /**
-     * True if this door is controlled by a hacking system, either by hacking
-     * one of the adjacent rooms or by actively hacking the door system.
+     * Door::iHacked > 0: a system on either side of the door is hacked (bUnderAttack with a hack level, from a
+     * hacking drone or a Hyperspace script), or the doors system is hacked at level 2.
      */
     var isHacked = false
         private set
@@ -251,6 +259,14 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
             return
 
         crewOpenDemand = true
+        crewOpenTime = 0f
+        reconcileAnimation()
+    }
+
+    /** Door::FakeClose: a crew member done with its leg through this door (or dead) lets it go. */
+    fun crewRelease() {
+        crewOpenDemand = false
+        reconcileAnimation()
     }
 
     fun update(dt: Float) {
@@ -268,9 +284,9 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
             hsShardLeft = 0f; hsShardRight = 0f
             lockdownTimer = max(0f, lockdownTimer - dt)
         }
-        // If a crewmember is walking through this door, they'll
-        // set crewOpenDemand every update.
-        crewOpenDemand = false
+        // A crew member walking through holds it every loop; held no more for 1 s, it closes.
+        crewOpenTime += dt
+        if (crewOpenTime > 1f && crewOpenDemand) crewOpenDemand = false
 
         // OxygenSystem::UpdateAirlock (0x62cb00, from ShipManager's per-room loop): with an
         // open airlock door in a room, a room above 10% oxygen is emptied at once (with the
@@ -287,13 +303,14 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
             }
         }
 
-        // The door counts as hacked if the system on either side of it is hacked
-        // and the hacking system is at least powered on, or (for any door) if
-        // the doors system is hacked with a hacking pulse.
-        // ShipManager::OnLoop sets the hack level of these doors every frame.
-        isHacked = ship.doorsSystem?.isHackActive == true ||
-                left?.system?.hackedBy?.isPoweredUp == true ||
-                right?.system?.hackedBy?.isPoweredUp == true
+        // ShipManager::OnLoop (1.6.14 0x4abd40) clears every door's iHacked, then for each system with bUnderAttack and
+        // iHackEffect >= 1 (a powered hacking drone's 1 or 2, or a script's SetHackingLevel) sets that level on the
+        // doors and airlocks of its room (0x48c570, Door::IsConnected), and the doors system at 2 sets every door
+        // first. Door::OnLoop (0x471380) then shuts it each loop with the level-3 health, and 0x471100 draws the
+        // purple row, on either ship.
+        isHacked = (ship.doorsSystem?.underAttackHackLevel ?: 0) >= 2 ||
+                (left?.system?.underAttackHackLevel ?: 0) >= 1 ||
+                (right?.system?.underAttackHackLevel ?: 0) >= 1
         // Hyperspace Ship::OnLoop hook (CustomCrew.cpp, HACK_DOORS): set by HsHackDoors before this update.
         if (hsHackDoors > 0) isHacked = true else if (hsHackDoors < 0) isHacked = false
 
@@ -392,21 +409,53 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
      * once: CrewControl::OnTouch calls Door::Open / Door::Close, which start the animation, with no pause check.
      */
     internal fun stepAnimation(dt: Float) {
-        val animationDir = when {
-            open || crewOpenDemand -> 1
-            else -> -1
-        }
-        val prevState = stateAnimation
-        stateAnimation = (stateAnimation + animationDir * dt / ANIMATION_TIME).coerceIn(0f..1f)
-
-        if (ship.isPlayerShip && prevState != stateAnimation) {
-            if (prevState == 0f) {
-                ship.sys.sounds.getSampleOrWarn("doorOpen")?.play()
-            } else if (prevState == 1f) {
-                ship.sys.sounds.getSampleOrWarn("doorClose")?.play()
+        // a flag changed since the last step: Door::Open / Close and the crew's FakeOpen start the animation at once
+        reconcileAnimation()
+        if (!animationDone) {
+            stateAnimation += (if (animationReverse) -dt else dt) / ANIMATION_TIME
+            if (!animationReverse && stateAnimation >= 1f) {
+                stateAnimation = 1f
+                animationDone = true
+            } else if (animationReverse && stateAnimation <= 0f) {
+                stateAnimation = 0f
+                animationDone = true
             }
         }
+        // Door::OnLoop's call to 0x00471100: after Animation::Update, the same start rules
+        reconcileAnimation()
     }
+
+    /**
+     * The start rules every door call ends in (Door::Open 0x470e70, Door::Close 0x470da0, FakeOpen 0x4702c0, FakeClose
+     * 0x4703a0, the click toggle 0x470f40, OnLoop; the rules at 0x471100): held open (Door+0x18 or +0x20), the animation starts forward
+     * unless it already shows the last frame or runs forward; else it starts backward unless it shows the first frame or
+     * runs backward. A door held closed by one crew member's FakeClose while it stands open therefore always starts
+     * back from fully open, with "doorClose", even when another crew member's FakeOpen turns it round the next loop.
+     */
+    private fun reconcileAnimation() {
+        val frame = minOf((stateAnimation * 5).toInt(), 4)
+        if (open || crewOpenDemand) {
+            if (frame == 4 || !(animationDone || animationReverse)) return
+            // Animation::Start: soundForward from the first instant only
+            if (ship.isPlayerShip && stateAnimation <= 0f) ship.sys.sounds.getSampleOrWarn("doorOpen")?.play()
+            animationReverse = false
+            animationDone = false
+        } else {
+            if (frame == 0 || !(animationDone || !animationReverse)) return
+            // the reverse start (0x5bbd90): soundReverse from the last instant only
+            if (ship.isPlayerShip && stateAnimation >= 1f) ship.sys.sounds.getSampleOrWarn("doorClose")?.play()
+            animationReverse = true
+            animationDone = false
+        }
+    }
+
+    /**
+     * The door sheet's column drawn now. The door's Animation (Door's constructor 0x46eb40: effects/door_sheet.png,
+     * 35x35 frames, 0.2 s) shows frame floor(progress * 5), the last one from 0.8 on, so each frame stands 0.04 s
+     * (at 60 frames a second the picture changes 3, 5, 8 and 10 game frames after the click, both
+     * ways); forcedOpen draws column 3 (as in the original).
+     */
+    val sheetFrame: Int get() = if (forcedOpen.running) 3 else minOf((stateAnimation * 5).toInt(), 4)
 
     fun render(g: Graphics, alpha: Float) {
         stepAnimation(ship.sys.renderingDeltaTime)
@@ -423,7 +472,7 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
         // forcedOpen draws the door's third frame (as in the original); gotHit changes no picture.
         hsForcedIn?.invoke()
         hsGotHitIn?.invoke()
-        val sheetX = if (forcedOpen.running) ROOM_SIZE * 3 else ROOM_SIZE * (stateAnimation * 4).toInt()
+        val sheetX = ROOM_SIZE * sheetFrame
 
         val filter = when { lockdownTimer > 0f -> Colour(0.35f, 0.75f, 1f); level == 0 -> Constants.DOOR_BROKEN_FILTER; else -> Colour.white }
 
@@ -548,6 +597,8 @@ data class Door(val position: ConstPoint, val left: Room?, val right: Room?, val
         // requests will be handled properly.
         val visualOpen = open || crewOpenDemand
         stateAnimation = if (visualOpen) 1f else 0f
+        animationReverse = !visualOpen
+        animationDone = true
     }
 
     /**

@@ -61,12 +61,20 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
     private val startingNanos = System.nanoTime()
 
     private val nextSectorNameBoxes = ArrayList<Rectangle>()
+    /** Diagnostics: the name boxes as (x, y, width, height). */
+    internal val diagnosticNameBoxes: List<IntArray> get() = nextSectorNameBoxes.map { intArrayOf(it.x.toInt(), it.y.toInt(), it.width.toInt(), it.height.toInt()) }
+    /** Diagnostics: each name box's label text width (font of the labels). */
+    internal fun diagnosticLabelWidth(index: Int): Int = sectorNameFont.getWidth("%d. %s".format(index + 1, game.translator[nextSectors[index].displayShortName]))
 
-    // Touch layout: a finger picks the nearest sector on every press and move; the pick stays after it lifts, drawn
-    // like a hovered sector, and only the Jump button goes there.
+    // Touch layout: every press and move of a finger, on a button too, picks the nearest sector within 30 px of it; the
+    // pick stays after it lifts and its name shows in the box at the map's lower right. A next sector is the selected
+    // one (drawn like a hovered sector), which only the Jump button in that box goes to; any other pick clears the
+    // selection. A finger from the map lifted on a button taps it.
     private var touchFingerDown = false
+    private var touchPressOnButton = false
     private var touchSelected: GameMap.SectorInfo? = null
-    private var touchJumpButton: Button? = null
+    private val touchBox = TouchMapBox(game, buttons)
+    private val touchBoxFont = xyz.znix.xftl.rendering.NativeFonts.font(game::getFont, 14)
 
     /** StarMap::potentialSectorChoice (+0xa2c): the sector under the mouse for its name tooltip, or null. */
     private var potentialSector: GameMap.SectorInfo? = null
@@ -79,20 +87,6 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
 
     init {
         buttons += closeButton
-
-        if (TouchMode.enabled) {
-            val font = xyz.znix.xftl.rendering.NativeFonts.font(game::getFont, 63)
-            val text = game.translator["button_jump"]
-            val width = maxOf(font.measure(text) + 6, 103)
-            // Left of the Close button, on its own copy of Close's tab.
-            touchJumpButton = object : Buttons.BasicButton(
-                game, ConstPoint(size.x - 272 + 103 - width, size.y + 7), ConstPoint(width, 32), text,
-                4, titleFont, 25, { touchSelected?.let(selectedCallback) }
-            ) {
-                override val nativeFont = font
-                override val disabled: Boolean get() = touchSelected == null
-            }.also { buttons += it }
-        }
 
         // Figure out which sectors are possible to access
         updateAccessibleSectors(null)
@@ -116,11 +110,8 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
         // of the window, plus 6 pixels of glow on the button outline.
         closeButtonOutline.draw(position.x + size.x - 149 - 6, position.y + size.y)
         closeButton.draw(g)
-        touchJumpButton?.let {
-            closeButtonOutline.draw(position.x + size.x - 295, position.y + size.y)
-            it.draw(g)
-        }
 
+        if (TouchMode.enabled) touchBox.beginFrame()
         // StarMap::sectors (infinite mode drops the columns 4 levels behind)
         for (sector in game.gameMap.hsVisibleSectors()) {
             drawSector(g, sector)
@@ -134,7 +125,34 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
 
         drawLegend(g)
 
-        if (sectorTooltipText.isNotEmpty()) g.tooltip = sectorTooltip
+        if (TouchMode.enabled) drawTouchSectorBox(g)
+        else if (sectorTooltipText.isNotEmpty()) g.tooltip = sectorTooltip
+    }
+
+    /**
+     * The touch layout's sector box once a sector is picked: its name (a far sector's kind, as the tooltip names it) in
+     * font 14 from 5 px into a box ending 562 px right of the sector box art's corner and 243 px down, 10 px wider than
+     * the name, the name centred on y 276; the Jump button's tab while a next sector is selected.
+     */
+    private fun drawTouchSectorBox(g: Graphics) {
+        val sector = potentialSector
+        if (sector == null) {
+            touchBox.tabButton(null, 0, 0, position) {}
+            return
+        }
+        val name = potentialSectorName(sector).ifEmpty { game.translator[sector.displayName] }
+        val lines = touchBoxFont.font.wrapString(name, 1000)
+        val w = lines.maxOfOrNull { touchBoxFont.measure(it) } ?: 0
+        val h = lines.size * touchBoxFont.lineHeight
+        val x0 = position.x - 7
+        val y0 = position.y - 7
+        val x = 562 - (w + 10)
+        // The button's place is in the window's frame, 7 px left of and above the art's.
+        val tab = touchBox.tabButton(if (touchSelected != null) "button_jump" else null, x - 7, 243 - 7, position) {
+            touchSelected?.let(selectedCallback)
+        }
+        touchBox.draw(g, x0, y0, x, w + 10, 243, tab)
+        touchBoxFont.print((x0 + x + 5).f, (y0 + 276 - h / 2).f, lines.joinToString("\n"), Colour.white)
     }
 
     /**
@@ -354,22 +372,26 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
         val name = game.translator[sector.displayShortName]
         val text = "%d. %s".format(index + 1, name)
 
-        val textOffset = 6
-        val width = textOffset + sectorNameFont.getWidth(text) + 2
+        // StarMap::RenderSectorName (1.6.9 0x5cee20): the box is the font-7 measure plus 7 wide and plus 3 high
+        // (constants 7 and 3 at 0x836738 / 0x836730; 18 px for the one-line height), its outline the box's own edge
+        // pixels (GL_DrawRectOutline, thickness 1), the text 5 px in from its left.
+        val textWidth = sectorNameFont.getWidth(text)
+        val textX = pos.x + 47 - textWidth
+        val width = textWidth + 7
         val height = 18
 
-        pos.x = pos.x + 49 - width
-
-        // Draw the outline
-        g.colour = colour
-        g.drawRect(pos.x.f, pos.y.f, width.f, height.f)
+        pos.x = textX - 5
 
         // And the transparent background
         g.colour = Constants.SECTOR_NAME_BACKGROUND
         g.fillRect(pos.x + 1f, pos.y + 1f, width - 2f, height.f - 2f)
 
+        // Draw the outline
+        g.colour = colour
+        g.drawRect(pos.x.f, pos.y.f, width - 1f, height - 1f)
+
         // Finally, draw the sector name
-        sectorNameFont.drawString(pos.x.f + textOffset, pos.y + 13f, text, colour)
+        sectorNameFont.drawString(textX.f, pos.y + 13f, text, colour)
 
         // If needed, register the bounds of this name box so it can be hovered
         if (updateBoxes) {
@@ -382,7 +404,7 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
         super.updateUI(x, y)
 
         if (TouchMode.enabled) {
-            if (touchFingerDown) touchPick(x, y)
+            if (touchFingerDown || TouchRouter.fingerDown) touchPick(x, y)
             return
         }
 
@@ -424,10 +446,11 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
 
     }
 
-    /** The sector within 30 px of the finger, or the next sector whose name box holds it; elsewhere the pick stays. */
+    /**
+     * The sector whose centre is nearest to the finger and less than 30 px from it, wherever the finger is (the name
+     * boxes take no part); with none the pick stays. A next sector becomes the selection, any other clears it.
+     */
     private fun touchPick(x: Int, y: Int) {
-        if (buttons.any { !it.disabled && it.contains(x, y) }) return
-
         val pos = Point(0, 0)
         var best: GameMap.SectorInfo? = null
         var bestDistSq = TOUCH_PICK_DIST * TOUCH_PICK_DIST
@@ -441,18 +464,35 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
                 bestDistSq = distSq
             }
         }
-        for ((i, rect) in nextSectorNameBoxes.withIndex()) if (rect.contains(x.f, y.f)) best = nextSectors[i]
         val picked = best ?: return
 
         potentialSector = picked
-        sectorTooltipText = potentialSectorName(picked)
-
-        if ((game.debugFlags.anyJump.set || picked in nextSectors) && picked !== touchSelected) {
-            touchSelected = picked
-            hoveredSector = picked
-            updateAccessibleSectors(picked)
+        val selected = picked.takeIf { game.debugFlags.anyJump.set || it in nextSectors }
+        if (selected !== touchSelected) {
+            touchSelected = selected
+            hoveredSector = selected
+            updateAccessibleSectors(selected)
         }
     }
+
+    /** For the checks: a finger at ([x], [y]) on the screen picks; the picked sector and the selection after it. */
+    internal fun diagnosticTouchPick(x: Int, y: Int): Pair<GameMap.SectorInfo?, GameMap.SectorInfo?> {
+        touchPick(x, y)
+        return potentialSector to touchSelected
+    }
+
+    /** For the checks: the screen centre of [sector]'s circle. */
+    internal fun diagnosticSectorCentre(sector: GameMap.SectorInfo): IPoint {
+        val p = Point(0, 0)
+        getSectorPos(sector, p)
+        return ConstPoint(p.x + SECTOR_RADIUS, p.y + SECTOR_RADIUS)
+    }
+
+    /** For the checks: the box's tab button (null while the Jump button cannot be used). */
+    internal val diagnosticTab: Button? get() = touchBox.diagnosticTab
+
+    /** For the checks: the target boxes the touch layout drew in the last frame. */
+    internal val diagnosticTargetBoxes: List<TouchMapBox.TargetBoxDraw> get() = touchBox.diagnosticBoxes
 
     override fun clickTargetAt(x: Int, y: Int): Any? {
         super.clickTargetAt(x, y)?.let { return it }
@@ -462,7 +502,13 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
     }
 
     override fun mouseReleased(button: Int, x: Int, y: Int) {
-        if (button == xyz.znix.xftl.sys.Input.MOUSE_LEFT_BUTTON) touchFingerDown = false
+        if (button == xyz.znix.xftl.sys.Input.MOUSE_LEFT_BUTTON) {
+            // Touch: the buttons take any finger's lift, so a finger from the map lifted on one taps it.
+            if (TouchMode.enabled && touchFingerDown && !touchPressOnButton)
+                ArrayList(buttons).lastOrNull { it.contains(x, y) }?.mouseDown(button, x, y)
+            touchFingerDown = false
+            touchPressOnButton = false
+        }
         super.mouseReleased(button, x, y)
     }
 
@@ -470,6 +516,7 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
         if (TouchMode.enabled) {
             if (button != xyz.znix.xftl.sys.Input.MOUSE_LEFT_BUTTON) return
             touchFingerDown = true
+            touchPressOnButton = buttons.any { it.contains(x, y) }
             super.mouseClick(button, x, y)
             touchPick(x, y)
             return
@@ -509,6 +556,12 @@ class SectorMapWindow(private val game: InGameState, private val selectedCallbac
 
     private fun drawTargetBox(g: Graphics, pos: IPoint, hover: Boolean) {
         val targetBox = if (hover) targetBoxHover else targetBoxOption
+
+        // Touch: the beacon map's pulse on the same one-second loop.
+        if (TouchMode.enabled) {
+            touchBox.drawTargetBox(g, pos.x, pos.y, ((System.nanoTime() - startingNanos) % 1_000_000_000L) / 1e9f, targetBox)
+            return
+        }
 
         // We can re-use JumpWindow's implementation
         JumpWindow.drawTargetMarkers(g, targetBox, pos.x, pos.y)

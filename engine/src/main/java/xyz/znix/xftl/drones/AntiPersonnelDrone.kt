@@ -67,6 +67,9 @@ class AntiPersonnelDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
         override val canFight get() = hsFlag(xyz.znix.xftl.hs.stat.CrewStat.CAN_FIGHT) ?: true
         override val canPunch get() = false
         override val canSabotage get() = false
+        // BattleDrone::ReadyToFight 0x7573a0 (between its GetMaxHealth and GetDamageMultiplier, as BoarderDrone's
+        // 0x75a150): CrewMember::AtFinalGoal, unlike a CrewDrone's
+        override val readyToFight get() = standingPosition != null
     }
 
     companion object {

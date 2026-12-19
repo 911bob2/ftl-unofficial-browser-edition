@@ -130,6 +130,12 @@ internal object GameplayParityPsB2Checks {
             clearDrones(owner)
             check(owner.addBlueprint(beamDrone, true)) { "COMBAT_BEAM not equipped" }
             state.debugSpawnShip(state.eventManager.getShip("PIRATE"), Difficulty.NORMAL, 4, 71)
+            // The pirate may have a hacking system (Hyperspace's FED_SCOUT_P_DLC here). CombatAI::OnLoop (1.6.14
+            // 0x62c510) sends its probe at a system drawn with random32() % 16 whenever it has a drone part, and a
+            // pulse on the drone system stuns the drone, which Drone::OnLoop (0x462220) then blows up on a roll of
+            // rand() % 20 < 3 each second past two: whether the beam drone ever reaches the enemy would hang on the
+            // stream. Without drone parts the AI sends no probe.
+            state.enemy!!.dronesCount = 0
         } else {
             state = BrowserGameplayParityDiagnostics.fresh(main, container)
             // An enemy with a drone system from the start (AUTO_ASSAULT, or the Engi cruiser's player blueprint).

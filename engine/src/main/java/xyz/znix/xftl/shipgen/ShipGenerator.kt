@@ -111,7 +111,7 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
                 ship.hsStartEquipment = null
                 xyz.znix.xftl.hs.ship.HsShipStart.installInOrder(ship, sys)
             } else {
-                repeat(ship.hardpoints.count { it.weapon != null }) { ShipConstructionDraws.weapon() }
+                ship.hardpoints.forEach { hp -> hp.weapon?.let { ShipConstructionDraws.weapon(it) } }
                 ship.drones?.drones?.forEach { info -> info?.let { ShipConstructionDraws.drone(sys, it.type, it) } }
             }
             // The fires come after the blueprint crew, which only a ship that skips CreateShip has (below).
@@ -119,6 +119,11 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
                 ShipConstructionDraws.fires(ship)
                 // Hyperspace's OnInit hook (ShipManager_Extend::Initialize): the definition's <crew> list.
                 if (xyz.znix.xftl.hs.HS.active) hsDefinitionCrew(sys, ship)
+                // ShipManager::OnInit (0x4b1bf0) ends with one ShipManager::OnLoop: its WeaponSystem::OnLoop bonus pass
+                // (0x6363a0) powers the blueprint's 0-power weapons before the generator adds any (in Hyperspace
+                // MU_PIRATE_STARGROVE_HIGHWAYMAN's ION_INSTANT is already powered when GENERATOR_CREATE_SHIP_POST comes).
+                if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaEvents.bonusDuringGeneration(ship)
+                ship.weapons?.powerManager?.powerCoveredItems()
                 if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaEvents.shipLoopDuringGeneration(ship)
             }
 
@@ -170,6 +175,12 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
                     xyz.znix.xftl.hs.ship.HsShips.def(ship.type.name).forceAutomated?.let { ship.isAutomated = it }
                 }
                 ship.instantPowerShields()
+                // CompleteShip::OnInit (0x4081e0) runs the same ShipManager::OnInit (0x4b1bf0) as a generated ship, so
+                // its closing ShipManager::OnLoop powers the blueprint's 0-power weapons and fires SHIP_LOOP before
+                // WorldManager::CreateShip draws the escape and surrender thresholds.
+                if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaEvents.bonusDuringGeneration(ship)
+                ship.weapons?.powerManager?.powerCoveredItems()
+                if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaEvents.shipLoopDuringGeneration(ship)
             }
             ship.crewAI.initialCrewCount = ship.crew.size
         }
@@ -198,8 +209,8 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
         ShipConstructionDraws.targetShip(ship)
         (sys.player as Ship?)?.let { ShipConstructionDraws.targetShip(it) }
 
-        // Hyperspace WorldManager::CreateShip (CustomShips.cpp, after super): <enemyPreigniterFix>.
-        if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.weapons.HsWeapons.enemyCreated(ship)
+        // Hyperspace WorldManager::CreateShip (CustomShips.cpp, after super): <enemyPreigniterFix>, shields over 10 levels.
+        if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.ship.HsShips.enemyCreated(ship)
 
         diagnosticStep = "built"
         return ship
@@ -494,8 +505,9 @@ class ShipGenerator(val df: Datafile, val bp: BlueprintManager) {
             for (slot in 0 until weaponSlots) {
                 if (ship.hardpoints[slot].weapon != null)
                     continue
-                ship.hardpoints[slot].weapon = weapon.buildInstance(ship)
-                ShipConstructionDraws.weapon()
+                val instance = weapon.buildInstance(ship)
+                ship.hardpoints[slot].weapon = instance
+                ShipConstructionDraws.weapon(instance)
                 return true
             }
             return false

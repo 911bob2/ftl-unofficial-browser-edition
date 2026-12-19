@@ -78,8 +78,19 @@ object BrowserCrewRecordDiagnostics {
         room.updateCrewInRoom(); enemy.updateCrewReservedSlots()
         state.debugFlags.noCrewDamage.set = false
         opponent.health = .01f
-        repeat(100) { if (opponent.health > 0f) attacker.update(.05f) }
-        check(opponent.health == 0f && attacker.info.browserCounters[CrewRecordKind.KILLS] == 1) { "BrowserCrewRecordDiagnostics.kt:82" }
+        // The attacker's share of the enemy's crew loop (ShipManager::UpdateCrewMembers 0x4aa670): its own loop, then
+        // the pass that gives it its target. The opponent stands still, so the kill is the attacker's.
+        repeat(100) {
+            if (opponent.health > 0f) {
+                attacker.update(.05f)
+                attacker.crewLoopTarget(enemy.crew.toList())
+            }
+        }
+        check(opponent.health == 0f && attacker.info.browserCounters[CrewRecordKind.KILLS] == 1) {
+            "BrowserCrewRecordDiagnostics.kt:82 opponent ${opponent.health} ${opponent.currentAction}; attacker " +
+                "${attacker.currentAction} at ${attacker.standingPosition} target ${attacker.enemyToAttack === opponent}, " +
+                "aboard ${attacker.room.ship === enemy}, kills ${attacker.info.browserCounters[CrewRecordKind.KILLS]}"
+        }
         check(profile.crewRecord(CrewRecordKind.KILLS)?.value == 1) { "BrowserCrewRecordDiagnostics.kt:83" }
         profile.markSaveComplete()
         main.render(container, graphics)

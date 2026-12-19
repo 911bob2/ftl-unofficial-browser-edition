@@ -4,6 +4,7 @@ import org.jdom2.Element
 import xyz.znix.xftl.*
 import xyz.znix.xftl.augments.AugmentBlueprint
 import xyz.znix.xftl.game.*
+import xyz.znix.xftl.math.ConstPoint
 import xyz.znix.xftl.math.IPoint
 import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.savegame.ObjectRefs
@@ -26,13 +27,31 @@ class BackupBattery(blueprint: SystemBlueprint) : SubSystem(blueprint) {
             else -> undamagedEnergy * 2
         }
 
-    // TODO draw the white power padlock around the system's power bars while it's active.
+    /**
+     * The battery's start (1.6.14 0x62e410) locks it with LockSystem(-1) until it stops, like an active cloak: GetLocked
+     * (0x63bc00) is true while it runs, so its box takes no key or click (BatteryBox::KeyDown 0x4bc260, MouseClick 0x4bc1b0)
+     * and keeps its selection, its room icon blinks blue (ShipSystem::OnRender 0x63a310) and its power bars get the white
+     * lock box and padlock (0x63c310: lock count -1). An ion hit overwrites the lock (dealDamage). A script's write of
+     * bTurnedOn does not lock it.
+     */
+    override val holdsPermanentLock: Boolean get() = runLock && timeRemaining != null
+
+    /** The start's LockSystem(-1) stands (until the stop's AddLock or the jump's LockSystem(0)). */
+    private var runLock = false
+
+    override val hasWhiteLockingBox: Boolean get() = hasPermanentLock
 
     override fun update(dt: Float) {
+        // The power as the frame starts: the original lifts a safe place's locks (ShipManager::SetSafe) after the ships'
+        // loops and gives an ion's power back in the loop after that, where the engine does both before this one.
+        val poweredBefore = undamagedEnergy > 0
         super.update(dt)
 
         if (timeRemaining != null) {
-            if (broken || isHackActive) {
+            // BatterySystem::OnLoop (1.6.14 0x62e750) stops a battery that no longer functions (0x63a960: its power is
+            // gone, broken or taken by an ion hit) or is under a hacking pulse, as at its end (native Hyperspace: a
+            // level 1 battery hit by an ion is off the next frame, in a safe place too).
+            if (!poweredBefore || !functioning || isHackActive) {
                 timeRemaining = 0f
             }
 
@@ -52,6 +71,7 @@ class BackupBattery(blueprint: SystemBlueprint) : SubSystem(blueprint) {
         // batteryStop sound.
         val booster = if (ship.hasAugment(AugmentBlueprint.BATTERY_CHARGER))
             ship.getAugmentValue(AugmentBlueprint.BATTERY_CHARGER) else 1f
+        runLock = false
         addLockUnits((booster * 4f).toInt())
         ship.sys.sounds.getSampleOrWarn("batteryStop")?.play()
 
@@ -69,6 +89,7 @@ class BackupBattery(blueprint: SystemBlueprint) : SubSystem(blueprint) {
             timeRemaining = null
             enterCooldown()
         }
+        runLock = false
         lockUnits(0)
         for (system in ship.systems) {
             system.powerStateChanged()
@@ -81,17 +102,46 @@ class BackupBattery(blueprint: SystemBlueprint) : SubSystem(blueprint) {
         for (system in ship.systems) system.powerStateChanged()
     }
 
+    /**
+     * The battery's start (1.6.14 0x62e410 with start 1, force 0), which the enemy's ShipAI::OnLoop (0x625c50) calls every
+     * frame of a fight: nothing while the battery is locked (GetLocked 0x63bc00: an ion's lock, its own LockSystem(-1)
+     * while it runs, a hacking pulse). One that functions (vtable + 0x2c, 0x63a960: it has power) is turned on: the
+     * batteryStart sound and event 11 only when it was off, then LockSystem(-1) and the 30 s timer from the start again.
+     * So a running battery whose lock an ion hit overwrote (IonDamage 0x63d830) starts its 30 s again, locked again, at
+     * the first call after the ion wears off (in Hyperspace an enemy's level 2 battery stays on through the ion, is
+     * locked again 5 s after the hit and goes off 30 s after that). One that does not function stays off, a running one stopped as
+     * at its end (the batteryStop sound and AddLock(4)). The box's key and click call it only while its button is
+     * active ([buttonActive]; so in Hyperspace the player's key after the ion leaves the first 30 s as they were).
+     */
     fun startBattery() {
-        // This is called constantly by the AI, so we have to check if we're ready.
-        if (ionTimer > 0f || timeRemaining != null)
+        if (boxLocked || isHackActive)
             return
-        if (isHackActive)
+        if (!functioning) {
+            if (timeRemaining != null) {
+                timeRemaining = null
+                enterCooldown()
+            }
             return
+        }
 
+        if (timeRemaining == null) {
+            ship.sys.sounds.getSampleOrWarn("batteryStart")?.play()
+            BatteryEnergySource.startFlash()
+        }
         timeRemaining = DURATION
-        ship.sys.sounds.getSampleOrWarn("batteryStart")?.play()
-        BatteryEnergySource.startFlash()
+        runLock = true
+        permanentLockOverridden = false
     }
+
+    /** ShipSystem::Functioning (vtable + 0x2c, 0x63a960) for the battery: it has power (GetEffectivePower above 0). */
+    val functioning: Boolean get() = effectivePower > 0
+
+    /**
+     * BatteryBox's button is active (BatteryBox::OnRender 0x4bb860: SetActive of 0x62e6e0, neither locked nor on, and
+     * Functioning): its key (BatteryBox::KeyDown 0x4bc260) and click (MouseClick 0x4bc1b0) start the battery only then,
+     * so the player never restarts a running battery, whose button stays off until it stops.
+     */
+    val buttonActive: Boolean get() = !boxLocked && !isHackActive && timeRemaining == null && functioning
 
     override fun makeExtraButtons(powerPos: IPoint): List<Button> {
         return listOf(BatteryButton(powerPos))
@@ -100,7 +150,7 @@ class BackupBattery(blueprint: SystemBlueprint) : SubSystem(blueprint) {
     override fun hotkeyPressed(key: Hotkey) {
         super.hotkeyPressed(key)
 
-        if (key.id == VanillaHotkeys.SYS_ACTION_BATTERY) {
+        if (key.id == VanillaHotkeys.SYS_ACTION_BATTERY && buttonActive) {
             startBattery()
         }
     }
@@ -111,22 +161,27 @@ class BackupBattery(blueprint: SystemBlueprint) : SubSystem(blueprint) {
 
     override fun loadSystem(elem: Element, refs: RefLoader) {
         timeRemaining = SaveUtil.getAttrFloatOrNull(elem, "timeRemaining")
+        runLock = timeRemaining != null
     }
 
-    private inner class BatteryButton(powerPos: IPoint) : SystemPowerButton(ship.sys, 3, powerPos) {
+    // BatteryBox's constructor (1.6.14 0x4b86d0) places the cloaking-style button at (36, -50) from the box like
+    // CloakingBox, then moves it by (-1, +1); the base (button_battery3_base) is drawn at the button.
+    // BatteryBox's constructor (0x4b86d0): the picture at (-1, 1) from buttonOffset, the hit box at (9, 22) 20 x 43
+    private inner class BatteryButton(powerPos: IPoint) :
+        SystemPowerButton(ship.sys, 3, powerPos, ConstPoint(-1, 1), ConstPoint(0, -2)) {
 
         // The battery base image is slightly different to properly fit the square subsystem icon.
         override val base = game.getImg("img/systemUI/button_battery3_base.png")
 
         override val timeRemaining: Float? get() = this@BackupBattery.timeRemaining
         override val duration: Float get() = DURATION
-        override val isOff: Boolean get() = ionTimer != 0f || isHackActive
+        override val isOff: Boolean get() = ionTimer != 0f || isHackActive || !functioning
 
         override fun click(button: Int) {
             if (button != Input.MOUSE_LEFT_BUTTON)
                 return
 
-            if (disabled)
+            if (disabled || !buttonActive)
                 return
 
             startBattery()

@@ -46,4 +46,30 @@ object TouchPowerDrag {
         val rest = abs(dy) % step
         return if (rest >= step * 2 / 16 && rest <= step * 13 / 16) start - (dy / step).toInt() else null
     }
+
+    /**
+     * The finger's speed for the flick on release: the last move's, in px/s. The drag's start counts as a second before
+     * the finger's time there, so a drag that ends after a single move is no flick.
+     */
+    class Flick {
+        var velocity = 0f
+            private set
+        private var lastY = 0
+        private var lastTime = 0L
+
+        fun start(y: Int, time: Long) {
+            velocity = 0f
+            lastY = y
+            lastTime = time - 1000
+        }
+
+        fun move(y: Int, time: Long) {
+            velocity = (y - lastY) * 1000f / (time - lastTime).coerceAtLeast(1)
+            lastY = y
+            lastTime = time
+        }
+
+        /** The level a release asks for: all of [max] for a flick up at 1200 px/s or more, none down; null otherwise. */
+        fun target(max: Int): Int? = if (abs(velocity) >= 1200f) (if (velocity <= 0f) max else 0) else null
+    }
 }

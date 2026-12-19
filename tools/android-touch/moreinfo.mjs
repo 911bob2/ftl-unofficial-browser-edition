@@ -163,7 +163,8 @@ for (const on of [true, false]) {
     const b = s.crew.find((c) => c.owner === 1);
     if (check(!!b, 'the boarder is aboard', JSON.stringify(s.crew))) {
         const r = await hold(s, b, `crew-enemy-${mode}`);
-        check(r.text.startsWith('-Boarder ('), `held on the boarder (${mode}): its tooltip shows`, JSON.stringify(r.text));
+        // A crew member of the player who came to fight it stands under the finger too: the tooltip lists them both.
+        check(r.text.split('\n').some((l) => l.startsWith('-Boarder (')), `held on the boarder (${mode}): its tooltip shows`, JSON.stringify(r.text));
         result[`enemy-${mode}`] = r.text;
     }
 }

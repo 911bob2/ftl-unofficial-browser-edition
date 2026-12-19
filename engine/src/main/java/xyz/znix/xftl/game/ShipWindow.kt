@@ -275,6 +275,19 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
     // CrewManifest::OnRender (0x004eaf80) opens a 300-wide ConfirmWindow at the
     // crew box + (-53,86) and tints everything but that box 0.25 under it.
     private var dismissConfirm: ConfirmationWindow? = null
+
+    /**
+     * The crew screen's rename note: CrewManifest::OnRender (0x004eaf80) prints it without setting a colour, so it takes
+     * the GL colour earlier drawing left. The original 1.6.14 shows it white, and under the dismiss popup (243, 255, 230),
+     * the HUD's scrap text colour, at the popup's 0.25 tint (the original's crew tab and dismiss confirmation).
+     */
+    private val renameNoteColour: Colour get() = if (dismissConfirm != null) Constants.UI_SCRAP_TEXT_COLOUR else Colour.white
+
+    /** TabbedWindow::OnLoop (0x00518af0): the tabs are inactive while the shown window is locked by its popup. */
+    private val tabsLocked: Boolean get() = dismissConfirm != null
+
+    /** Over the crew limit the crew tab comes back at once (CommandGui::OnLoop's IsCrewOverFull reopen). */
+    private val crewTabHeld: Boolean get() = tab == Tab.CREW && game.playerHasTooManyCrew()
     private val dismissHighlightButtons = ArrayList<Button>()
     // The crew boxes drawn last (diagnosticOverCapacity); before the init block, whose updateButtons clears it.
     private val diagnosticCrewBoxes = ArrayList<DiagnosticCrewBox>()
@@ -343,6 +356,13 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
 
         updateButtons()
 
+    }
+
+    /** Diagnostics: the crew tab with the dismiss popup up for the first crew member. */
+    internal fun diagnosticConfirmDismiss() {
+        tab = Tab.CREW
+        updateButtons()
+        confirmDismiss(ship.sys.playerCrew.first())
     }
 
     private fun confirmDismiss(crew: LivingCrew) {
@@ -437,7 +457,8 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
 
         // TabbedWindow::OnRender (0x00518660) draws the other tabs before the window,
         // so the window art's glow overlaps their bottom edge. Under a priority popup
-        // it tints them (measured 0.35 of their normal colour).
+        // it tints them 0.5 (the colour at 0x0087ca20); TabbedWindow::OnLoop (0x00518af0) has set them inactive
+        // while the window is locked (CrewManifest::LockWindow), so they show their _off art ([tabsLocked]).
         if (dismissing) Graphics.tint = tinted(TAB_POPUP_TINT)
         // A custom tab's window art is drawn first: the original shows the tab buttons over it.
         if (customTab < 0) for (button in buttons) {
@@ -520,7 +541,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         // Upgrades::OnRender prints the ship's own name (the one entered in the hangar, or renamed in the run).
         val name = ship.displayName ?: ship.type.shipTitle?.let { game.translator[it] } ?: ""
 
-        shipNameFont.printCenter(position.x + 295f, position.y + 39f, name, Colour.white)
+        shipNameFont.printCenter(position.x + shipNameX, position.y + 39f, name, Colour.white)
         if (renamingShip) drawRenameCursor(g, name)
 
         // Upgrades::OnRender (0x0054c7d0) labels the three frames in font 62.
@@ -893,9 +914,15 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         if (renameCursorTimer < period / 2f) {
             val width = shipNameFont.width(name)
             g.colour = Colour.yellow
-            g.fillRect(position.x + 295f + width / 2f + 2f, position.y + 18f, 2f, 22f)
+            g.fillRect(position.x + shipNameX + width / 2f + 2f, position.y + 18f, 2f, 22f)
         }
     }
+
+    /**
+     * The ship name's centre: Upgrades::OnRender (1.6.14 0x54c7d0) prints it at the window's x + 302 (295 here), and
+     * Hyperspace's CustomUpgrades::OnRender (CustomUpgrades.cpp 197-214), which takes that print over, at x + 310.
+     */
+    private val shipNameX: Float get() = if (xyz.znix.xftl.hs.HS.active) 303f else 295f
 
     inner class UpgradeButton(
         pos: ConstPoint, size: ConstPoint,
@@ -1044,6 +1071,13 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
     }
 
+    /** For diagnostics: a left click on the tab button of [target] (in the Hyperspace row, the same index). */
+    internal fun diagnosticClickTab(target: Tab) {
+        val b = buttons.firstOrNull { (it is TabButton && it.newTab == target) || (it is HsTabButton && it.index == target.ordinal) }
+            ?: error("no $target tab button")
+        b.mouseDown(Input.MOUSE_LEFT_BUTTON, b.pos.x + b.size.x / 2, b.pos.y + b.size.y / 2)
+    }
+
     /** Diagnostics: the Hyperspace paging state of the open tab. */
     val diagnosticState: String get() = "{\"tab\":\"$tab\",\"sysPage\":$hsSystemPage,\"subPage\":$hsSubsystemPage,\"crewPage\":$hsCrewPage," +
         "\"crewLimit\":${if (hsDef != null) hsCrewLimit() else -1},\"renaming\":$renamingShip,\"name\":${ftl.browser.BrowserDebug.quote(ship.displayName ?: "")}," +
@@ -1190,7 +1224,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
 
     private fun drawCrewHs(g: Graphics) {
-        noteFont.print(position.x + 18f, position.y + 55f, game.translator["rename_note"], Colour.white)
+        noteFont.print(position.x + 18f, position.y + 55f, game.translator["rename_note"], renameNoteColour)
 
         val listed = hsListedCrew()
         val limit = hsCrewLimit()
@@ -1298,7 +1332,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         addTouchDismissBox()
 
         // CrewManifest::OnRender (0x004eaf80): font 10 at (25,55) from the native origin.
-        noteFont.print(position.x + 18f, position.y + 55f, game.translator["rename_note"], Colour.white)
+        noteFont.print(position.x + 18f, position.y + 55f, game.translator["rename_note"], renameNoteColour)
 
         // First row
         drawCrewBox(g, crew, ConstPoint(68 + 170 * 0, 88 + 133 * 0), 0)
@@ -1730,11 +1764,11 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         val images =
             ButtonImageSet.select2(game, "img/upgradeUI/Equipment/tabButtons/${tab.textureName}_${newTab.textureName}")
 
+        // Over the crew limit the tabs stay active (TabbedWindow::OnLoop 0x518af0 asks only the window's LockWindow), so
+        // they keep their normal art; CommandGui::OnLoop reopens the crew manifest at once (IsCrewOverFull), so a click
+        // on another tab leaves the crew tab showing.
         override val disabled: Boolean
-            get() = (!game.isRunningAutomatedTest && game.mainGame.isTutorialRunning) || when (tab) {
-                Tab.CREW -> game.playerHasTooManyCrew()
-                else -> false
-            }
+            get() = (!game.isRunningAutomatedTest && game.mainGame.isTutorialRunning) || tabsLocked
 
         override fun draw(g: Graphics) {
             val image = when {
@@ -1746,7 +1780,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
 
         override fun click(button: Int) {
-            if (button != Input.MOUSE_LEFT_BUTTON || disabled)
+            if (button != Input.MOUSE_LEFT_BUTTON || disabled || crewTabHeld)
                 return
 
             hsConfirm() // the TabbedWindow::SetTab hook (priority 1000) fires TABBED_WINDOW_CONFIRM for the tab it leaves
@@ -1835,7 +1869,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
 
         override val disabled: Boolean
-            get() = (!game.isRunningAutomatedTest && game.mainGame.isTutorialRunning) || (index == 1 && game.playerHasTooManyCrew())
+            get() = (!game.isRunningAutomatedTest && game.mainGame.isTutorialRunning) || tabsLocked
 
         override fun draw(g: Graphics) {
             val image = when {
@@ -1847,7 +1881,7 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
         }
 
         override fun click(button: Int) {
-            if (button != Input.MOUSE_LEFT_BUTTON || disabled) return
+            if (button != Input.MOUSE_LEFT_BUTTON || disabled || (hsCurrentIndex == 1 && game.playerHasTooManyCrew())) return
             hsSetTab(index)
         }
     }
@@ -1913,8 +1947,8 @@ class ShipWindow(val game: InGameState, val ship: Ship, initialTab: Tab, private
             }
         }
 
-        /** The other tabs under a TabbedWindow priority popup, as measured. */
-        private const val TAB_POPUP_TINT = 0.35f
+        /** The other tabs under a TabbedWindow priority popup: TabbedWindow::OnRender's tint, the colour at 0x0087ca20. */
+        private const val TAB_POPUP_TINT = 0.5f
 
         private var boxWidthGame: InGameState? = null
         private var boxWidthLanguage: String? = null

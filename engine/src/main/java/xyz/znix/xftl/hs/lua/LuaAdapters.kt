@@ -56,9 +56,12 @@ object LuaAdapters {
      */
     @JvmField var startingGame: InGameState? = null
 
-    /** Global::GetShipManager: player 0, the current enemy 1, null outside a run (the hangar's ship is not modelled). */
+    /**
+     * Global::GetShipManager: player 0, the current enemy 1, null outside a run; while the hangar is open, its ship for
+     * every id but 1 (Global.cpp's ShipBuilder branch, HsHangarShip).
+     */
     @JvmStatic fun shipManager(id: Int): Ship? {
-        val s = inGame() ?: return null
+        val s = inGame() ?: return xyz.znix.xftl.hs.ship.HsHangarShip.global(id, HsLua.game?.currentState)
         return when (id) { 0 -> s.player; 1 -> s.browserRetainedEnemy ?: escaped(s); else -> null }
     }
 

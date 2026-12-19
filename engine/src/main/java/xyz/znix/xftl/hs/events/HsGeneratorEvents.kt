@@ -79,7 +79,10 @@ object HsGeneratorEvents {
         if (!pending) return
         pending = false
         val prev = LuaEvents.generation
+        val prevShip = LuaEvents.generatingShip
         LuaEvents.generation = true
+        // PowerManager::GetPowerManager(1) is the new ship's already (as in the original)
+        LuaEvents.generatingShip = ship
         try {
             LuaJs.pop(1)
             ret.obj(ship, A.T_ShipManager)
@@ -87,6 +90,7 @@ object HsGeneratorEvents {
             LuaJs.pop(5)
         } finally {
             LuaEvents.generation = prev
+            LuaEvents.generatingShip = prevShip
         }
     }
 }

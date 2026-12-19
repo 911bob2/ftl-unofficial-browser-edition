@@ -51,8 +51,10 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
         // A hacking pulse drains the weapons at the normal charge speed
         // (ProjectileFactory::Update 0x40dc80); a negative charge time
-        // tells the weapon so.
-        if (isHackActive) {
+        // tells the weapon so. The test is the weapon's iHackLevel above 1 (0x40dcf7), which WeaponSystem::OnLoop
+        // (0x637277) has just set to bUnderAttack ? iHackEffect : 0: a script's SetHackingLevel(2) without a hacking
+        // drone (or bUnderAttack) leaves the weapons charging.
+        if (armamentHackLevel > 1) {
             chargeMult *= -1
         }
 
@@ -72,10 +74,21 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                     weaponChargeTime = chargeTime * base / weapon.hsCooldownMod.coerceAtLeast(1e-4f)
             }
             weapon.hsLuaHackLevel = null // WeaponSystem::OnLoop: SetHacked(the system's hack level) every frame
+            // ProjectileFactory::SetHacked also sets the launcher's level (WeaponAnimation::SetHacked 0x460d60), before
+            // the weapon's Update (0x63727d), which ends with the launcher's (WeaponAnimation::Update 0x4609e0). A ship
+            // that has lost its hull stops them (ShipManager::OnLoop's SetHacked(0)). A zero-time loop runs neither.
+            if (dt > 0f) weapon.hackSparks.setHacked(if (ship.nativeDestroyed) 0 else armamentHackLevel)
             weapon.update(dt, weaponChargeTime, !ship.opponentCloakActive)
+            if (dt > 0f) weapon.hackSparks.update(dt)
+            // without Hyperspace ProjectileFactory::Update takes one target of a volley leaving a frame
+            weapon.browserTakeTarget()
 
-            if (!weapon.hasEnoughMissiles)
+            // WeaponSystem::OnLoop (1.6.14 0x637190), after the weapon's Update: a missile launcher is switched off once
+            // the ship has no missile left and the volley's last shot is out (QueuedShots 0x40d110), before
+            // SpendMissiles takes what this frame's last target set: the last missile still leaves.
+            if (weapon.browserOutOfMissiles && weapon.isPowered)
                 setWeaponPower(weapon, false)
+            weapon.browserSpendMissiles()
 
             // Hyperspace WeaponSystem::OnLoop (after super): an enemy weapon past its <shotLimit> with nothing
             // left to fire is depowered.
@@ -173,6 +186,7 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     }
 
     override fun drawBackground(g: Graphics) {
+        clearChargeBars(this)
         for (shipHardpoint in ship.hardpoints) {
             val weapon = shipHardpoint.weapon ?: continue
             val hp = shipHardpoint.spec
@@ -183,10 +197,7 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                 val anim = weapon.animation
 
                 // Apply the slide
-                if (hp.slide != null) {
-                    val dist = (12 * (weapon.slide - 1)).roundToInt()
-                    g.translate(hp.slide.x * dist.f, hp.slide.y * dist.f)
-                }
+                translateSlide(g, hp, weapon)
 
                 // We start in ship space - x and y are relative to the hull
 
@@ -199,9 +210,9 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
 
                 g.translate(-anim.mountPoint.x.f - weapon.hsMountShiftX, -anim.mountPoint.y.f - weapon.hsMountShiftY)
 
-                weapon.render(g)
+                weapon.renderOnShip(g, hp.mirror)
 
-                drawEnemyChargeBar(ship, weapon, hackedBy?.isPoweredUp == true, isHackActive)
+                queueEnemyChargeBar(g, this@Weapons, ship, weapon, hp.mirror)
             }
 
             g.popTransform()
@@ -300,8 +311,8 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         for (targetElem in elem.getChildren("target")) {
             SelectedTarget.loadFromXML(targetElem, refs, getWeapon) { target ->
                 when (target) {
-                    is SelectedTarget.RoomAim -> selectedTargets.targetRoom(target.weaponNumber, target.room)
-                    is SelectedTarget.BeamAim -> selectedTargets.targetBeam(target.weaponNumber, target)
+                    is SelectedTarget.RoomAim -> selectedTargets.targetRoom(target.weaponNumber, target.room, aimDraw = false)
+                    is SelectedTarget.BeamAim -> selectedTargets.targetBeam(target.weaponNumber, target, aimDraw = false)
                 }
             }
         }
@@ -312,20 +323,44 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
          * For a weapon that's aimed at a specific room (notably not beams),
          * target it onto a given room.
          */
-        fun targetRoom(weaponId: Int, room: Room) {
+        fun targetRoom(weaponId: Int, room: Room, aimDraw: Boolean = true) {
             val weapon = ship.hardpoints[weaponId].weapon!!
             check(weapon is IRoomTargetingWeapon)
+            if (aimDraw && aimWhileLeaving(weaponId, weapon)) return
 
             targets[weaponId] = SelectedTarget.RoomAim(room, weapon, weaponId)
             weapon.asWeaponInstance().hsLastAim = targets[weaponId]
+            // The aim is WeaponControl::Fire's ProjectileFactory::Fire (0x40d9a0): its entry angle draw, now and not when
+            // the volley goes off ([aimDraw] false: an aim restored from a save).
+            if (aimDraw) weapon.aimDraw()
         }
 
-        fun targetBeam(weaponId: Int, beam: SelectedTarget.BeamAim) {
+        fun targetBeam(weaponId: Int, beam: SelectedTarget.BeamAim, aimDraw: Boolean = true) {
             val weapon = ship.hardpoints[weaponId].weapon!!
             require(weapon == beam.weapon)
+            if (aimDraw && aimWhileLeaving(weaponId, weapon)) return
 
             targets[weaponId] = beam
             beam.weapon.asWeaponInstance().hsLastAim = beam
+            if (aimDraw) weapon.aimDraw()
+        }
+
+        /**
+         * A player's aim while the weapon's volley is still leaving ([AbstractWeaponInstance.browserTargetsLeft], without
+         * Hyperspace): WeaponControl::Fire (1.6.14 0x56bd40) sets the weapon's autofire from the click (the ship's
+         * autofire, reversed by the modifier) and calls ProjectileFactory::Fire (0x40d9a0), which returns at once while
+         * 0 < targets < NumTargetsRequired: no entry angle is drawn and the volley and lastTargets stay. The new aim is
+         * dropped; afterwards autofire fires at the volley's aim again, and without autofire the weapon waits for one.
+         */
+        private fun aimWhileLeaving(weaponId: Int, weapon: AbstractWeaponInstance): Boolean {
+            if (weapon.browserTargetsLeft <= 0) return false
+            val kept = weapon.browserVolleyAim as? SelectedTarget
+            if (isAutofire(weaponId) && kept != null && kept.weapon === weapon) {
+                kept.weaponNumber = weaponId
+                targets[weaponId] = kept
+                weapon.hsLastAim = kept
+            } else unTarget(weaponId)
+            return true
         }
 
         /** Also ClearAiming: the weapon's lastTargets go too (in the original a manual shot leaves none). */
@@ -385,7 +420,10 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                 val weapon = tgt.weapon.asWeaponInstance()
                 if (!weapon.isCharged || weapon.isFiring)
                     continue
-                if (!weapon.isPowered || !weapon.hasEnoughMissiles || isHackActive) continue
+                // ProjectileFactory::Update (1.6.14 0x40dc80) fires through its FireNextShot test (0x40cfa0: a charge,
+                // powered, the missiles, fireWhenReady or autoFiring, a target) before the hack drain: no hack test,
+                // so a weapon keeping a stored charge through a hacking pulse still fires at its target.
+                if (!weapon.isPowered || !weapon.hasEnoughMissiles) continue
                 // Hyperspace ProjectileFactory::FireNextShot: no new volley past the <shotLimit>.
                 if (xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.weapons.HsWeapons.hitShotLimit(weapon)) continue
 
@@ -399,6 +437,7 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                     is SelectedTarget.BeamAim -> tgt.beamWeapon.fire(tgt)
                     is SelectedTarget.RoomAim -> tgt.roomTargetingWeapon.fire { tgt.room }
                 }
+                weapon.browserVolleyAim = tgt
 
                 this@Weapons.onWeaponFired()
             }
@@ -475,8 +514,9 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         override fun setItemPowered(slot: Int, powered: Boolean) {
             val weapon = ship.hardpoints[slot].weapon ?: return
 
-            // If a weapon runs out of missiles, it turns off even if Zoltan-powered.
-            if (weapon.hasEnoughMissiles) {
+            // If a weapon runs out of missiles, it turns off even if Zoltan-powered (PowerWeapon 0x636230 refuses it
+            // only once its last shot is out).
+            if (!weapon.browserOutOfMissiles) {
                 weapon.forceSetPowered(powered)
             } else {
                 weapon.forceSetPowered(false)
@@ -532,6 +572,23 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             return startPos
         }
 
+        /**
+         * WeaponAnimation::GetSlide (FTLGame.exe 0x460600, used by OnRender and RenderChargeBar): a launcher short of
+         * fully slid out (the 0.5 s slide tracker, progress p) sits back from its mount against the mount's slide
+         * direction by round((1 - p) * half), half being the launcher frame's size across that axis halved: the
+         * frame height for up and down, the width for left and right, swapped on a rotated mount. A 23 px wide burst
+         * laser on the Kestrel's rotated lower mount (slide down) sits 11 px in while off.
+         */
+        fun translateSlide(g: Graphics, hp: ShipBlueprint.ParsedHardpoint, weapon: AbstractWeaponInstance) {
+            val dir = hp.slide ?: return
+            val sheet = weapon.animation.sheet
+            val vertical = dir.x == 0
+            val across = if (vertical == hp.rotate) sheet.frameWidth else sheet.frameHeight
+            // 0x007458d0 rounds half away from zero; the distance itself is never negative
+            val dist = kotlin.math.floor((across / 2) * (1f - weapon.slide) + 0.5f)
+            g.translate(-dir.x * dist, -dir.y * dist)
+        }
+
         fun translateHardpoint(g: Graphics, hp: ShipBlueprint.ParsedHardpoint) {
             g.translate(hp.position.x.f, hp.position.y.f)
 
@@ -546,6 +603,95 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             if (hp.mirror) {
                 g.scale(-1f, 1f)
             }
+        }
+
+        private class QueuedChargeBar(
+            val owner: AbstractSystem, val ship: Ship, val transform: xyz.znix.xftl.math.Matrix3f,
+            val weapon: AbstractWeaponInstance, val mirror: Boolean, val passiveHacking: Boolean, val activeHacking: Boolean
+        )
+
+        private val queuedChargeBars = ArrayList<QueuedChargeBar>()
+
+        /** Keeps an enemy mount's bar at the mount's transform for [drawChargeBars]. */
+        fun queueEnemyChargeBar(
+            g: Graphics, owner: AbstractSystem, ship: Ship, weapon: AbstractWeaponInstance, mirror: Boolean,
+            passiveHacking: Boolean, activeHacking: Boolean
+        ) {
+            if (ship.isPlayerShip) return
+            queuedChargeBars += QueuedChargeBar(owner, ship, g.copyTransform(), weapon, mirror, passiveHacking, activeHacking)
+        }
+
+        /**
+         * WeaponAnimation::RenderChargeBar (0x461b90, at 0x461cfa) shows an enemy bar without sensors while the weapon's
+         * iHackLevel is above 0 and gives it the hacked colour while it is above 1 (0x461d4d). A hacking
+         * system without power has called ShipSystem::StopHacking (0x63a2c0, from HackingSystem::OnLoop at 0x62dd31), so its target reads 0.
+         */
+        fun queueEnemyChargeBar(g: Graphics, owner: AbstractSystem, ship: Ship, weapon: AbstractWeaponInstance, mirror: Boolean) {
+            val hacker = owner.hackedBy
+            val level = if (hacker != null && !hacker.isPoweredUp && weapon.hsLuaHackLevel == null) 0 else weapon.hackLevel
+            queueEnemyChargeBar(g, owner, ship, weapon, mirror, level >= 1, level > 1)
+        }
+
+        /** Drops [owner]'s bars from an earlier frame before it queues this frame's. */
+        fun clearChargeBars(owner: AbstractSystem) {
+            queuedChargeBars.removeAll { it.owner === owner }
+        }
+
+        /**
+         * ShipManager::RenderChargeBars (1.6.14 0x4a6e80): CombatControl::RenderTarget (0x578950) draws the bars after
+         * the whole ship with the box's stencil off, so they sit over the hull and past the box's edge; none for a
+         * destroyed ship or while its jump animation runs ([visible] false). Takes the bars [ship]'s weapons and
+         * artillery queued while drawing. [hsBox] (the box's corner x, y and scale in game pixels, the live transform
+         * being that box's) turns on Hyperspace's move back onto the screen.
+         */
+        fun drawChargeBars(g: Graphics, ship: Ship, visible: Boolean, hsBox: FloatArray? = null) {
+            val mine = queuedChargeBars.filter { it.ship === ship }
+            if (mine.isEmpty()) return
+            queuedChargeBars.removeAll { it.ship === ship }
+            if (!visible || ship.nativeDestroyed) return
+            val box = if (xyz.znix.xftl.hs.HS.active) hsBox else null
+            val call = g.copyTransform()
+            for (bar in mine) {
+                g.pushTransform()
+                g.loadTransform(if (box != null) hsOnScreen(bar, call, box) else bar.transform)
+                drawEnemyChargeBar(ship, bar.weapon, bar.passiveHacking, bar.activeHacking)
+                g.popTransform()
+            }
+        }
+
+        /**
+         * Hyperspace (CustomWeapons.cpp WeaponAnimation::RenderChargeBar): the box's corner from the mount in game
+         * pixels, bar_x = mount x - mountPoint.x + frameWidth + 10 (mirrored: + mountPoint.x - frameWidth - 18), bar_y =
+         * mount y - mountPoint.y; unless bar_x < 1274 and -1 < bar_y < 687 the bar moves by (1273 - bar_x when past
+         * 1273, -bar_y above 0 or 686 - bar_y below 686).
+         */
+        private fun hsOnScreen(
+            bar: QueuedChargeBar, call: xyz.znix.xftl.math.Matrix3f, box: FloatArray
+        ): xyz.znix.xftl.math.Matrix3f {
+            val m = bar.transform
+            val anim = bar.weapon.animation
+            val lx = anim.mountPoint.x + bar.weapon.hsMountShiftX
+            val ly = anim.mountPoint.y + bar.weapon.hsMountShiftY
+            val fx = m.m00 * lx + m.m01 * ly + m.m02
+            val fy = m.m10 * lx + m.m11 * ly + m.m12
+            // back through the box's transform to its own pixels, then to the game's
+            val det = call.m00 * call.m11 - call.m01 * call.m10
+            if (det == 0f) return m
+            val dx = fx - call.m02
+            val dy = fy - call.m12
+            val mountX = (box[0] + box[2] * (call.m11 * dx - call.m01 * dy) / det).roundToInt()
+            val mountY = (box[1] + box[2] * (-call.m10 * dx + call.m00 * dy) / det).roundToInt()
+            val fw = anim.sheet.frameWidth
+            val barX = if (bar.mirror) mountX + anim.mountPoint.x - fw - 18 else mountX - anim.mountPoint.x + fw + 10
+            val barY = mountY - anim.mountPoint.y
+            if (barX < 1274 && -1 < barY && barY < 687) return m
+            val shiftX = if (barX > 1273) 1273 - barX else 0
+            val shiftY = if (barY < 0) -barY else if (barY > 686) 686 - barY else 0
+            val perGame = kotlin.math.sqrt(call.m00 * call.m00 + call.m10 * call.m10) / box[2]
+            val out = xyz.znix.xftl.math.Matrix3f(m)
+            out.m02 += shiftX * perGame
+            out.m12 += shiftY * perGame
+            return out
         }
 
         fun drawEnemyChargeBar(
@@ -584,7 +730,9 @@ class Weapons(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             }
             enemyChargeBox.draw(barX, 0, barColour)
 
-            val height = (enemyChargeBar.height * weapon.chargeProgress).roundToInt()
+            // WeaponAnimation::RenderChargeBar (0x461b90): ceil(31 * charge), at most 31 rows, from (2, 33 - rows)
+            if (weapon.chargeProgress <= 0f) return
+            val height = kotlin.math.ceil(enemyChargeBar.height * weapon.chargeProgress).toInt().coerceAtMost(enemyChargeBar.height)
             val barY = 2 + enemyChargeBar.height - height
             enemyChargeBar.draw(barX + 2f, barY.f, enemyChargeBar.width.f, height.f, barColour)
         }

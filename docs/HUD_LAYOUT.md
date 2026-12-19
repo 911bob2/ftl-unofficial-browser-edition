@@ -98,6 +98,13 @@ gap between the ships at least the Original's.
 - Texts in the game's ten languages (`HudLayoutText`: the title, Reset, Cancel, Done and the groups' names); a
   language whose fonts lack a glyph of them shows English.
 
+## Touch windows
+
+On touch only the HUD groups move. The windows (the beacon and sector maps, the store, the ship screen, the hangar and
+its ship list, the statistics, the options, game over) stay on the centred 1024×768 block in all three modes, laid out
+as the touch game lays them out there; each touch fix applies to Original, Wide and Custom alike. A finger held on the
+status bar asks the boxes of the status group, so they move with it.
+
 ## Checks
 
 Engine mode `hud-layout` (`ftl/browser/BrowserHudLayoutDiagnostics.kt`), page test `tests/hud-layout.mjs`, Android unit

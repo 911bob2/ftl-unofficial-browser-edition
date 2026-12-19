@@ -57,6 +57,12 @@ class BeamProjectile(val game: InGameState, target: Ship?, end: FPoint, length: 
     override val speed: Int get() = (nativeSpeed * 16f).toInt()
     /** Projectile::speed_magnitude (the HS extend's live value). */
     val speedMagnitude: Float get() = hsExt?.speedMagnitude ?: nativeSpeed
+    /**
+     * SpaceManager's projectile passes (0x41a8b0): in the space of the ship that owns it a beam draws in layer 2,
+     * before that ship and its shield bubble, so the bubble tints the beam leaving the weapon;
+     * in another space in layer 1.
+     */
+    override val drawUnderShip: Boolean get() = hsOwnerId == hsCurrentSpaceId
     override val antiDroneBP: AbstractWeaponBlueprint? get() = null
     override val antiDroneExemption: Ship? get() = when (hsOwnerId) { 0 -> game.player; 1 -> game.enemy; else -> null }
     override val serialisationType get() = SERIALISATION_TYPE

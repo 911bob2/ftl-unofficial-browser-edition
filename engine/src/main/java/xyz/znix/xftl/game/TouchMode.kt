@@ -1,9 +1,9 @@
 package xyz.znix.xftl.game
 
 /**
- * The touch layout of the Android app, the same controls as FTL on iPad: flight, the main menu, its options and credits
- * and the hangar draw on a W×768 canvas with a 1024×768 block of controls centred in it. Other screens keep the
- * 1280×720 frame until they have their touch layout.
+ * The touch layout of the Android app, the same controls as FTL on iPad: flight, the main menu, its options, statistics
+ * and credits and the hangar draw on a W×768 canvas with a 1024×768 block of controls centred in it. Other screens keep
+ * the 1280×720 frame until they have their touch layout.
  * Off in the browser build.
  */
 object TouchMode {

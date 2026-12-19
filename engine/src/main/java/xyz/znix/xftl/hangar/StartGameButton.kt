@@ -8,6 +8,7 @@ import xyz.znix.xftl.game.Difficulty
 import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.rendering.NativeFonts
 import xyz.znix.xftl.sys.Input
+import xyz.znix.xftl.ui.NativeHit
 
 class StartGameButton(val state: SelectShipState) {
     private val startFont = NativeFonts.font(state::getFont, START_FONT)
@@ -35,14 +36,21 @@ class StartGameButton(val state: SelectShipState) {
     private val difficultyWidth get() = DIFFICULTY_WIDTH + growth
 
     val hoveredDifficulty: Difficulty? get() {
-        if (state.mousePos.x !in difficultyX until difficultyX + difficultyWidth) return null
-        return Difficulty.entries.firstOrNull { state.mousePos.y in difficultyY + DIFFICULTY_STRIDE * it.ordinal until difficultyY + DIFFICULTY_STRIDE * it.ordinal + DIFFICULTY_HEIGHT }
+        // GenericButton::MouseMove (0x58dd90): strictly inside (NativeHit).
+        if (!NativeHit.insideX(state.mousePos.x, difficultyX, difficultyWidth)) return null
+        return Difficulty.entries.firstOrNull { NativeHit.insideY(state.mousePos.y, difficultyY + DIFFICULTY_STRIDE * it.ordinal, DIFFICULTY_HEIGHT) }
     }
 
     /** Hyperspace's ShipBuilder::Open hook puts the START button at y 15 (Seeds.cpp), 13 px above the vanilla one. */
     private val startY get() = (if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsSeedBox.START_Y else START_Y) + HangarLayout.startDy
 
     fun draw(g: Graphics) {
+        drawFrame()
+        drawButtons(g)
+    }
+
+    /** The box_start frame (ShipBuilder::OnRender draws it right after the ship, its buttons later with the others). */
+    fun drawFrame() {
         // box_start.png: its first 42 columns, then columns 42..52 once per ten px of growth, then columns 42 on.
         val image = state.getImg("img/customizeUI/box_start.png")
         val grow = growth
@@ -56,7 +64,10 @@ class StartGameButton(val state: SelectShipState) {
             x += 10f
         }
         image.draw(x, frameY.f, x + image.width - 42f, frameY + h, 42f, 0f, image.width.f, h)
+    }
 
+    /** The difficulty and START buttons. */
+    fun drawButtons(g: Graphics) {
         for (difficulty in Difficulty.entries) {
             drawDifficultyButton(g, difficulty)
         }
@@ -89,10 +100,11 @@ class StartGameButton(val state: SelectShipState) {
         val height = START_HEIGHT
         val text = if (state.isSelectedUnlocked) state.translator["start_button"] else "LOCKED"
 
-        val hoveringStart = state.isSelectedUnlocked && hoveredControl == "start"
+        // ShipBuilder::OnRender sets START inactive for an AE-only layout with AE off (SelectShipState.canStart).
+        val hoveringStart = state.canStart && hoveredControl == "start"
 
         val bgColour = when {
-            !state.isSelectedUnlocked -> xyz.znix.xftl.hs.render.HsColors.tbInactive()
+            !state.canStart -> xyz.znix.xftl.hs.render.HsColors.tbInactive()
             hoveringStart -> xyz.znix.xftl.hs.render.HsColors.tbSelected()
             else -> xyz.znix.xftl.hs.render.HsColors.tbActive()
         }
@@ -117,10 +129,9 @@ class StartGameButton(val state: SelectShipState) {
         val x = state.mousePos.x
         val y = state.mousePos.y
         val next = when {
-            state.isSelectedUnlocked && x in startX until startX + START_WIDTH &&
-                    y in startY until startY + START_HEIGHT -> "start"
-            x in difficultyX until difficultyX + difficultyWidth ->
-                Difficulty.entries.firstOrNull { it != selected && y in difficultyY + DIFFICULTY_STRIDE * it.ordinal until difficultyY + DIFFICULTY_STRIDE * it.ordinal + DIFFICULTY_HEIGHT }?.name
+            state.canStart && NativeHit.inside(x, y, startX, startY, START_WIDTH, START_HEIGHT) -> "start"
+            NativeHit.insideX(x, difficultyX, difficultyWidth) ->
+                Difficulty.entries.firstOrNull { it != selected && NativeHit.insideY(y, difficultyY + DIFFICULTY_STRIDE * it.ordinal, DIFFICULTY_HEIGHT) }?.name
             else -> null
         }
         if (next != null && next != hoveredControl) state.sounds.getSample("hoverBeep").play()
@@ -131,7 +142,7 @@ class StartGameButton(val state: SelectShipState) {
     fun liftTarget(x: Int, y: Int): Any? {
         if (x in difficultyX until difficultyX + difficultyWidth)
             Difficulty.entries.firstOrNull { y in difficultyY + DIFFICULTY_STRIDE * it.ordinal until difficultyY + DIFFICULTY_STRIDE * it.ordinal + DIFFICULTY_HEIGHT }?.let { return it }
-        if (state.isSelectedUnlocked && x in startX until startX + START_WIDTH && y in startY until startY + START_HEIGHT) return "start"
+        if (state.canStart && x in startX until startX + START_WIDTH && y in startY until startY + START_HEIGHT) return "start"
         return null
     }
 
@@ -141,12 +152,9 @@ class StartGameButton(val state: SelectShipState) {
 
         for (difficulty in Difficulty.entries) {
             val y = difficultyY + DIFFICULTY_STRIDE * difficulty.ordinal
-            if (mouseX in difficultyX until difficultyX + difficultyWidth &&
-                mouseY in y until y + DIFFICULTY_HEIGHT) selected = difficulty
+            if (NativeHit.inside(mouseX, mouseY, difficultyX, y, difficultyWidth, DIFFICULTY_HEIGHT)) selected = difficulty
         }
-        if (state.isSelectedUnlocked &&
-            mouseX in startX until startX + START_WIDTH &&
-            mouseY in startY until startY + START_HEIGHT) {
+        if (state.canStart && NativeHit.inside(mouseX, mouseY, startX, startY, START_WIDTH, START_HEIGHT)) {
             state.startGame(selected)
         }
     }

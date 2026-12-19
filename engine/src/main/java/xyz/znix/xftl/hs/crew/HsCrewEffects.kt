@@ -17,7 +17,7 @@ object HsCrewEffects {
      * ShipManager::UpdateCrewmembers (after the crew loop) for one crew member of a race: a functional crew member
      * in a room damages the other side's crew there (damageEnemiesAmount per second) and heals its own side's other
      * crew there (healCrewAmount per second times their healSpeed), both at the room's time dilation ([dt] already is
-     * the crew loop's dilated step, Ship.updateCrew). The healed
+     * the dilated step, [HsCrewRoomDamage.pass]). The healed
      * crew member gets HS's 1e-10 on fMedbay (read as "being healed" by MV's scripts).
      */
     @JvmStatic

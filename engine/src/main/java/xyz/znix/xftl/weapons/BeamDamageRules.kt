@@ -230,9 +230,12 @@ object BeamDamageRules {
 
     /**
      * ShipManager::DamageSystem(room, Damage) with Hyperspace's wrappers: DAMAGE_SYSTEM may pre-empt, then the
-     * custom noSysDamage subtracts the hull damage. Native 1.6.9 0x4991d0 / 1.6.14 0x4a4ab0: Reverse Ion Field
-     * rolls before the system lookup, then every system in the room takes iSystemDamage + max(0, iDamage) and the
-     * ion damage, and shows the ion and pure system damage numbers at the room's centre.
+     * custom noSysDamage subtracts the hull damage (the engine's own [Damage.noSysDamage] the same way). Native 1.6.9
+     * 0x4991d0 / 1.6.14 0x4a4ab0: Reverse Ion Field rolls (only with the augment, HasAugmentation first) before the
+     * system lookup, then the loop over vSystemList gives every system whose room this is iSystemDamage + max(0,
+     * iDamage) and the ion damage, and shows its ion and pure system damage numbers at the room's centre. A room holds
+     * more than one only under Hyperspace: the Shields object a second AddSystem(0) pushes into vSystemList again, or the
+     * system a second AddSystem of its type displaced ([xyz.znix.xftl.hs.systems.HsSystemInstall.duplicate]).
      */
     fun damageSystem(ship: Ship, room: Room, incoming: Damage) {
         val damage = incoming.copy()
@@ -241,20 +244,20 @@ object BeamDamageRules {
             if (HS.luaActive && HsWeaponsLua.damageSystem(ship, room.id, damage)) return
             hsSystemResist(ship, room, damage)
             sysDamage = damage.pureSysDamage
-            if (HsDamage.current?.def?.noSysDamage == true) sysDamage -= damage.hullDamage
         }
+        if (damage.noSysDamage || (HS.active && HsDamage.current?.def?.noSysDamage == true)) sysDamage -= damage.hullDamage
         var ion = damage.ionDamage
-        if (ion > 0) {
-            val armour = ship.getAugmentValueOrNull(AugmentBlueprint.ION_ARMOR)
-            if (armour != null && BrowserRandom.nextInt(10) + 1 <= (armour * 10f).toInt()) {
-                room.showDamageText("text_resist", Constants.DAMAGE_COLOUR_ION)
-                ion = 0
-            }
+        if (ion > 0 && ship.ionArmourNegates()) {
+            room.showDamageText("text_resist", Constants.DAMAGE_COLOUR_ION)
+            ion = 0
         }
-        val system = room.system ?: return
-        if (ship.sys.debugFlags.noDmg.set) return
-        system.dealDamage(sysDamage + maxOf(0, damage.hullDamage), ion)
-        if (ion > 0) room.showDamageText(ion, Constants.DAMAGE_COLOUR_ION)
-        if (sysDamage > 0) room.showDamageText(sysDamage, Constants.DAMAGE_COLOUR_SYSTEM)
+        val systems = if (HS.active) xyz.znix.xftl.hs.lua.HsShipLuaState.systemList(ship).filter { it.room === room }
+            else ship.systems.filter { it.room === room }
+        if (systems.isEmpty() || ship.sys.debugFlags.noDmg.set) return
+        for (system in systems) {
+            system.dealDamage(sysDamage + maxOf(0, damage.hullDamage), ion)
+            if (ion > 0) room.showDamageText(ion, Constants.DAMAGE_COLOUR_ION)
+            if (sysDamage > 0) room.showDamageText(sysDamage, Constants.DAMAGE_COLOUR_SYSTEM)
+        }
     }
 }

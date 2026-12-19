@@ -22,19 +22,24 @@ import xyz.znix.xftl.systems.Weapons
  * nobody), battery (the system most short of power, else a fixed list) and, when idle, back to the drone room.
  */
 object HsDroneAI {
-    /** True when [pawn] runs the custom AI (a friendly, non-controlled body of a race with droneAI). */
+    /**
+     * True when [pawn] runs the custom AI (a friendly, non-controlled body of a race with droneAI). The hook's loop takes
+     * only drones that are not intruders (`IsDrone() && !intruder`): a boarding drone's body is moved by the boarded
+     * ship's intruder pass (IntruderCrewAI), whatever its race.
+     */
     @JvmStatic
     fun custom(pawn: AbstractCrew): Boolean {
+        if (pawn.mode == AbstractCrew.SlotType.INTRUDER) return false
         val def = CustomCrewManager.definitionOrNull(pawn.hsSpecies) ?: return false
         return def.droneAI.hasCustomAI
     }
 
-    /** One CrewAI::UpdateDrones step for [pawn]; false when the pawn's race has no custom AI (vanilla runs). */
+    /** One CrewAI::UpdateDrones step for [pawn]; false when it does not run the custom AI ([custom]; vanilla runs). */
     @JvmStatic
     fun update(drone: AbstractIndoorsDrone, pawn: AbstractCrew): Boolean {
+        if (!custom(pawn)) return false
         val def = CustomCrewManager.definitionOrNull(pawn.hsSpecies) ?: return false
         val ai = def.droneAI
-        if (!ai.hasCustomAI) return false
         if (pawn.health <= 0f || pawn.currentAction == AbstractCrew.Action.DYING) return true
         val ship = pawn.room.ship
         val here = pawn.room
@@ -107,9 +112,10 @@ object HsDroneAI {
                 if (diff > bestDiff && diff > 0 && go(room)) { bestDiff = diff; target = room }
             }
             if (target == null) {
-                // priority list 3 (weapons), 0 (shields), 13 (clone bay), 1 (engines), 11 (artillery), 10 (cloaking), 15 (hacking)
+                // priority list 3 (weapons), 0 (shields), 13 (clone bay), 1 (engines), 11 (artillery), 10 (cloaking), 15 (hacking),
+                // each at GetSystemRoom(id): for the artillery the one added last
                 for (id in intArrayOf(3, 0, 13, 1, 11, 10, 15)) {
-                    val room = ship.rooms.firstOrNull { xyz.znix.xftl.ai.nativeSystemId(it.system) == id } ?: continue
+                    val room = ftl.browser.BrowserEnemyTargeting.system(ship, id)?.room ?: continue
                     if (id == 3 && ship.hardpoints.sumOf { it.weapon?.type?.power ?: 0 } == 0) continue
                     if (go(room)) { target = room; break }
                 }

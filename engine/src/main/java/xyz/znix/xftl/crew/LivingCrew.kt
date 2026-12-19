@@ -32,6 +32,20 @@ abstract class LivingCrew(blueprint: CrewBlueprint, anims: Animations, room: Roo
 
     override val maxHealth: Float get() = baseMaxHealth + mindControlHealthBoost
 
+    /**
+     * Where this crew member stands in CrewMemberFactory's list, which appends each crew member as it is made and keeps
+     * it there while it boards, dies and is cloned (the crew boxes follow this list: CrewControl::UpdateCrewBoxes).
+     */
+    @JvmField val factoryOrder: Int = nextFactoryOrder++
+
+    /**
+     * CrewMember::clone_ready as CountForVictory (1.6.14 0x755630) reads it: every loop of the living crew member sets
+     * it from its ship having a clone bay (CrewMember::OnLoop 0x482a80); Hyperspace's CheckSkills hook clears it for a
+     * race that is never cloned or whose death timer ran out.
+     */
+    val nativeCloneReady: Boolean
+        get() = hsCloneReady && !(xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.crew.HsCrewEffects.cloneBlocked(this))
+
     /** MindSystem's health boost on this crewmember (CrewMember+0x6e8). */
     var mindControlHealthBoost: Float = 0f
         private set
@@ -501,6 +515,8 @@ abstract class LivingCrew(blueprint: CrewBlueprint, anims: Animations, room: Roo
 
         /** The levelUp AnimationTracker's length (CrewMember constructor; levelUp.time in the original). */
         const val LEVEL_UP_TIME = 2f
+
+        private var nextFactoryOrder = 0
     }
 }
 

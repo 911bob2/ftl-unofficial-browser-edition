@@ -124,8 +124,10 @@ object BrowserTutorialEntryDiagnostics {
             var seed = 1
             while (expectedSlot < 0 && seed < 200) {
                 BrowserRandom.restore((seed++).toString())
-                val first = room.fires.indices.random(BrowserRandom)
-                if (first == room.fires.indices.random(BrowserRandom)) expectedSlot = first
+                // StartInRoom's cell: column random32() % width, then row random32() % height.
+                val cell = { BrowserRandom.below(room.width).let { x -> BrowserRandom.below(room.height) * room.width + x } }
+                val first = cell()
+                if (first == cell()) expectedSlot = first
             }
             check(expectedSlot >= 0) { "BrowserTutorialEntryDiagnostics.kt:129" }
             BrowserRandom.restore((seed - 1).toString())

@@ -325,7 +325,7 @@ class FlagshipBoss private constructor(val sector: Sector, val game: InGameState
         if (target.rooms.isEmpty() || ship.rooms.isEmpty()) return
         val origin = xyz.znix.xftl.hs.ship.HsBoss.shipCentre(ship)
         repeat(7) {
-            val room = target.rooms[ftl.browser.BrowserRandom.nextInt(target.rooms.size)]
+            val room = ftl.browser.BrowserRandom.pick(target.rooms)
             val heading = ftl.browser.BrowserRandom.nextInt(360)
             xyz.znix.xftl.hs.ship.HsBoss.launch(ship, laser.LaserProjectile(room), origin, heading)
             laser.launchSounds?.get()?.play()

@@ -89,7 +89,7 @@ object LuaAdaptersWritesPictures {
             }
         }
         cachedAnim(A.A_WeaponAnimation_boostAnim, null, -1.0, -1.0)
-        cachedAnim(A.A_WeaponAnimation_hackSparks, "stun_spark_big", 0.0, 0.0)
+        LuaReg.objGet[A.A_WeaponAnimation_hackSparks] = ObjGet { o -> hackSparks(o!!) }
         cachedAnim(A.A_WeaponAnimation_explosionAnim, null, -32.0, -32.0, -1.0)
         for (a in intArrayOf(A.A_WeaponAnimation_boostAnim, A.A_WeaponAnimation_hackSparks, A.A_Fire_fireAnimation, A.A_Fire_smokeAnimation))
             LuaReg.objSet[a] = ObjSet { o, v -> LuaStored.frame(o, a, v) }
@@ -101,6 +101,38 @@ object LuaAdaptersWritesPictures {
                 LuaStored.put(o, A.A_WeaponAnimation_explosionAnim, LuaAnim.create(spec).also { setPos(it, -32.0, -32.0) })
             }
         }
+    }
+
+    /**
+     * WeaponAnimation::hackSparks: the launcher's sparks as they stand ([xyz.znix.xftl.weapons.WeaponHackSparks]: the
+     * tracker, frame, place, mirror and masks). A script's write to the tracker's running, time or done, the position or
+     * bAlwaysMirror reaches them, as the original draws and restarts from those members.
+     */
+    private fun hackSparks(o: Any): LuaStruct {
+        val sp = ((o as? xyz.znix.xftl.hs.weapons.HsWeaponsLua.WeaponVisual)?.w ?: throw LuaError("expected WeaponAnimation")).hackSparks
+        val an = LuaViews.cached(o, A.A_WeaponAnimation_hackSparks) {
+            val spec = HsLua.game?.gameContent?.animations?.getOrNull(xyz.znix.xftl.weapons.WeaponHackSparks.SPARKS)
+            if (spec != null) LuaAnim.create(spec) else LuaStructs.create(A.T_Animation)
+        }
+        val tr = member(an, A.A_Animation_tracker)
+        val pos = member(an, A.A_Animation_position)
+        tr.values[A.A_AnimationTracker_running] = sp.running
+        tr.values[A.A_AnimationTracker_current_time] = sp.time.toDouble()
+        tr.values[A.A_AnimationTracker_done] = sp.done
+        pos.values[A.A_Pointf_x] = sp.x.toDouble()
+        pos.values[A.A_Pointf_y] = sp.y.toDouble()
+        an.values[A.A_Animation_currentFrame] = sp.frame.toDouble()
+        an.values[A.A_Animation_bAlwaysMirror] = sp.mirror
+        an.values[A.A_Animation_mask_x_size] = sp.maskW.toDouble()
+        an.values[A.A_Animation_mask_y_size] = sp.maskH.toDouble()
+        tr.onWrite = {
+            sp.running = tr.values[A.A_AnimationTracker_running] == true
+            sp.time = num(tr, A.A_AnimationTracker_current_time).toFloat()
+            sp.done = tr.values[A.A_AnimationTracker_done] == true
+        }
+        pos.onWrite = { sp.x = num(pos, A.A_Pointf_x).toFloat(); sp.y = num(pos, A.A_Pointf_y).toFloat() }
+        an.onWrite = { sp.mirror = an.values[A.A_Animation_bAlwaysMirror] == true }
+        return an
     }
 
     /** Values a fight reads: what the native objects hold from the start. */

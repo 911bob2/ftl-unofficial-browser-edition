@@ -143,7 +143,7 @@ object HsAugments {
     @JvmStatic
     fun functional(ship: Ship, f: AugmentFunction): Boolean {
         val sysName = f.sys ?: return true
-        val system = ship.systems.firstOrNull { it.codename == sysName } ?: return false
+        val system = ftl.browser.BrowserEnemyTargeting.systemNamed(ship, sysName) ?: return false
         if (system.isHackActive) return false
         val power = if (system is MainSystem) system.powerSupplied else system.undamagedEnergy
         return power > 0

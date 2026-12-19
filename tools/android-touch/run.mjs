@@ -70,10 +70,20 @@ async function fresh({ weapon = 'BEAM_2', ship = 'PIRATE', power = true } = {}) 
     const s = await until('the enemy', (x) => x.enemy && !x.focusPlayer && x.slots.some((w) => w?.id === weapon));
     const slot = s.slots.findIndex((w) => w?.id === weapon);
     if (power) {
-        await d.tap(...WEAPON_BOX);
-        await sleep(200);
-        await d.tap(SLOT_X, slotY(slot));
-        await until('the weapon on', (x) => x.slots[slot].on, 4000);
+        // On a loaded device the slot tap 200 ms after the box tap has left the column closed and the weapon off (the
+        // weapon box tap then opens the column again): open it again and give it longer before the slot tap.
+        for (let attempt = 0; ; attempt++) {
+            await d.tap(...WEAPON_BOX);
+            await sleep(attempt ? 1500 : 200);
+            await d.tap(SLOT_X, slotY(slot));
+            try {
+                await until('the weapon on', (x) => x.slots[slot].on, 4000);
+                break;
+            } catch (e) {
+                if (attempt >= 2) throw e;
+                console.log('    the weapon column was not open for the slot tap: again');
+            }
+        }
     }
     return slot;
 }
@@ -218,12 +228,18 @@ scenarios.beam_slide_and_fire = async () => {
     const hurt = (x) => (x.enemy ? x.enemy.hull + x.enemy.sysHealth : 0); // A beam can leave the hull and break a system (RESIST).
     const hurt0 = hurt(s);
     const hull0 = s.enemy.hull;
-    const end = Date.now() + 30000;
+    // The limit follows the charge, not the clock: on a busy host the game runs slower than real time, so keep
+    // waiting while the charge still rises (5 s without a rise, or 90 s in all, ends it).
+    const start = Date.now();
+    const end = start + 90000;
     let fired = false;
     let n = 0;
-    while (Date.now() < end) {
+    let last = -1;
+    let rose = start;
+    while (Date.now() < end && Date.now() - rose < 5000) {
         s = await d.state();
-        if (!s.targets[slot]) { fired = true; console.log(`    aim left the list ${j(s.slots[slot])} after ${30000 - (end - Date.now())} ms`); break; }
+        if (!s.targets[slot]) { fired = true; console.log(`    aim left the list ${j(s.slots[slot])} after ${Date.now() - start} ms`); break; }
+        if (s.slots[slot].cur > last) { last = s.slots[slot].cur; rose = Date.now(); }
         d.console('fix'); // Enemy fire on the weapons system would take the power, and the aim with it.
         if (s.slots[slot].cur > s.slots[slot].charge - 1.5) d.frame(`slide-4-charging-${n++ % 3}`);
         await sleep(100);

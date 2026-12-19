@@ -14,12 +14,13 @@ import xyz.znix.xftl.hs.ship.HsShips
  * real ShipManager; every ship the hangar shows after that (cycling, a variant, hideFirstShipPage's switch to the first
  * custom ship) is another ShipManager whose crew draw ids, and the run keeps the last one, so its crew start where that
  * ship's build started (with hideFirstShipPage the first custom ship's crew take the ids after Kestrel A's crew,
- * and the run keeps them). The engine's hangar shows blueprints only, so this replays the draws the builds make, and
- * [replay] builds the ShipManagers the hangar dropped once a run's game exists (their constructor events).
+ * and the run keeps them). The engine's hangar shows blueprints, so this counts the draws the builds make; each build
+ * draws them as a ShipManager of its own (HsHangarShip), and [replay] builds, once a run's game exists, the ones the
+ * hangar could not build so (their constructor events).
  */
 object HsHangarIds {
-    /** A hangar ShipManager build: the blueprint and the counter before it. */
-    private class Build(val name: String, val base: Int)
+    /** A hangar ShipManager build: the blueprint and the counter before it; [live] once its constructor events ran. */
+    private class Build(val name: String, val base: Int) { var live = false }
 
     /** The counter before the shown ship's build; the run's crew draw from here. */
     private var base = 100
@@ -32,6 +33,8 @@ object HsHangarIds {
     private val dropped = ArrayList<Build>()
     /** The shown ship when the run was created: the run keeps it, a loaded save drops it. */
     private var runBuild: Build? = null
+    /** The ship the last Open built before hideFirstShipPage's switch, until the hangar takes it ([takeOpenFirst]). */
+    private var openFirst: ShipBlueprint? = null
 
     /** ShipBuilder::Open: the counter goes to 100 and the current ship is built; hideFirstShipPage then switches. */
     @JvmStatic
@@ -43,8 +46,16 @@ object HsHangarIds {
         HsCrew.resetIds(100)
         base = 100
         opened = true
-        if (HsShips.hideFirstPage) (blueprints.getOrNull(current ?: "PLAYER_SHIP_HARD") as? xyz.znix.xftl.LazyShipBlueprint)?.let { shown(it.real) }
+        openFirst = null
+        if (HsShips.hideFirstPage) (blueprints.getOrNull(current ?: "PLAYER_SHIP_HARD") as? xyz.znix.xftl.LazyShipBlueprint)?.let {
+            shown(it.real)
+            openFirst = it.real
+        }
     }
+
+    /** The ship this Open built before hideFirstShipPage switched to the first custom ship (once; null otherwise). */
+    @JvmStatic
+    fun takeOpenFirst(): ShipBlueprint? = openFirst.also { openFirst = null }
 
     /** ShipBuilder::SwitchShip / CreateShip: [blueprint]'s ShipManager is built and draws its ids. */
     @JvmStatic
@@ -54,6 +65,40 @@ object HsHangarIds {
         current = blueprint.name
         builds += Build(blueprint.name, base)
         HsCrew.resetIds(base + draws(blueprint))
+    }
+
+    /**
+     * This Open's newest build of [name], or with [first] its first build (the ship Open built before
+     * hideFirstShipPage's switch, which is the same ship when the last one shown was the first custom ship).
+     */
+    private fun buildOf(name: String, first: Boolean): Build? =
+        if (first) builds.firstOrNull()?.takeIf { it.name == name } else builds.lastOrNull { it.name == name }
+
+    /** The counter before [buildOf]'s build of [name] (the ids that build's crew draw), null without one. */
+    @JvmStatic
+    fun baseOf(name: String, first: Boolean = false): Int? = buildOf(name, first)?.base
+
+    /** [buildOf]'s build of [name] was built as a ShipManager with its constructor events (HsHangarShip). */
+    @JvmStatic
+    fun builtLive(name: String, first: Boolean = false) {
+        buildOf(name, first)?.live = true
+    }
+
+    /**
+     * Diagnostics: the hangar of a new process while [block] runs (no ship shown before, so Open builds Kestrel A
+     * first, and no dropped build); the current ship and the dropped builds from before come back after it.
+     */
+    internal fun <T> asNewProcess(block: () -> T): T {
+        val shown = current
+        val earlier = ArrayList(dropped)
+        current = null
+        dropped.clear()
+        try {
+            return block()
+        } finally {
+            current = shown
+            dropped.addAll(0, earlier)
+        }
     }
 
     /** WorldManager::CreateNewGame: the counter the run's crew draw from (100 when no hangar was opened). */
@@ -71,12 +116,13 @@ object HsHangarIds {
     }
 
     /**
-     * The hangar's dropped ShipManagers, built in the run's game before its player ship ([setPlayer] makes each the
-     * player while it is built, as the hangar's ship is the player's): CONSTRUCT_SHIP_MANAGER, CONSTRUCT_ROOM,
-     * CONSTRUCT_SHIP_SYSTEM (CreateSystems order), the weapons' factories and the blueprint crew's CONSTRUCT_CREWMEMBER
-     * with the ids their hangar build drew (with hideFirstShipPage: Kestrel A's systems and
-     * crew before the first custom ship's). The builds draw nothing from the run's streams (the original's
-     * run seeds its streams after the hangar) and the space id counter is left as the run had it.
+     * The hangar's dropped ShipManagers that were not built with their constructor events in the hangar (no Lua then,
+     * or a build that failed), built in the run's game before its player ship ([setPlayer] makes each the player while
+     * it is built, as the hangar's ship is the player's): CONSTRUCT_SHIP_MANAGER, CONSTRUCT_ROOM, CONSTRUCT_SHIP_SYSTEM
+     * (CreateSystems order), the weapons' factories and the blueprint crew's CONSTRUCT_CREWMEMBER with the ids their
+     * hangar build drew (with hideFirstShipPage: Kestrel A's systems and crew before
+     * the first custom ship's). The builds draw nothing from the run's streams (the original's run seeds its streams
+     * after the hangar) and the space id counter is left as the run had it.
      */
     @JvmStatic
     fun replay(game: xyz.znix.xftl.game.InGameState, setPlayer: java.util.function.Consumer<xyz.znix.xftl.Ship?>) {
@@ -84,6 +130,7 @@ object HsHangarIds {
         dropped.clear()
         runBuild?.let { if (game.isCurrentlyLoadingSave) list += it }
         runBuild = null
+        list.removeAll { it.live }
         if (!HS.active || list.isEmpty()) return
         val counter = HsCrew.spaceIdState()
         val browser = ftl.browser.BrowserRandom.snapshot()

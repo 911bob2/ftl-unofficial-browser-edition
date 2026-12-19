@@ -552,7 +552,9 @@ object BrowserUnitSweepDiagnostics {
             for ((i, p) in probes.withIndex()) alive(p.own)?.let { m -> if (m.room.ship !== home) guard(c, "teleporting ${p.race} back") { m.teleportAnimatedTo(home.rooms[i % home.rooms.size]) } }
             frames(c, 120) { track(c, probes, "teleport") }
             s(c).player.teleporter?.let { t ->
-                t.room?.let { tr -> for (p in probes.take(2)) alive(p.own)?.setTargetRoom(tr) }
+                // Only crew on the player's ship, as the move order does (PlayerShipUI's right button): a probe whose
+                // first teleport a stun held back arrives at the enemy after the send back and stays there.
+                t.room?.let { tr -> for (p in probes.take(2)) alive(p.own)?.takeIf { it.room.ship === home }?.setTargetRoom(tr) }
                 frames(c, 90)
                 s(c).enemy?.let { e -> guard(c, "the teleporter's send") { t.selectTeleportAction(true, e.rooms[0]) } }
                 frames(c, 90)

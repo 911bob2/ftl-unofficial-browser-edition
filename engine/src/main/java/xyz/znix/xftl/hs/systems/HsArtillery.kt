@@ -61,7 +61,12 @@ object HsArtillery {
     private val aims = xyz.znix.xftl.hs.lua.HsRunMaps.run(java.util.IdentityHashMap<Artillery, SelectedTarget>())
 
     @JvmStatic fun aim(a: Artillery): SelectedTarget? = aims[a]
-    @JvmStatic fun setAim(a: Artillery, t: SelectedTarget) { aims[a] = t }
+    /**
+     * The player's aim at the armed artillery (CombatControl::ArmArtillery makes its factory WeaponControl's armed
+     * weapon, so the click is WeaponControl::Fire's ProjectileFactory::Fire): the entry angle is drawn now; the volleys
+     * fired at it later, autofire's too, draw none.
+     */
+    @JvmStatic fun setAim(a: Artillery, t: SelectedTarget) { aims[a] = t; a.browserWeapon.aimDraw() }
     @JvmStatic fun clearAim(a: Artillery) { aims.remove(a) }
 
     /**

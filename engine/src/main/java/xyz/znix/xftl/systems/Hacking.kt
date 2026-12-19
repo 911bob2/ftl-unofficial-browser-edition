@@ -62,6 +62,9 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     val droneLanded: Boolean get() = projectile?.hasLanded == true
     val droneInFlight: Boolean get() = projectile?.hasLanded == false
 
+    /** Tests: the hacking drone's hack stun (null without a drone out). */
+    internal val diagnosticDroneHackStunned: Boolean? get() = projectile?.isOwnerHacked
+
     private var buttonHeight: Int = 1
 
     private var timeRemaining: Float? = null
@@ -475,7 +478,7 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     }
 
     // Copied from Cloaking.CloakButton
-    private inner class HackButton(power: Int, powerPos: IPoint) : SystemPowerButton(ship.sys, power, powerPos) {
+    private inner class HackButton(power: Int, powerPos: IPoint) : SystemPowerButton(ship.sys, power, powerPos), xyz.znix.xftl.game.TouchShieldWarning {
 
         override val timeRemaining: Float? get() = this@Hacking.timeRemaining
         override val duration: Float get() = this@Hacking.duration
@@ -494,10 +497,10 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                 return game.shipUI.isSelectingHackingTarget
             }
 
-        private val superShieldWarning = WarningFlasher(
-            game, powerPos + ConstPoint(35, -62),
-            "warning_super_shield_hacking",
-            false, colour = GlowColour.WHITE
+        override val superShieldWarning = WarningFlasher.atNative(
+            // HackBox's constructor (1.6.14 0x4b9e70): (17, -74) from the box's base picture, centred, flashing, white
+            game, powerPos.x + 17 + 17, powerPos.y - 58 - 74,
+            "warning_super_shield_hacking", false, GlowColour.WHITE, true
         )
 
         public override fun click(button: Int) {
@@ -519,7 +522,7 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                 val enemyShip = game.getEnemyOf(ship) ?: return
 
                 if (enemyShip.superShield > 0) {
-                    superShieldWarning.startFor(3.5f)
+                    superShieldWarning.startFor(WarningFlasher.SUPER_SHIELD_WARNING_TIME)
                     return
                 }
 
@@ -528,6 +531,16 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             }
 
             startHackingPulse()
+        }
+
+        /**
+         * Until a drone is out the hit box is the drone button's: HackBox's constructor (0x4b9e70) gives it (10, 36)
+         * 20 x 20 from buttonOffset (powerPos + (17, -60)), HackBox's MouseMove (0x4bc950) tests it there, strictly
+         * inside (GenericButton::MouseMove 0x58dd90).
+         */
+        override fun contains(x: Int, y: Int): Boolean {
+            if (droneLaunched) return super.contains(x, y)
+            return insideNativeHitBox(x, y, 0, size.y - 21, 20, 20) // the top at powerPos.y - 24
         }
 
         // HackBox (constructor 0x004b9e70, OnRender 0x004bba20): until a drone is out (HackingSystem::GetHacking)
@@ -549,8 +562,9 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                     else -> droneImages.normal
                 }
                 image.draw(imageX, imageY + 26f)
+                // HackBox::OnRender (0x4bba20) draws the message only while no drone is out.
+                superShieldWarning.draw(g)
             }
-            superShieldWarning.draw(g)
         }
     }
 
@@ -586,7 +600,12 @@ class Hacking(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         /** HackingSystem::BlowHackingDrone (Hyperspace's hackingDroneFix). */
         fun hsBlowUp() = health.blowUp()
 
-        private val isOwnerHacked: Boolean get() = hacking.ship.drones?.isHackActive == true
+        /**
+         * HackingSystem::OnLoop (1.6.14 0x62dc80) gives its drone Drone::SetHacked(the hacking system's own
+         * bUnderAttack ? iHackEffect : 0), and SpaceDrone::GetStunned (0x756a10) is that above 1: a hack pulse on the
+         * hacking system stuns the drone, one on the drone system does not.
+         */
+        val isOwnerHacked: Boolean get() = hacking.armamentHackLevel > 1
 
         var hasLanded: Boolean = false
 

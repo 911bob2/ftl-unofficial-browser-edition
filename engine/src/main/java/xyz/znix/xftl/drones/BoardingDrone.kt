@@ -26,6 +26,11 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
 
     /** The landed ion intruder's pulse clock (diagnostics). */
     val ionClock: IonPulseClock? get() = (pawn as? BoardingPawn)?.ionClock
+
+    /** The landed ion intruder's IonDrone::lastRoom (checks). */
+    internal var ionLastRoom: Room?
+        get() = (pawn as? BoardingPawn)?.lastRoom
+        set(value) { (pawn as? BoardingPawn)?.lastRoom = value }
     override val pawnCodename: String get() = if (isIonIntruder) "boarder_ion" else "battle"
 
     private var projectile: FlyingDrone? = null
@@ -75,44 +80,17 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
         if (!isIonIntruder) return
         val pawn = this.pawn as BoardingPawn
         pawn.tickIon(dt)
-        pawn.pulsedThisUpdate = pawn.standingShipHostile && pawn.pathingTarget == null && pawn.fireIonIfReady()
+        if (pawn.standingShipHostile && pawn.pathingTarget == null) {
+            // ShipManager::UpdateCrewMembers (1.6.14 0x4aa670) takes the pulse right after the drone's own loop;
+            // Hyperspace's hook after the whole crew loop (HsCrewRoomDamage.pass, hsTakeRoomDamage)
+            if (xyz.znix.xftl.hs.HS.active) pawn.ionPulseDue = true else pawn.fireIonIfReady()
+        }
     }
 
-    override fun updatePawn(dt: Float) {
-        val pawn = this.pawn!!
-
-        // Once the ship we're aboard is no longer at war with the ship
-        // that deployed us - for example all of its crew were just killed -
-        // stop looking for things to break and stand idle (engine-side
-        // guard, see [AbstractCrew.standingShipHostile]).
-        if (!pawn.standingShipHostile)
-            return
-
-        // Are we moving somewhere
-        if (pawn.pathingTarget != null)
-            return
-
-        if (isIonIntruder) { (pawn as BoardingPawn).updateIon(dt); return }
-
-        // Do we have unfinished business here?
-        if (roomHasWorkingSystem(pawn.room))
-            return
-        if (roomContainsHostileCrew(pawn.room))
-            return
-
-        // Pick a random room to go and punch up the contents of.
-        // It can either have a non-broken system or it can have friendly (to
-        // the ship, not to the drone) crew.
-        val candidates = ship.rooms.filter { roomContainsHostileCrew(it) || roomHasWorkingSystem(it) }
-
-        // Nothing more to break and kill :(
-        if (candidates.isEmpty())
-            return
-
-        // If the room is full this won't do anything, but it doesn't matter
-        // as we'll just try again next update.
-        pawn.setTargetRoom(candidates.random(ftl.browser.BrowserRandom))
-    }
+    // The body's rooms are picked by the crew AI of the ship it boarded, as every boarder's: CrewAI::OnLoop (1.6.14
+    // 0x629d80) lists it among the intruders and its intruder pass (0x628690, room pick 0x628490) moves it (see
+    // IntruderCrewAI). Neither BoarderDrone nor IonDrone picks a room itself.
+    override fun updatePawn(dt: Float) {}
 
     override fun update(dt: Float) {
         super.update(dt)
@@ -191,17 +169,6 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
         if (xyz.znix.xftl.hs.HS.active && alive && ownerShip.hasAugment("BOARDER_RECOVERY"))
             ownerShip.dronesCount++
         removeInstance()
-    }
-
-    private fun roomContainsHostileCrew(room: Room): Boolean {
-        return room.crew.any { it.mode == AbstractCrew.SlotType.CREW }
-    }
-
-    private fun roomHasWorkingSystem(room: Room): Boolean {
-        val system = room.system ?: return false
-
-        // Can we damage it further?
-        return system.damagedEnergyLevels != system.energyLevels
     }
 
     override fun removeInstance(keepDeployed: Boolean) {
@@ -298,8 +265,11 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
             set(value) { health.ionTimer = value }
         override fun collisionBlowUp() = health.blowUp()
 
+        /** The pod's hack stun: SpaceDrone::GetStunned (0x756a10) reads the BoarderPodDrone's own iHackLevel. */
+        private val isPodHacked: Boolean get() = initialised && (body?.iHackLevel ?: 0) > 1
+
         private val isPodStunned: Boolean
-            get() = health.ionTimer > 0f || (initialised && ownerShip.drones?.isHackActive == true)
+            get() = health.ionTimer > 0f || isPodHacked
 
         // Fished out with x32dbg as I couldn't be bothered to find
         // it via static analysis, and it's not guaranteed to be correct
@@ -352,7 +322,7 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
 
             // The pod is destroyed (and the drone starts its ten second
             // rebuild) once the explosion animation has finished.
-            if (health.update(dt, initialised && ownerShip.drones?.isHackActive == true, isPowered)) {
+            if (health.update(dt, isPodHacked, isPowered)) {
                 destroy()
             }
         }
@@ -430,7 +400,7 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
             // original would divide by zero on a ship with no systems, so any room is used then.
             val rooms = target.ship.rooms
             val withSystem = rooms.filter { it.system != null }
-            target = (withSystem.ifEmpty { rooms }).random(ftl.browser.BrowserRandom)
+            target = ftl.browser.BrowserRandom.pick(withSystem.ifEmpty { rooms })
             return target.pixelCentre
         }
 
@@ -475,6 +445,8 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
                 }
                 return hsFlag(xyz.znix.xftl.hs.stat.CrewStat.CAN_FIGHT) ?: !isIonIntruder
             }
+        // BoarderDrone::ReadyToFight (0x75a150) is CrewMember::AtFinalGoal; IonDrone's (0x76c0f0) is 0
+        override val readyToFight: Boolean get() = !isIonIntruder && standingPosition != null
 
         // Ported from FTL-Hyperspace (GPL-3.0-or-later) 1b05a07 src/game/Ship/CrewMember_Extend.cpp (CrewDrone constructor):
         // the BOARDER_ION drone is marked isIonDrone; its species stays the CrewDrone type string `battle` (the vanilla
@@ -497,6 +469,20 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
         override val canSabotage: Boolean get() = hsFlag(xyz.znix.xftl.hs.stat.CrewStat.CAN_SABOTAGE)?.let { it && mode == SlotType.INTRUDER } ?: true
         override val sabotageDamagesSystem: Boolean get() = !isIonIntruder
         override val doorAttackMultiplier: Int get() = if (isIonIntruder) 4 else 1
+
+        /**
+         * IonDrone::lastRoom (+0x938): -1 from the constructor (1.6.14 0x43f2f0), then the room of the last pulse
+         * (IonDrone::GetRoomDamage 0x4398a0 writes iRoomId when the animation's FireShot is ready). It is not saved:
+         * a loaded drone is built anew.
+         */
+        var lastRoom: Room? = null
+
+        // IonDrone::BlockRoom (0x439890) returns lastRoom; BoarderDrone keeps CrewMember's -1. Hyperspace's
+        // CrewDrone::_HS_BlockRoom (DroneVTable.cpp) answers the same for its ion drones.
+        override val blockRoom: Room? get() = if (isIonIntruder) lastRoom else null
+
+        // The IonDrone constructor sets BoardingGoal::damageType to 1.
+        override val ionBoardingGoal: Boolean get() = isIonIntruder
         override val attackDamageMult: Float get() = hsStat(xyz.znix.xftl.hs.stat.CrewStat.DAMAGE_MULTIPLIER) ?: 1.2f
 
         override val vanillaMaxHealth: Float get() = if (isIonIntruder) 125f else 150f
@@ -539,26 +525,38 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
                 room.ship.sys.sounds.getSampleOrWarn("ionBoarderCharge")?.play()
         }
 
-        fun updateIon(dt: Float) {
-            val system = room.system
-            if (system == null || system.broken || pulsedThisUpdate) moveToIonTarget()
+        /** The pulse due this loop (Hyperspace): its crew pass after the crew loop takes it ([hsTakeRoomDamage]). */
+        var ionPulseDue = false
+
+        override val hsOverridesRoomDamage: Boolean get() = isIonIntruder
+
+        override fun hsTakeRoomDamage(): xyz.znix.xftl.weapons.Damage? {
+            if (!ionPulseDue) return null
+            ionPulseDue = false
+            val pulse = takeIonPulse() ?: return null
+            room.ship.playCentredAnimation(room.ship.sys.animations["stun_spark_big"], room.pixelCentre)
+            return pulse
         }
 
-        var pulsedThisUpdate = false
-
-        fun fireIonIfReady(): Boolean {
-            val system = room.system ?: return false
-            if (system.broken || !ionClock.isReady) return false
+        /** IonDrone::GetRoomDamage taking a ready pulse: lastRoom, ionHit1, and the pulse's Damage; null when not ready. */
+        private fun takeIonPulse(): xyz.znix.xftl.weapons.Damage? {
+            val system = room.system ?: return null
+            if (system.broken || !ionClock.isReady) return null
 
             ionClock.fired()
+            lastRoom = room
             room.ship.sys.sounds.getSampleOrWarn("ionHit1")?.play()
-            room.ship.damage(room, ionPulseDamage(drone.ownerShip), getPixelPositionCentre())
-            room.ship.playCentredAnimation(room.ship.sys.animations["stun_spark_big"], room.pixelCentre)
-            return true
+            return ionPulseDamage(drone.ownerShip)
         }
-        private fun moveToIonTarget() {
-            val rooms = room.ship.rooms.filter { it != room && it.system?.broken == false }
-            if (rooms.isNotEmpty()) setTargetRoom(rooms.random(ftl.browser.BrowserRandom))
+
+        /** The crew loop without Hyperspace: a ready pulse through DamageArea at the drone, forced ([Ship.crewDamageArea]). */
+        fun fireIonIfReady(): Boolean {
+            val pulse = takeIonPulse() ?: return false
+            val ship = room.ship
+            val sparkAt = room.pixelCentre
+            ship.crewDamageArea(getPixelPositionCentre(), pulse)
+            ship.playCentredAnimation(ship.sys.animations["stun_spark_big"], sparkAt)
+            return true
         }
         override fun saveToXML(elem: Element, refs: ObjectRefs) {
             super.saveToXML(elem, refs)
@@ -585,6 +583,9 @@ class BoardingDrone(type: DroneBlueprint) : AbstractIndoorsDrone(type) {
             it.stunDuration = 6f
             it.ownerShip = owner
             it.friendlyFire = false
+            // as scripts see it: owned by the drone's ship, no friendly fire, no self id
+            it.hsOwnerId = xyz.znix.xftl.hs.crew.HsCrew.shipIdOf(owner)
+            it.hsFriendlyFire = false
         }
     }
 }

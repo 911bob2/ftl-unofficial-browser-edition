@@ -2,6 +2,7 @@ package xyz.znix.xftl.game
 
 import xyz.znix.xftl.Blueprint
 import xyz.znix.xftl.Constants
+import xyz.znix.xftl.GameText
 import xyz.znix.xftl.Ship
 import xyz.znix.xftl.augments.AugmentBlueprint
 import xyz.znix.xftl.f
@@ -270,22 +271,25 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
 
         // Equipment::OnRender (1.6.14 0x53a9f0, and Hyperspace's CustomEquipment::OnRender): "equipment_no_system" over
         // the weapon boxes without a weapon system (HasSystem(3)) and over the drone boxes without a drone system.
-        if (ship.weapons == null) {
-            missingSystemFont.drawString(
-                position.x + 108f,
-                position.y + 117f,
-                game.translator["equipment_no_system"],
-                Constants.SECTOR_CUTOUT_TEXT
-            )
+        fun noSystem() {
+            if (ship.weapons == null) {
+                missingSystemFont.drawString(
+                    position.x + 108f,
+                    position.y + 117f,
+                    game.translator["equipment_no_system"],
+                    Constants.SECTOR_CUTOUT_TEXT
+                )
+            }
+            if (ship.drones == null) {
+                missingSystemFont.drawString(
+                    position.x + 108f,
+                    position.y + 227f,
+                    game.translator["equipment_no_system"],
+                    Constants.SECTOR_CUTOUT_TEXT
+                )
+            }
         }
-        if (ship.drones == null) {
-            missingSystemFont.drawString(
-                position.x + 108f,
-                position.y + 227f,
-                game.translator["equipment_no_system"],
-                Constants.SECTOR_CUTOUT_TEXT
-            )
-        }
+        if (!hsUi) noSystem()
         if (hsUi) {
             // CustomEquipment::OnRender: the missing system's dummy boxes at the configured opacity, and the page counters.
             for ((x, y, img) in hsDummies) game.getImg(img).draw(position.x + x, position.y + y, Colour(1f, 1f, 1f, xyz.znix.xftl.hs.HS.cfg().dummyEquipmentSlotsOpacity))
@@ -303,6 +307,9 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
         for (button in buttons) {
             button.draw(g)
         }
+        // CustomEquipment::OnRender prints the texts after the dummy boxes, the boxes and the info box
+        // (CustomEquipment.cpp 659-667), so they stay bright over the faint dummy slots.
+        if (hsUi) noSystem()
     }
 
 
@@ -772,11 +779,23 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
 
     private fun drawHoveredInfo(infoPanel: InfoPanel) {
         val blueprint = getHoveredBlueprint() ?: return
-        return when (blueprint) {
-            is DroneBlueprint -> infoPanel.drawDrone(blueprint)
-            is AugmentBlueprint -> infoPanel.drawAugment(blueprint)
-            is AbstractWeaponBlueprint -> infoPanel.drawWeapon(blueprint)
-            else -> error("Cannot draw info panel for $blueprint")
+        // Touch: a weapon or drone in cargo tells how to equip it, in place of its own tip.
+        val inCargo = TouchMode.enabled && diagnosticHover == null && touchSelectedButton() in cargoButtons
+        infoPanel.tipOverride = when {
+            !inCargo -> null
+            blueprint is DroneBlueprint -> GameText.localised("tip_drone_drag")
+            blueprint is AbstractWeaponBlueprint -> GameText.localised("tip_weapon_drag")
+            else -> null
+        }
+        try {
+            when (blueprint) {
+                is DroneBlueprint -> infoPanel.drawDrone(blueprint)
+                is AugmentBlueprint -> infoPanel.drawAugment(blueprint)
+                is AbstractWeaponBlueprint -> infoPanel.drawWeapon(blueprint)
+                else -> error("Cannot draw info panel for $blueprint")
+            }
+        } finally {
+            infoPanel.tipOverride = null
         }
     }
 
@@ -1145,6 +1164,10 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
                 drawNativeSellBox(hoverActive)
                 return
             }
+            if (type == Type.TOO_MANY_CREW && !PlatformSpecific.INSTANCE.isTouchUi && !TouchMode.enabled) {
+                drawNativeCrewBox(hoverActive)
+                return
+            }
 
             g.pushTransform()
             g.translate(pos.x.f, pos.y.f)
@@ -1189,6 +1212,46 @@ class ShipEquipmentPanel(private val game: InGameState, val ship: Ship) {
                 priceFont.print(x + 214f, y + 90f + bodyHeight, it, textColour)
             }
         }
+
+        /**
+         * The crew manifest's over-capacity box (CrewManifest's constructor 0x4e9f30: DropBox::OnInit at (-275, 100),
+         * no sell flag, overcapacity_crew_title and overcapacity_crew_text, no gap and no second text) as DropBox::OnRender
+         * (0x4e8b30) draws it: dropbox_on art (select2 while lit) cut like the sell box's, row 32 stretched by 24 for a
+         * two-line title, row 64 by the body (DropBox::CalcHeight 0x4e8270: the text's height - 20); the title in
+         * (28,21,21), font 63, from y+12 or its two lines from y+10 and y+38; the text in font 52 centred from y+57 below
+         * the title, inside CrewManifest's translate to the window origin (half pixels round left of it).
+         */
+        private fun drawNativeCrewBox(hoverActive: Boolean) {
+            val img = game.getImg(if (hoverActive) "img/dropbox_select2.png" else "img/dropbox_on.png")
+            val x = pos.x - 7f
+            val y = pos.y - 7f
+            val w = img.width.f
+            val title = (container.byId["title"] as Label).text
+            val body = (container.byId["message"] as Label).text
+            val te = if ('\n' in title) 24f else 0f
+            val bodyHeight = (if (body.isEmpty()) 0 else body.count { it == '\n' } + 1) * 24f - 20f
+
+            img.draw(x, y, x + w, y + 32f, 0f, 0f, w, 32f)
+            img.draw(x, y + 32f, x + w, y + 33f + te, 0f, 32f, w, 33f)
+            img.draw(x, y + 33f + te, x + w, y + 64f + te, 0f, 33f, w, 64f)
+            img.draw(x, y + 64f + te, x + w, y + 65f + te + bodyHeight, 0f, 64f, w, 65f)
+            img.draw(x, y + 65f + te + bodyHeight, x + w, y + img.height + te + bodyHeight, 0f, 65f, w, img.height.f)
+
+            val frame = windowOffset.x.f
+            val titleColour = Colour(28, 21, 21)
+            val titleLines = title.split('\n', limit = 2)
+            if (titleLines.size == 2) {
+                titleFont.printCenter(x + w / 2f, y + 10f, titleLines[0], titleColour, frame)
+                titleFont.printCenter(x + w / 2f, y + 38f, titleLines[1], titleColour, frame)
+            } else {
+                titleFont.printCenter(x + w / 2f, y + 12f, title, titleColour, frame)
+            }
+            val textColour = if (hoverActive) Colour(255, 230, 94) else Constants.TEXT_BUTTON_NORMAL
+            bodyFont.printCenter(x + w / 2f, y + 57f + te, body, textColour, frame)
+        }
+
+        /** For diagnostics: the art's top-left corner (the widget sits 7 px inside its glow). */
+        internal val diagnosticArtOrigin: IPoint get() = ConstPoint(pos.x - 7, pos.y - 7)
 
         override fun click(button: Int) {
             // Clicking the sell box doesn't do anything

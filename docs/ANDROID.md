@@ -513,14 +513,17 @@ on.
   or not; the boarders' fist while they sabotage; the fire. A closed clone bay lifts them over its queue. The crew slot
   shows only without any of these. The hacking box's button is the launch button until the probe is out, then the plain
   pulse button; without drone parts the launch button carries the drones warning.
-- Buttons are tapped, as on the iPad: a button acts when the finger lifts, and only if it lifts on the button it went
-  down on. A finger slid off the button, or onto another one, taps nothing; other fingers do nothing. This holds on every
+- Buttons are tapped, as on the iPad: a button acts when the finger lifts on it, the one it went down on or another
+  (each button takes any finger's lift inside it); on the bare main menu also a finger that came down beside the
+  buttons. A finger slid off every button taps nothing; other fingers do nothing. This holds on every
   screen without touch controls of its own: the main menu, its confirmation and welcome box, the options (Close, the
   choices, the language list), the hangar and its ship list, the statistics, and in flight the open window's buttons,
   the event box's choices and scroll buttons, the pause menu and Game Over (`TouchRouter`, each screen's `liftTarget`).
   The finger shows the button lit while it is on it. Where a finger drags or slides instead (the volume bars, items in
   the equipment and sell tabs, crew boxes picked up in the crew tab, the map's beacons, the event box's scroll bar) it
-  is the mouse from its press. A tap's click goes to the screen as a whole click at the lift, so a tap that closes or
+  is the mouse from its press. A finger that came down elsewhere in the options and slides onto a volume bar takes the
+  bar there (`TouchRouter.Grabs`): the knob comes under it unless it is on the knob, and the choice it came from gets no
+  tap. A tap's click goes to the screen as a whole click at the lift, so a tap that closes or
   replaces a window or screen never taps what is under it. Two-step store buying, map and
   hangar as on the iPad. A mouse's left button acts on its press on these screens, as on the desktop.
 - Info boxes (`InfoStack`, `InfoPanel`): an item's description, its tip, the crew skills or a system's levels and the
@@ -566,6 +569,15 @@ on.
   in yellow (not the one to the ship's beacon) while "beacon paths" is on, the ship's own in green, and Hyperspace's
   every-connection view draws the rest in white. The ship's and the flagship's markers use the iPad's smaller art,
   placed where the desktop's 64 x 64 art has its ship: beside the beacon and level with it, so it flies along its circle.
+  The map sits at (136, 87) of the HUD block and opens with the ship's beacon picked (with fuel). The picked beacon's
+  text (the desktop's tooltip text) goes in a box at the map's bottom right (`TouchMapBox`: the `side_text` art), with
+  JUMP (or the last stand's WAIT) in the box's tab; no tooltip follows the finger. The target box's corners pulse in
+  and out once a second. A finger picks over the map's buttons too, and a finger lifted on a button taps it.
+- Sector map (`SectorMapWindow`): a finger picks the sector nearest it within 30 px on each of its moves (the name boxes
+  take no pick); a sector that is not next clears the selection. The picked sector's name goes in the same kind of box
+  under the map, with JUMP in its tab while a next sector is picked. The sectors' target boxes pulse like the beacon
+  map's: yellow on every next sector until one is picked, then green on the picked sector only (a far pick keeps the
+  yellow ones).
 - Art and text come from the player's `ftl.dat` (`img/ipad/...`, `*_ipad` ids). A mod that blanks the wrench icon
   (Multiverse) gets a labelled Options tab instead.
 - A Hyperspace system over eight levels (Multiverse's shields go to 16) keeps the height of eight in its box: the bars
@@ -609,7 +621,8 @@ on.
   iPad lines), unless the language translates `<name>` but not the touch line (`Translator.touchKey`). A script's pointers (`game/TouchPointers.kt`): a `Hyperspace.TutorialArrow` or
   `GL_DrawRectOutline` drawn by Lua HUD drawing over a desktop HUD element the touch HUD knows (crew boxes, top buttons,
   the player ship, the target box, the pieces above) is drawn at that element's touch place, an arrow's tip at most 10 px
-  from it, from the side where it covers least of the script's own text boxes; over anything else it keeps the fitted
+  from it, from the side where it covers least of the script's own text boxes (its drawing around a `WindowFrame`; other
+  drawing in the same render stage, such as Multiverse's add-on icon, does not move it); over anything else it keeps the fitted
   desktop layout. Lua drawing with a `WindowFrame` (a script's text boxes) keeps the fitted desktop layout and takes
   fingers only on what it drew. `Hyperspace.Mouse.position` and the Lua mouse events give the desktop point of what is
   under the finger (a window's point where the desktop places it), so a script's hover and click areas work.
@@ -704,7 +717,8 @@ on.
   zoom's limits, snap and two-finger taps; the point under a finger and what is copied; the renderer's mapping equal to
   the unzoomed one when off or at 1x; the minimap's place, sizes, map, bar, 1x and switch; cancels). On the emulator with
   gRPC fingers: `node tools/android-touch/zoom.mjs --serial <serial> --grpc <port> --out <dir> [--off]` ([TESTS.md](TESTS.md#android-multi-touch-on-the-emulator)).
-- Tutorial pointers: `TouchPointersTest` (an arrow's element, its place and side; an outline over one element or several;
+- Tutorial pointers: `TouchPointersTest` (an arrow's element, its place and side, moved off the desktop's side only by a
+  text box; an outline over one element or several;
   the `_TOUCH` / `_IPAD` rule; the touch layers' archives) and, on the emulator in Multiverse's tutorial,
   `node tools/android-touch/tutorial.mjs --serial <serial> --out <dir> [--fight] [--only lesson,lesson]`: starts each lesson with pointers through
   the debug console and checks every arrow's tip is within 10 px of its element's touch place and every outline on it

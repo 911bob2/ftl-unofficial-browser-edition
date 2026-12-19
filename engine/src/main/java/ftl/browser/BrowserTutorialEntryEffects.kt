@@ -39,7 +39,7 @@ class BrowserTutorialEntryEffects(private val adapter: BrowserTutorialAdapter) {
                 val room = game.player.rooms.singleOrNull { it.id == 9 } ?: error("Tutorial room 9 is missing")
                 // 0x004a1ef0 calls 0x0076cc20(room, 2): random cells are sampled
                 // with replacement, so two attempts can light the same cell.
-                repeat(minOf(2, room.cellCount)) { room.spawnFire() }
+                room.startFires(2)
             }
         }
         appliedSteps.add(stepId)

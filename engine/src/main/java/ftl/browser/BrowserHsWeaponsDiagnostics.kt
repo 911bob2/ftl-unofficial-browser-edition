@@ -131,6 +131,15 @@ object BrowserHsWeaponsDiagnostics {
         if (enemy.health <= 100) { enemy.health = enemy.maxHealth; restored++ }
     }
 
+    /** Takes ROCK_ARMOR (equipped or hidden) off [ship]. */
+    private fun withoutRockPlating(ship: Ship) {
+        val rock = xyz.znix.xftl.augments.AugmentBlueprint.ROCK_ARMOR
+        ship.augments.removeAll { it.name == rock }
+        ship.hs?.let { it.hiddenAugs.remove(rock); it.augListCache = null }
+        ship.cargoUpdated()
+        check(ship.getAugmentValueOrNull(rock) == null) { "${ship.type.name} keeps Rock Plating" }
+    }
+
     private fun step(state: InGameState, n: Int, until: () -> Boolean = { false }): Int {
         for (i in 0 until n) {
             state.enemy?.let { soften(it) }
@@ -262,8 +271,12 @@ assert(HSW.beam == 1 and HSW.beamDmg == 2 and HSW.hit == 2 and HSW.beamShip == 1
         // The player's LASER_BURST_1 hitting the enemy: DAMAGE_AREA and DAMAGE_AREA_HIT get these Damage fields,
         // forceHit 0 (Evasion NONE) and shipFriendlyFire true, and the hull after the hit is one lower (compared with a
         // recorded run of the original).
+        // ShipManager::DamageArea rolls Rock Plating before the hull loses anything, so a target with ROCK_ARMOR keeps its
+        // hull on a proc and the hull line would hang on the run's draws; the hit has to take the hull. The target
+        // goes without it.
         if (HS.luaActive) {
             val enemy = state.enemy!!
+            withoutRockPlating(enemy)
             soften(enemy); enemy.health = enemy.maxHealth
             val w = install(state, bp(state, "LASER_BURST_1"))
             aim(state, w, enemy.rooms.first { it.system != null })

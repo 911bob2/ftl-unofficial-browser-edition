@@ -26,7 +26,7 @@ MV's screen shake) keep the outer push.
 | SHIP_ENGINES | `HsThrusters.render` | Ship::RenderEngineAnimation | Ship, showEngines, alpha |
 | SHIP_STATUS | `PlayerShipUI` top bar + More Info button | ShipStatus::OnRender | - |
 | FTL_BUTTON | the jump button | FTLButton::OnRender | - |
-| CHOICE_BOX | `DialogueWindow` render | ChoiceBox::OnRender | ChoiceBox |
+| CHOICE_BOX | `DialogueWindow` render; the hangar's own box (`HsEventsLua.HangarIntroBox`) each hangar frame | ChoiceBox::OnRender (ShipBuilder's introScreen) | ChoiceBox |
 | LAYER_FRONT | `HsRenderEvents.layerFront` after the player ship, with the jump scene | SpaceManager::OnRenderAsteroids(1), jump zoom above zero | - |
 | SPACE_STATUS | `drawSpaceStatus` | SpaceStatus::OnRender | - |
 | MOUSE_CONTROL | `InGameState.renderMouseControl` | MouseControl::OnRender | - |
@@ -66,12 +66,12 @@ Frames each stage draws in, as in the original:
 | `HS-1.23.2 ` label (altMode) | HsOverlay | original frames |
 | `<hullNumbers>`, `<hullBars>`, `<playerHpColorFix>` | HsHullNumbers, PlayerShipUI, HostileShipUI | original frames |
 | More Info button, altMode options (applied at CommandGui::OnLoop), the info key (Right Alt) | HsMoreInfo, HsHotkeys | original frames (Hyperspace and Multiverse) |
-| `<thrusters>` in layout xml | HsThrusters | original frames (phase differs) |
+| `<thrusters>` in layout xml, in flight and on the hangar's ship | HsThrusters, HsHangarShip | original frames (phase differs); hangar: original frames |
 | `<colors><textButtons>`, `<systemDetails>` | HsColors and the TextButton call sites | original frames (jump, autofire, pause) |
 | `<eventButton>`, `<clearEventButton>` | HsEventButtons, PlayerShipUI.updateButtons | original frames (positions, jukebox and toggle clicks) |
 | event tooltips | HsEventTooltip, DialogueWindow | port only |
 | scrolling event box (bar, arrows, wheel) | HsScrollingChoiceBox, DialogueWindow | original frames |
-| `roomAnim` (anim, tileAnim, wallAnim; layers 0-4) | HsRoomAnims, Room, Ship, HsShipState | original frames |
+| `roomAnim` (anim, tileAnim, wallAnim; layers 0-4), in flight and on the hangar's ship | HsRoomAnims, Room, Ship, HsShipState, EditableShip | original frames; hangar: original frames |
 | enemy ship icons (`<shipIcons>`, augment icons), their tooltip left of the cursor | HsShipIcons, HostileShipUI, NativeTooltip | original frames |
 | `<bossShip>` enemies in the flagship box (CustomEvents.cpp boss_visual) | Ship.hsBossShip, HostileShipUI | original frames (ship pixel-exact) |
 | `<backgroundObject>` (layers, anims, hover/inactive, tooltips, click/anim actions, req, save) | HsBackgroundObjects | original frames |
@@ -97,6 +97,9 @@ Frames each stage draws in, as in the original:
 | GET_HAZARD_FLASH: a callback returning four numbers sets the flash alpha and colour on every environment (CommandGui::RenderStatic asks twice while it flashes) | AbstractEnvironment.renderOverlay, LuaAdaptersWP1.flashOpacity | original frames |
 | GET_BEACON_HAZARD: a string is the map's hazard line, any non-nil result the hazard ring | JumpWindow, LuaAdaptersWP1 | original frames |
 | removeHazards keeps planet and fleet, sets the backdrop to bg_dullstars (SetPulsarLevel), draws six values and swaps in a PLANET_POPULATED planet at (600, 247) without ASB or fleet | HsEventEffects, AbstractEnvironment.hsRemoveHazardsFrom | original frames, and a run without it |
+| Hangar: the boxes and headings after the ship (ShipBuilder::OnRender rewrite, CustomShipSelect.cpp 2929-2993; the original draws them before it); the system boxes in CreateSystemBoxes' list (CustomSystems.cpp 910: the subsystems after the clone bay, mind control and hacking, custom systems last) | HangarPresentation, SelectShipState | original frames (Lanius A); GameplayParityR34HsChecks |
+| `<hangarAnims>` drawn right after the hangar art (ShipBuilder::OnRender rewrite 2913-2926) | HangarPresentation | original frames (Multiverse) |
+| Hangar "New!" (font 12, 255,255,50) on a custom entry's quest, victory and victory-type icons once won (CAchievement::OnRender hook, ShipUnlocks.cpp 1480-1677; set by UnlockShip with isEvent 408-416 and SetVictoryAchievement 1215-1228 / 1278-1327, cleared by ResetFlags at a new run); the same mark on the stats screen's custom achievements (CustomScoreKeeper.cpp 589, 606; CustomAchievements.cpp 704) and the pause menu's ship, victory and quest icons (MenuScreen::OnRender); printed inside the icon's GL_Translate, so an odd width goes a pixel left of the screen-centred place | HsNewMark, HsShipUnlocks, HsHangarUi, BrowserStatisticsState, PauseWindow (HS branch) | original frames; GameplayParityR34HsChecks |
 
 `<changeBackground>` belongs to the event code (`AbstractEnvironment.hsChangeBackground`).
 

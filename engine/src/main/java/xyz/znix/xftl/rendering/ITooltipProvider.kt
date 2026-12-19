@@ -136,6 +136,13 @@ object NativeTooltip {
     /** MouseControl shows a tooltip once the hover has lasted this long. */
     const val DELAY = 0.15f
 
+    /**
+     * MouseControl::RenderTooltip (1.6.14 0x4e5ed0): the box 10 px lower while the mouse aims the hacking drone or mind
+     * control (iHacking, iMindControlling), a static one too; Hyperspace's rewrite (RedesignedTooltips.cpp) only moves
+     * the box under the mouse. Set by the game around the frame's tooltip.
+     */
+    @JvmField var aimDrop = 0
+
     /** The body's font: 10 in Japanese, else 12 (the same glyphs there, two pixels less leading). */
     private fun bodyFontId() = if (xyz.znix.xftl.Languages.current == "ja") 10 else 12
 
@@ -169,7 +176,7 @@ object NativeTooltip {
         // Edges are tested against the mouse, then the box is moved.
         val hs = xyz.znix.xftl.hs.HS.active
         var x = anchorX
-        var y = anchorY
+        var y = anchorY + if (staticPos && hs) 0 else aimDrop
         if (!staticPos && mouseY + height > 670) {
             x += 16
             y -= mouseY + height - 670

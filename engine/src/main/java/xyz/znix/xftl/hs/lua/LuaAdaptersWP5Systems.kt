@@ -125,7 +125,8 @@ object LuaAdaptersWP5Systems {
     private fun lockCount(s: AbstractSystem) = HsSystemsLua.lockCount(s)
 
     /** ShipSystem::iHackEffect as HsSystemsLua answers it. */
-    private fun hackEffect(s: AbstractSystem): Int =
+    @JvmStatic
+    internal fun hackEffect(s: AbstractSystem): Int =
         if (s.hsHackLevel > 0) s.hsHackLevel else if (s.hackedBy == null) 0 else if (s.isHackActive) 2 else 1
 
     /** ShipSystem::bUnderAttack: a hacking drone is attached (SaveState pairs it with iHackEffect), or a script's value. */
@@ -256,7 +257,8 @@ object LuaAdaptersWP5Systems {
         if (f >= 100f) {
             s.hsSetDamageProgress(0f)
             val was = s.broken
-            s.addDamage(1)
+            // AddDamage inline (1.6.14 0x63d990): the power is cut at the next ship loop, as a Lua AddDamage's
+            s.addDamage(1, false)
             state.bExploded = !was && s.broken
             result = true
         } else s.hsSetDamageProgress(f / 100f)
@@ -293,8 +295,12 @@ object LuaAdaptersWP5Systems {
         s.powerStateChanged()
     }
 
-    /** ShipSystem::Ioned(num) (1.6.9 0x614ec0): true while locked (or pulsed) if num bars still fit, or none are on. */
-    private fun ioned(s: AbstractSystem, num: Int): Boolean {
+    /**
+     * ShipSystem::Ioned(num) (1.6.9 0x614ec0, 1.6.14 0x63abb0): true while locked (or pulsed) if num bars still fit,
+     * or none are on. Also the boarders' room ranking's (IntruderCrewAI).
+     */
+    @JvmStatic
+    internal fun ioned(s: AbstractSystem, num: Int): Boolean {
         val lock = lockCount(s)
         if (!(lock > 0 || lock == -1) && hackEffect(s) <= 1) return false
         val m = maxPower(s)
@@ -302,8 +308,14 @@ object LuaAdaptersWP5Systems {
         return num <= free || m <= free
     }
 
-    /** ShipSystem::IncreasePower(amount, force) (1.6.9 0x617280). */
-    private fun increasePower(s: AbstractSystem, amount: Int, force: Boolean): Boolean {
+    /**
+     * ShipSystem::IncreasePower(amount, force) (1.6.14 0x63d650, 1.6.9 0x617280): nothing while locked, hacked
+     * (iHackEffect above 1) or not needing power; else the system's ForceIncreasePower ([forceIncrease]), and a success
+     * with force makes the power the player's (lastUserPower = iBonusPower + powerState.first + iBatteryPower).
+     * Hyperspace's own code calls it too ([xyz.znix.xftl.hs.ship.HsShips.enemyCreated]).
+     */
+    @JvmStatic
+    internal fun increasePower(s: AbstractSystem, amount: Int, force: Boolean): Boolean {
         val lock = lockCount(s)
         if (lock == -1 || lock > 0) return false
         if (hackEffect(s) >= 2 || !st(s).bNeedsPower) return false
@@ -311,11 +323,40 @@ object LuaAdaptersWP5Systems {
         return forceIncrease(m, amount, force)
     }
 
-    /** ShipSystem::ForceIncreasePower(amount): all [amount] bars or none, within GetMaxPower. */
+    /**
+     * ShipSystem::ForceIncreasePower(amount), vtable +0x88: IncreasePower and CheckForRepower1 call it, and so does Lua,
+     * through the vtable (in Hyperspace the weapons' ForceIncreasePower(1) powers a
+     * 2-bar weapon). The default (1.6.14 0x63aa80, 1.6.9 0x614da0) takes [amount] bars, all or none, under GetMaxPower.
+     * Three systems have their own (1.6.14 vtables 0x90cd04, 0x90b028, 0x909f5c; 1.6.9 0x8bef50, 0x8bd2c8, 0x8bc1fc),
+     * none of which reads [amount]:
+     * - Shields (1.6.14 0x630940, 1.6.9 0x60afb0): a whole step, 2 bars from an even total (GetEffectivePower) and 1 from
+     *   an odd one, if it fits under GetMaxPower, all or none (PowerManager::IncreasePower 0x647760);
+     * - WeaponSystem: Hyperspace's rewrite ([LuaAdaptersArmament.forceIncreasePower]), the first unpowered weapon;
+     * - DroneSystem (1.6.14 0x637f30, 1.6.9 0x6122e0): the first unpowered drone that can be powered, launched if it
+     *   is not out.
+     * As in the original for shields, weapons and drones.
+     */
     private fun forceIncrease(m: MainSystem, amount: Int, user: Boolean): Boolean {
-        if (power(m) + amount + bonus(m) + battery(m) > maxPower(m)) return false
-        if (amount <= 0) return true
-        return m.hsSetPower(m.powerSelected + amount, user)
+        val ok = when (m) {
+            is Shields -> {
+                val total = power(m) + bonus(m) + battery(m)
+                val step = if (total % 2 == 0) 2 else 1
+                if (maxPower(m) - total < step) return false
+                return m.hsSetPower(m.powerSelected + step, user)
+            }
+            is Weapons -> LuaAdaptersArmament.forceIncreasePower(m)
+            is Drones -> m.drones.indices.any { slot ->
+                val info = m.drones[slot]
+                info != null && info.instance?.isPowered != true && m.setDronePower(slot, true)
+            }
+            else -> {
+                if (power(m) + amount + bonus(m) + battery(m) > maxPower(m)) return false
+                if (amount <= 0) return true
+                return m.hsSetPower(m.powerSelected + amount, user)
+            }
+        }
+        if (ok && user) m.targetPower = m.powerSelected
+        return ok
     }
 
     /** ShipSystem::DecreasePower(force) (1.6.9 0x6173e0): one bar off (PowerManager::DecreasePower). */
@@ -602,8 +643,9 @@ object LuaAdaptersWP5Systems {
             val id = arg.int(1); val level = arg.int(2); val tooltip = arg.bool(3)
             ret.str(LuaShipEvents.levelDescription(id, level, tooltip) { levelDescription(id, level, tooltip) })
         })
-        // Shields' own overrides of the base methods
+        // Shields' own overrides of the base methods; DroneSystem's ForceIncreasePower is the same virtual call
         LuaReg.methods[A.M_ShipSystem_ForceIncreasePower]?.let { LuaReg.method(A.M_Shields_ForceIncreasePower, it) }
+        LuaReg.methods[A.M_ShipSystem_ForceIncreasePower]?.let { LuaReg.method(A.M_DroneSystem_ForceIncreasePower, it) }
         LuaReg.methods[A.M_ShipSystem_ForceDecreasePower]?.let { LuaReg.method(A.M_Shields_ForceDecreasePower, it) }
     }
 

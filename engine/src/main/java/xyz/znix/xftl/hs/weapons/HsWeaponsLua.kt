@@ -2,6 +2,7 @@
 // src/game/Gameplay/CustomWeapons.cpp, lua/InternalEvents.cpp (event arguments and results)
 package xyz.znix.xftl.hs.weapons
 
+import xyz.znix.xftl.hs.crew.HsCrewRoomDamage
 import xyz.znix.xftl.Ship
 import xyz.znix.xftl.hs.HS
 import xyz.znix.xftl.hs.lua.*
@@ -310,7 +311,8 @@ object HsWeaponsLua {
 
     /**
      * DAMAGE_AREA(ship, projectile, location, damage, forceHit ? HIT : NONE, shipFriendlyFire) before
-     * ShipManager::DamageArea: the Evasion a callback returned (0 NONE, 1 HIT, 2 MISS), or-ed with [PREEMPTED].
+     * ShipManager::DamageArea: the Evasion a callback returned (0 NONE, 1 HIT, 2 MISS), or-ed with [PREEMPTED]. The
+     * shipFriendlyFire the callbacks leave becomes [HsCrewRoomDamage.shipFriendlyFire] (CustomDamage.cpp).
      */
     @JvmStatic
     fun damageAreaEvent(ship: Ship, proj: Any?, location: IPoint, damage: Damage, forceHit: Boolean): Int {
@@ -321,23 +323,25 @@ object HsWeaponsLua {
         pushPoint(location)
         ret.obj(damage, A.T_Damage)
         LuaJs.pushinteger(initial.toDouble())
-        LuaJs.pushboolean(true)
+        LuaJs.pushboolean(HsCrewRoomDamage.shipFriendlyFire)
         val preempt = LuaJs.fireChain(A.EV_DAMAGE_AREA, 6, 2)
         val force = if (LuaJs.isinteger(-2)) LuaJs.tointeger(-2).toInt() else 0
+        HsCrewRoomDamage.shipFriendlyFire = LuaJs.toboolean(-1)
         LuaJs.pop(6)
         return (force and 3) or (if (preempt) PREEMPTED else 0)
     }
 
-    /** ShipManager::DamageArea after a hit: DAMAGE_AREA_HIT(ship, projectile, location, damage, shipFriendlyFire);
-     * true when a callback pre-empted (HS then reports a miss). */
+    /** ShipManager::DamageArea after a hit: DAMAGE_AREA_HIT(ship, projectile, location, damage, shipFriendlyFire), with
+     * the shipFriendlyFire DAMAGE_AREA left; true when a callback pre-empted (HS then reports a miss). */
     @JvmStatic
-    fun damageAreaHit(ship: Ship, proj: Any?, location: IPoint, damage: Damage): Boolean {
+    @JvmOverloads
+    fun damageAreaHit(ship: Ship, proj: Any?, location: IPoint, damage: Damage, shipFriendlyFire: Boolean = true): Boolean {
         if (!HsLua.hasInt[A.EV_DAMAGE_AREA_HIT]) return false
         ret.obj(ship, A.T_ShipManager)
         ret.obj(proj, A.T_Projectile)
         pushPoint(location)
         ret.obj(damage, A.T_Damage)
-        LuaJs.pushboolean(true)
+        LuaJs.pushboolean(shipFriendlyFire)
         val preempt = LuaJs.fireChain(A.EV_DAMAGE_AREA_HIT, 5, 0)
         LuaJs.pop(5)
         return preempt
@@ -416,7 +420,16 @@ object HsWeaponsLua {
     /** ProjectileFactory constructor, after super: CONSTRUCT_PROJECTILE_FACTORY(weapon). */
     @JvmStatic
     fun constructFactory(weapon: AbstractWeaponInstance) {
-        if (!HsLua.hasInt[A.EV_CONSTRUCT_PROJECTILE_FACTORY]) return
+        if (!HsLua.hasInt[A.EV_CONSTRUCT_PROJECTILE_FACTORY] || xyz.znix.xftl.hs.ship.HsHangarShip.quiet) return
+        // made while the ship's systems are made (an artillery's weapon): after its system's CONSTRUCT_SHIP_SYSTEM
+        if (xyz.znix.xftl.hs.systems.HsSystemState.holdFactory(weapon)) return
+        fireFactory(weapon)
+    }
+
+    /** CONSTRUCT_PROJECTILE_FACTORY(weapon). */
+    @JvmStatic
+    fun fireFactory(weapon: AbstractWeaponInstance) {
+        if (!HsLua.hasInt[A.EV_CONSTRUCT_PROJECTILE_FACTORY] || xyz.znix.xftl.hs.ship.HsHangarShip.quiet) return
         ret.obj(weapon, A.T_ProjectileFactory)
         LuaJs.fire(A.EV_CONSTRUCT_PROJECTILE_FACTORY, 1, 0)
         LuaJs.pop(1)
@@ -500,35 +513,11 @@ object HsWeaponsLua {
     // ------------------------------------------------------------------ script damage
 
     /**
-     * `ShipManager:DamageArea(location, damage, forceHit)` from a script: the room at [location] (ship space) takes
-     * [damage]; without [forceHit] the ship's dodge is rolled first. Fires DAMAGE_AREA / DAMAGE_AREA_HIT with the
-     * current projectile, as HS's hook does for every call.
+     * `ShipManager:DamageArea(location, damage, forceHit)` from a script: Hyperspace's DamageArea with its hooks
+     * ([HsCrewRoomDamage.damageArea]): DAMAGE_AREA / DAMAGE_AREA_HIT with the current projectile, the room's hull
+     * resist, the dodge without [forceHit], then the room at [location] (ship space) takes [damage].
      */
     @JvmStatic
-    fun scriptDamageArea(ship: Ship, location: IPoint, damage: Damage, forceHit: Boolean): Boolean {
-        // The same order as a projectile's hit (AbstractWeaponProjectile.hsDamageArea, native 0x4a6100).
-        val proj = HsDamage.currentProjectile
-        val jumping = ship.browserJumping
-        val event = damageAreaEvent(ship, proj, location, damage, forceHit)
-        val evasion = event and 3
-        if (event and PREEMPTED != 0) return when (evasion) { 1 -> true; 2 -> false; else -> ship.pickMissed(0, false) }
-        if (evasion == 2) {
-            if (!jumping) ship.showDamageTextAt(location, "text_miss", xyz.znix.xftl.rendering.Colour.white)
-            return false
-        }
-        val force = evasion == 1
-        val room: Room = ship.rooms.firstOrNull { it.containsShipSpace(location) } ?: return false
-        // CustomShips.cpp DamageArea: the room's hull resist (BeamDamageRules.hsHullResist) on the by-value copy.
-        var dmg = damage
-        val resist = damage.hullDamage > 0 && damage.copy().let { c -> xyz.znix.xftl.weapons.BeamDamageRules.hsHullResist(room, c).also { if (it) dmg = c } }
-        if ((jumping || !force) && ship.pickMissed(0, false)) {
-            if (!jumping) ship.showDamageTextAt(location, "text_miss", xyz.znix.xftl.rendering.Colour.white)
-            return false
-        }
-        ship.damage(room, dmg, location)
-        HsDamage.areaHit(ship, room, location, HsDamage.current?.sourceShipId ?: -1)
-        val hit = !damageAreaHit(ship, proj, location, dmg)
-        if (resist && hit) ship.showDamageTextAt(room.pixelCentre, "text_resist", xyz.znix.xftl.rendering.Colour.white)
-        return hit
-    }
+    fun scriptDamageArea(ship: Ship, location: IPoint, damage: Damage, forceHit: Boolean): Boolean =
+        HsCrewRoomDamage.damageArea(ship, location, damage, forceHit)
 }

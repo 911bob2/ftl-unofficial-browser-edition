@@ -56,7 +56,7 @@ object ConsoleRegistry {
         Spec("DAMAGESYS", "<system>", "Break a player system completely", group = Groups.SHIP, examples = listOf("DAMAGESYS shields")),
         hs("REMOVESYS", "<system>", "Remove a player system", group = Groups.SHIP, examples = listOf("REMOVESYS cloaking")),
         Spec("DEBUG", "", "Does nothing (Hyperspace keeps the word)", group = Groups.MOD),
-        Spec("SHIP", "ALL|<ship>", "SHIP ALL: unlock every ship and layout for good (profile); SHIP <ship>: one original layout by its blueprint name, as written (PLAYER_SHIP_HARD, _2 for B, _3 for C), with its popup", group = Groups.PROFILE, examples = listOf("SHIP ALL", "SHIP PLAYER_SHIP_HARD_2")),
+        Spec("SHIP", "ALL|<ship>", "SHIP ALL: unlock every ship and layout for good (profile); SHIP <ship>: an original ship by its blueprint name, as written (PLAYER_SHIP_CIRCLE; with _2 or _3 the original still unlocks layout A), with its popup", group = Groups.PROFILE, examples = listOf("SHIP ALL", "SHIP PLAYER_SHIP_CIRCLE")),
         hs("SHIP_CUSTOM", "<ship>", "Unlock a mod ship for good (profile)", group = Groups.PROFILE),
         hs("SHIP_CUSTOM_LOCK", "<ship>", "Lock a mod ship again (profile)", group = Groups.PROFILE),
         Spec("FLEET", "<n>", "Rebel fleet: n > 0 advances twice as fast for n jumps, n < 0 stops it for -n jumps", group = Groups.WORLD, examples = listOf("FLEET 3", "FLEET -2")),

@@ -33,6 +33,13 @@ object VanillaSaveApplier {
             // a visited location's spaceImage goes back through SwitchBackground)
             if (xyz.znix.xftl.hs.HS.active && beacon.visited && game.eventManager.hasImageList(vb.spaceImage))
                 beacon.hsSpaceImage = vb.spaceImage
+            // StarMap::LoadGame (1.6.14 0x5fb9a0) keeps a visited Location's backdrop and planet (their image paths,
+            // "NONE" for none, and the planet's x, y and rotation), and arriving there shows that scene again: in
+            // native 1.6.14 a run's start beacon shows the saved stars/planet_red.png, not a new pick.
+            if (beacon.visited && beacon.hsSpaceImage == null) savedScene(game, vb)?.let { scene ->
+                beacon.scene = scene
+                beacon.hsSceneFrom(game, scene)
+            }
             if (vb.fleetPresence > 0) {
                 beacon.isOvertaken = true
             }
@@ -71,6 +78,30 @@ object VanillaSaveApplier {
             if (game.eventManager.getOrNull(questName) != null)
                 game.addDelayedQuest(questName)
         }
+    }
+
+    /**
+     * A visited Location's scene from the save: the backdrop and planet by path (under img/; "NONE" or empty: none),
+     * the planet at the saved place, drawn at its texture's size (as SwitchPlanet does) and turned for a rotation
+     * of 90 to 270 degrees. Null when the save names neither, or an image the data lacks.
+     */
+    private fun savedScene(game: InGameState, vb: VanillaSaveData.VanillaBeacon): xyz.znix.xftl.environment.BeaconScene? {
+        fun path(p: String) = p.takeUnless { it.isEmpty() || it == "NONE" }?.let { if (it.startsWith("img/")) it else "img/$it" }
+        val back = path(vb.spaceImage)
+        val planet = path(vb.planetImage)
+        if (back == null && planet == null) return null
+        val scene = xyz.znix.xftl.environment.BeaconScene()
+        scene.backdrop = back
+        if (planet != null) {
+            val img = runCatching { game.getImg(planet) }.getOrNull() ?: return null
+            scene.planet = planet
+            scene.planetW = img.width
+            scene.planetH = img.height
+            scene.planetX = vb.planetX
+            scene.planetY = vb.planetY
+            scene.planetTurned = ((vb.planetRot % 360) + 360) % 360 in 90 until 270
+        }
+        return scene
     }
 
     private fun buildStore(store: VanillaSaveData.VanillaStore, game: InGameState): xyz.znix.xftl.game.StoreData {

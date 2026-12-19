@@ -333,7 +333,9 @@ internal object GameplayParityFixCrewChecks {
 
             val hits = ArrayList<Char>()
             for (i in 1..(60f / DT).toInt()) {
-                shooter.update(DT); a.update(DT); b.update(DT)
+                // The ship's crew loop: every crew member's loop, then the pass that draws the shooter's next target
+                // (ShipManager::UpdateCrewMembers 0x4aa670)
+                ship.updateCrew(DT)
                 for (shot in ship.crewShots.toList()) if (!shot.update(DT)) ship.crewShots.remove(shot)
                 if (a.health < a.maxHealth) { hits += 'a'; a.health = a.maxHealth }
                 if (b.health < b.maxHealth) { hits += 'b'; b.health = b.maxHealth }
@@ -364,7 +366,7 @@ internal object GameplayParityFixCrewChecks {
         near.stun(600f); farOne.stun(600f)
         var punches = 0
         for (i in 1..(20f / DT).toInt()) {
-            puncher.update(DT); near.update(DT); farOne.update(DT)
+            ship.updateCrew(DT)
             for (shot in ship.crewShots.toList()) if (!shot.update(DT)) ship.crewShots.remove(shot)
             if (near.health < near.maxHealth) { punches++; near.health = near.maxHealth }
             check(farOne.health == farOne.maxHealth) { "A punching crew member hit the crew member across the room" }
@@ -435,7 +437,8 @@ internal object GameplayParityFixCrewChecks {
             spot.updateCrewInRoom(); enemy.updateCrewReservedSlots()
             check(spot.crew.contains(boarder) && spot.crew.contains(defender)) { "Set-up: the two are not in one room" }
             val health = defender.health
-            repeat(60) { boarder.update(DT); defender.update(DT) }
+            // The enemy's crew loop: with its hostile flag clear it gives neither of them a target
+            repeat(60) { enemy.updateCrew(DT) }
             check(boarder.currentAction != AbstractCrew.Action.FIGHTING && defender.currentAction != AbstractCrew.Action.FIGHTING &&
                 defender.health == health) { "Crew fight aboard a ship that is not hostile (${boarder.currentAction}, ${defender.currentAction})" }
         }

@@ -497,15 +497,19 @@ class Teleporter(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         offset: IPoint,
         val isSend: Boolean,
         val images: ButtonImageSet,
-        val superShieldWarning: WarningFlasher
+        override val superShieldWarning: WarningFlasher
     ) :
-        Button(ship.sys, base + offset, ConstPoint(20, 20)) {
+        Button(ship.sys, base + offset, ConstPoint(20, 20)), xyz.znix.xftl.game.TouchShieldWarning {
 
         override val disabled: Boolean
             get() = when {
                 isSend -> !isSendAvailable
                 else -> !isReceiveAvailable
             }
+
+        // TeleportBox's buttons (10, 10) and (10, 33) 20 x 20 from its corner, taken strictly inside
+        // (GenericButton::MouseMove 0x58dd90).
+        override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, 0, 0, 20, 20)
 
         override fun draw(g: Graphics) {
             val img = when {
@@ -540,7 +544,7 @@ class Teleporter(blueprint: SystemBlueprint) : MainSystem(blueprint) {
                 return
 
             if (enemyShip.superShield > 0 && !ship.hasAugment(AugmentBlueprint.ZOLTAN_BYPASS)) {
-                superShieldWarning.startFor(3.5f)
+                superShieldWarning.startFor(WarningFlasher.SUPER_SHIELD_WARNING_TIME)
                 return
             }
 
@@ -557,10 +561,10 @@ class Teleporter(blueprint: SystemBlueprint) : MainSystem(blueprint) {
         override val makesHoverNoise: Boolean get() = false
 
         // Put this here so there's only one copy of it.
-        val superShieldWarning = WarningFlasher(
-            game, powerPos + ConstPoint(17, -59),
-            "warning_super_shield_teleporter",
-            false, colour = GlowColour.WHITE
+        val superShieldWarning = WarningFlasher.atNative(
+            // TeleportBox's constructor (1.6.14 0x4df170): (0, -74) from the base picture's corner, centred, flashing
+            game, powerPos.x + 22 - BASE_GLOW, powerPos.y - 49 - BASE_GLOW - 74,
+            "warning_super_shield_teleporter", false, GlowColour.WHITE, true
         )
 
         override fun draw(g: Graphics) {
@@ -717,7 +721,7 @@ class Teleporter(blueprint: SystemBlueprint) : MainSystem(blueprint) {
     }
 
     /** ShipSystem::iHackEffect >= 2 && bUnderAttack, with the teleporterHackFix option. */
-    private val hsHackFix: Boolean get() = xyz.znix.xftl.hs.HS.config?.teleporterHackFix == true && isHackActive
+    internal val hsHackFix: Boolean get() = xyz.znix.xftl.hs.HS.config?.teleporterHackFix == true && isHackActive
 
 
     /** The engine's commanded teleport under Hyperspace's GetTeleportCommand / InitiateTeleport rules. */

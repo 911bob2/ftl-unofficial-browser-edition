@@ -216,20 +216,27 @@ object HsWeapons {
     /**
      * WeaponBlueprint::RenderIcon with `<iconReplace>` / `<iconScale>`: both hooks have priority 0 and iconScale
      * is registered after iconReplace, so it is the outer one: the scale (GL_Scale around the icon centre) applies
-     * to the replacement too. The replacement is frame 0 of the named animation, centred.
+     * to the replacement too. The replacement is frame 0 of the named animation, centred. [cx], [cy] is the origin
+     * RenderIcon is called at; the launcher reaches ceil(h/2) left and floor(w/2) up of it once turned.
      */
     @JvmStatic
     fun drawIcon(bp: AbstractWeaponBlueprint, def: HsWeaponDef, game: xyz.znix.xftl.game.InGameState,
+                 launcher: xyz.znix.xftl.rendering.Image, g: xyz.znix.xftl.rendering.Graphics, cx: Float, cy: Float) =
+        drawIcon(bp, def, game.animations, game::getImg, launcher, g, cx, cy)
+
+    @JvmStatic
+    fun drawIcon(bp: AbstractWeaponBlueprint, def: HsWeaponDef, animations: xyz.znix.xftl.Animations,
+                 getImg: (String) -> xyz.znix.xftl.rendering.Image,
                  launcher: xyz.znix.xftl.rendering.Image, g: xyz.znix.xftl.rendering.Graphics, cx: Float, cy: Float) {
-        val replace = if (def.iconReplace.isNotEmpty()) game.animations.getOrNull(def.iconReplace) else null
+        val replace = if (def.iconReplace.isNotEmpty()) animations.getOrNull(def.iconReplace) else null
         g.pushTransform()
         g.translate(cx, cy)
         if (def.iconScale != 1f) g.scale(def.iconScale, def.iconScale)
         if (replace != null) {
-            val img = replace.spriteAt(game, 0)
+            val img = replace.sheet.getSprite(getImg(replace.sheet.sheetPath), replace.x, replace.y)
             img.draw(-(img.width / 2).toFloat(), -(img.height / 2).toFloat())
         } else {
-            bp.drawLauncherRotated(launcher, g, -launcher.height / 2f, -launcher.width / 2f)
+            bp.drawLauncherRotated(launcher, g, -(launcher.height - launcher.height / 2).toFloat(), -(launcher.width / 2).toFloat())
         }
         g.popTransform()
     }

@@ -158,6 +158,25 @@ class WeaponPowerManager(
     }
 
     /**
+     * The step of WeaponSystem::OnLoop's bonus pass (0x637190 calls 0x6363a0) that powers an item which is off when its
+     * share of the bonus bars covers its whole cost, always so for a 0-power weapon (PowerWeapon 0x636230 with the force
+     * flag). [powerStateChanged] does this with the rest of the pass; this alone takes no bars and changes no other item.
+     */
+    fun powerCoveredItems() {
+        forcedPower.fill(0)
+        var remainingForcedPower = system.forcedPower
+        for (slot in forcedPower.indices) {
+            if (!items.hasItem(slot))
+                continue
+            val powerDraw = items.getItemPowerDraw(slot)
+            forcedPower[slot] = remainingForcedPower.coerceAtMost(powerDraw)
+            remainingForcedPower -= forcedPower[slot]
+            if (forcedPower[slot] == powerDraw && !items.isItemPowered(slot))
+                items.setItemPowered(slot, true)
+        }
+    }
+
+    /**
      * WeaponSystem::OnLoop (0x637190): the weapons queued by [powerStateChanged]
      * get exactly one chance to power on again - unless the system is locked
      * by then - and the queue is emptied either way.

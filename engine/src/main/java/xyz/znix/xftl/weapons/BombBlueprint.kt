@@ -53,9 +53,6 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
         override var hsFiredOnce: Boolean = false
         private var hsFireShot = false
         private var hsStartPending = false
-        /** ProjectileFactory::currentEntryAngle (degrees, random32() % 360 at Fire); a bomb teleports, so only Lua reads it. */
-        internal var hsEntryAngle = 0f
-
         private var firingAnimationTimer: Float = 0f
         private var target: Room? = null
         private var hasFired = false
@@ -64,6 +61,10 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
         private val artilleryRooms = ArrayList<Room>()
 
         override val isFiring: Boolean get() = target != null
+
+        /** ProjectileFactory::QueuedShots: the bomb not out yet (Hyperspace: its queued projectiles). */
+        override val browserQueuedShots: Boolean
+            get() = if (xyz.znix.xftl.hs.HS.active) hsQueue.isNotEmpty() else (target != null && !hasFired) || artilleryRooms.isNotEmpty()
         override val canTargetOwnShip: Boolean get() = true
 
         // Hyperspace <fireTime> (WeaponAnimation::SetFireTime, every non-beam weapon).
@@ -78,7 +79,7 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
         override fun render(g: Graphics) {
             if (target != null) {
                 val frame = animation.spriteAt(ship.sys, fireAnimationFrame)
-                frame.draw()
+                frame.draw(0f, 0f, launcherAlpha)
             } else {
                 super.render(g)
             }
@@ -185,6 +186,7 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
 
         override fun fire(targetSource: () -> Room) {
             fire()
+            browserVolleyLeaves(maxOf(1, hsNumShots))
             val target = targetSource()
             this.target = target
 
@@ -192,7 +194,6 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
                 // ProjectileFactory::Update (HS rewrite): the bomb is constructed now and plays its launch sound;
                 // GetProjectile drains the cloak at the fire frame.
                 hsQueue.clear()
-                hsEntryAngle = (xyz.znix.xftl.hs.weapons.HsWeapons.r32() % 360).toFloat()
                 hsQueue += makeBomb(ship, target, ship.hasAugment(xyz.znix.xftl.augments.AugmentBlueprint.ZOLTAN_BYPASS),
                     bombFireLocation())
                 type.launchSounds?.get()?.play()
@@ -217,19 +218,24 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             stopFiring()
         }
 
+        /** ArtillerySystem::OnLoop's distinct points, one a shot (also on a frame of a volley still leaving). */
+        internal fun artilleryPoints(possibleTargets: List<Room>): List<Room> =
+            xyz.znix.xftl.ai.ShipAI.aimPoints(maxOf(1, hsNumShots), possibleTargets.size, false) { ftl.browser.BrowserRandom.pick(possibleTargets) }
+
         /** Hyperspace super barrage (CustomBoss.cpp): a bomb at [target] at once, no charge or missile used. */
         fun fireBarrage(target: Room): AbstractProjectile = doBombFire(target)
 
         /**
-         * An artillery bomb volley: all its bombs are built when the artillery fires, each aimed at its own room while
-         * rooms last, and leave one per firing animation.
+         * An artillery bomb volley: all its bombs are built when the artillery fires, each aimed at its own room
+         * (ArtillerySystem::OnLoop's distinct GetRandomTargettingPoint picks, as for lasers and missiles; [aimed]:
+         * Hyperspace's targetable artillery, at the player's aim), and leave one per firing animation.
          */
-        fun fireFromArtillery(possibleTargets: List<Room>, origin: xyz.znix.xftl.math.IPoint) {
-            val remaining = ArrayList(possibleTargets)
-            val rooms = List(maxOf(1, hsNumShots)) {
-                if (remaining.isEmpty()) remaining += possibleTargets
-                remaining.removeAt(ftl.browser.BrowserRandom.nextInt(remaining.size))
-            }
+        fun fireFromArtillery(possibleTargets: List<Room>, origin: xyz.znix.xftl.math.IPoint, aimed: Boolean = false) {
+            val count = maxOf(1, hsNumShots)
+            val picked = if (aimed) possibleTargets else artilleryPoints(possibleTargets)
+            val rooms = List(count) { picked[it % picked.size] }
+            // ArtillerySystem::OnLoop's ProjectileFactory::Fire, after the picks (the player's aim drew at the click)
+            if (!aimed) aimDraw()
             fire()
             target = rooms[0]
             type.launchSounds?.get()?.play()
@@ -237,7 +243,6 @@ class BombBlueprint(xml: Element) : AbstractWeaponBlueprint(xml) {
             if (xyz.znix.xftl.hs.HS.active) {
                 val bypass = ship.hasAugment(xyz.znix.xftl.augments.AugmentBlueprint.ZOLTAN_BYPASS)
                 hsQueue.clear()
-                hsEntryAngle = (xyz.znix.xftl.hs.weapons.HsWeapons.r32() % 360).toFloat()
                 for (room in rooms.asReversed()) hsQueue += makeBomb(ship, room, bypass, origin)
                 hsStartPending = true
                 hsSpendMissiles()

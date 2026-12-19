@@ -103,29 +103,57 @@ object TouchPointers {
         frame = ArrayList()
     }
 
-    /** A Lua piece starts drawing under [g]'s transform, placed at HUD = desk * [s] + ([ox], [oy]). */
-    fun enterPiece(g: Graphics, s: Float, ox: Float, oy: Float, parts: List<FloatArray> = emptyList()) {
-        pieceParts = parts.map { r -> floatArrayOf(r[0] * s + ox, r[1] * s + oy, r[2] * s + ox, r[3] * s + oy) }
+    /**
+     * A Lua piece starts drawing under [g]'s transform, placed at HUD = desk * [s] + ([ox], [oy]); [parts] and [panels] are
+     * what it drew in its last frame (desktop): the places of its drawing and its window frames ([textBoxes]).
+     */
+    fun enterPiece(g: Graphics, s: Float, ox: Float, oy: Float, parts: List<FloatArray> = emptyList(),
+                   panels: List<FloatArray> = emptyList()) {
+        pieceParts = textBoxes(parts, panels).map { r -> floatArrayOf(r[0] * s + ox, r[1] * s + oy, r[2] * s + ox, r[3] * s + oy) }
         base = g.copyTransform()
         drewPanel = false
+        panelsNow = ArrayList()
         pieceS = s
         pieceOx = ox
         pieceOy = oy
     }
 
-    /** The Lua piece is done; true when it drew a window frame ([panel]). */
+    /** The Lua piece is done; true when it drew a window frame ([panel]), whose places are then in [piecePanels]. */
     fun leavePiece(): Boolean {
         base = null
+        piecePanels = panelsNow
         return drewPanel.also { drewPanel = false }
     }
 
     private var drewPanel = false
+    private var panelsNow = ArrayList<FloatArray>()
 
-    /** A script drew a Hyperspace.WindowFrame: inside a Lua piece, a panel or text box of its own. */
+    /** The window frames the last Lua piece drew (desktop x0, y0, x1, y1), read after [leavePiece]. */
     @JvmStatic
-    fun panel() {
-        if (base != null) drewPanel = true
+    var piecePanels: List<FloatArray> = emptyList()
+        private set
+
+    /**
+     * A script drew a Hyperspace.WindowFrame at ([x], [y], [w], [h]) under the live transform: inside a Lua piece, a panel
+     * or text box of its own.
+     */
+    @JvmStatic
+    fun panel(x: Float, y: Float, w: Float, h: Float) {
+        if (base == null) return
+        drewPanel = true
+        val g = xyz.znix.xftl.hs.lua.HsLua.graphics ?: return
+        val p0 = desk(g, x, y)
+        val p1 = desk(g, x + w, y + h)
+        panelsNow += floatArrayOf(minOf(p0[0], p1[0]), minOf(p0[1], p1[1]), maxOf(p0[0], p1[0]), maxOf(p0[1], p1[1]))
     }
+
+    /**
+     * A piece's text boxes: the places of its drawing ([parts]) that hold one of its window frames ([panels]), with the
+     * text and buttons drawn with them. The rest of what the render stage drew (another script's icon, say) is no text box.
+     */
+    @JvmStatic
+    fun textBoxes(parts: List<FloatArray>, panels: List<FloatArray>): List<FloatArray> =
+        parts.filter { r -> panels.any { overlap(it, r) > 0f } }
 
     /** True while a draw can be remapped (a Lua piece of the touch HUD is drawing). */
     @JvmStatic
@@ -216,9 +244,9 @@ object TouchPointers {
 
     /**
      * Where an arrow of [w] x [h] pointing at [element] (HUD x0, y0, x1, y1) goes: with its tip at ([tipX], [tipY]) at
-     * [degrees] as the desktop had it, unless its body would lie over the script's own drawing ([parts], its text boxes);
-     * then from the side of the element (nearest the desktop's direction first) where it covers the least of that drawing
-     * without leaving [bounds], its tip [gap] from the element's edge. Answers tip x, tip y and the angle.
+     * [degrees] as the desktop had it, unless its body would lie over the script's own text boxes ([parts], from
+     * [textBoxes]); then from the side of the element (nearest the desktop's direction first) where it covers the least of
+     * them without leaving [bounds], its tip [gap] from the element's edge. Answers tip x, tip y and the angle.
      */
     @JvmStatic
     fun placeArrow(tipX: Float, tipY: Float, degrees: Float, gap: Float, element: FloatArray, w: Float, h: Float,
@@ -231,7 +259,7 @@ object TouchPointers {
             val hh = Math.abs(cos(r).toFloat()) * h / 2
             return floatArrayOf(minOf(tx, bx) - hw, minOf(ty, by) - hh, maxOf(tx, bx) + hw, maxOf(ty, by) + hh)
         }
-        // How much of the script's drawing the body covers; leaving the bounds rules a place out.
+        // How much of the script's text boxes the body covers; leaving the bounds rules a place out.
         fun cost(b: FloatArray): Float {
             if (b[0] < bounds[0] || b[1] < bounds[1] || b[2] > bounds[2] || b[3] > bounds[3]) return Float.MAX_VALUE
             return parts.sumOf { overlap(it, b).toDouble() }.toFloat()

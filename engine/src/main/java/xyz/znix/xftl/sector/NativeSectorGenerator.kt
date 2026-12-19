@@ -42,6 +42,9 @@ class NativeSectorGenerator(
         /** Location +0x1c: the fleet has taken the beacon over (0x5f4ca0). */
         var overtaken = false
 
+        /** The flash tracker's start the constructor drew. */
+        var flashStart = 0f
+
         /** Location +0x9c: the fleet takes the beacon at its next last-stand step (0x5f4ed0). */
         var marked = false
     }
@@ -228,14 +231,15 @@ class NativeSectorGenerator(
             val list = ArrayList<Location>()
             cells[cell] = list
 
-            // The Location constructor (0x5eabf0) draws its animation phase.
-            rand.next31()
+            // The Location constructor (0x5eabf0) draws its flash tracker's start (Beacon.flashTime).
+            val flashStart = (rand.next31() % 2001) / 1000f
             val x = cell.x * 110 + 10 + rand.next31() % 90
             var y = (cell.y * 110 + 10 + rand.next31() % 90).coerceAtMost(415)
             if (cell.x > 3 && cell.y == 0 && y < 30)
                 y = 30
 
             val location = Location(ConstPoint(x, y), cell)
+            location.flashStart = flashStart
             locations.add(location)
             list.add(location)
 
@@ -583,6 +587,7 @@ class NativeSectorGenerator(
                 deriveBeaconSeed(layoutSeed, index)
             )
             beacon.inNebula = loc.nebula
+            beacon.flashTime = loc.flashStart
             beacon.forcedNebula = loc.forcedNebula
             beacon.browserFleetThreatened = loc.marked
             beacons[loc] = beacon

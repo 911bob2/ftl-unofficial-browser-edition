@@ -271,7 +271,7 @@ stays), `LOADTEXT` reads the text files again, `INDEX` and `CLEAR_ONLINE_ACH` ch
 | `ship-unlock ship difficulty` | Set the difficulty a ship family's unlock quest was completed with | `ship-unlock PLAYER_SHIP_CIRCLE NORMAL` |
 | `ship-lock ship` | Un-completes a ship unlock quest |  |
 | `layout-unlock ship difficulty` | Unlock an official ship layout | `layout-unlock PLAYER_SHIP_HARD_2 EASY` |
-| `SHIP ALL\|<ship>` | SHIP ALL: unlock every ship and layout for good (profile); SHIP <ship>: one original layout by its blueprint name, as written (PLAYER_SHIP_HARD, _2 for B, _3 for C), with its popup | `SHIP ALL`, `SHIP PLAYER_SHIP_HARD_2` |
+| `SHIP ALL\|<ship>` | SHIP ALL: unlock every ship and layout for good (profile); SHIP <ship>: an original ship by its blueprint name, as written (PLAYER_SHIP_CIRCLE; with _2 or _3 the original still unlocks layout A), with its popup | `SHIP ALL`, `SHIP PLAYER_SHIP_CIRCLE` |
 | `SHIP_CUSTOM <ship>` | Unlock a mod ship for good (profile) (needs Hyperspace) |  |
 | `SHIP_CUSTOM_LOCK <ship>` | Lock a mod ship again (profile) (needs Hyperspace) |  |
 | `METAVAR <name> [value]` | Set a mod's profile variable (needs Hyperspace) | `METAVAR prof_test 1` |

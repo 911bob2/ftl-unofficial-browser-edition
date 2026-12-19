@@ -115,6 +115,11 @@ abstract class AbstractWeaponBlueprint(xml: Element) : Blueprint(xml) {
     fun getLauncher(game: InGameState): Animations.WeaponAnimationSpec {
         game.animations.weaponAnimations[launcher]?.let { return it }
 
+        // FTLGame.exe 0x5a7d30 (the weapon animation lookup of ProjectileFactory and WeaponBlueprint::GetDimensions):
+        // "Error: Could not find weapon %s", then the weaponAnim "default" (animations.xml: "LEAVE THIS"). So
+        // CRYSTAL_1, whose weaponArt crystal_shard is an <anim>, shows the burst laser's launcher on the mount.
+        game.animations.weaponAnimations["default"]?.let { return it }
+
         // Missing animation?
         val sheet = Animations.SpriteSheetSpec(Constants.MISSING_FILE_PATH, 20, 20, 20, 20)
         return Animations.WeaponAnimationSpec(
@@ -139,9 +144,25 @@ abstract class AbstractWeaponBlueprint(xml: Element) : Blueprint(xml) {
      */
     @JvmOverloads
     fun drawLauncherUI(chargedImage: Image, g: Graphics, x: Float, y: Float, game: InGameState? = null) {
+        if (game == null) drawLauncherUI(chargedImage, g, x, y, null, null)
+        else drawLauncherUI(chargedImage, g, x, y, game.animations, game::getImg)
+    }
+
+    /**
+     * The same with the animations and images given directly (the hangar and ship editor have no InGameState).
+     * [x], [y] place the turned launcher's box, which RenderIcon centres on its origin: the origin is
+     * ceil(h/2) right of [x] and floor(w/2) below [y] (WeaponAnimation::RenderIcon 1.6.9 0x004578e0).
+     */
+    fun drawLauncherUI(
+        chargedImage: Image, g: Graphics, x: Float, y: Float,
+        animations: Animations?, getImg: ((String) -> Image)?
+    ) {
         val hs = hs
-        if (hs != null && game != null && (hs.iconReplace.isNotEmpty() || hs.iconScale != 1f)) {
-            xyz.znix.xftl.hs.weapons.HsWeapons.drawIcon(this, hs, game, chargedImage, g, x + chargedImage.height / 2f, y + chargedImage.width / 2f)
+        if (hs != null && animations != null && getImg != null && (hs.iconReplace.isNotEmpty() || hs.iconScale != 1f)) {
+            xyz.znix.xftl.hs.weapons.HsWeapons.drawIcon(
+                this, hs, animations, getImg, chargedImage, g,
+                x + (chargedImage.height - chargedImage.height / 2), y + chargedImage.width / 2
+            )
             return
         }
         drawLauncherRotated(chargedImage, g, x, y)
@@ -212,12 +233,17 @@ abstract class AbstractWeaponBlueprint(xml: Element) : Blueprint(xml) {
          * One sound name, as Projectile::Initialize stores it in hitSolidSound/hitShieldSound/missSound. 1.6.14
          * 0x602cb0: random32() % size (no draw for an empty list, which gives "").
          */
-        fun randomName(): String = if (names.isEmpty()) "" else names[ftl.browser.BrowserRandom.nextBits(31) % names.size]
+        fun randomName(): String = if (names.isEmpty()) "" else ftl.browser.BrowserRandom.pick(names)
 
+        /**
+         * The pick the original plays a launch sound with (1.6.14 0x602cb0, from ProjectileFactory::GetProjectile
+         * 0x40d120, ProjectileFactory::Update 0x40dc80 for a beam, SpaceDrone::GetNextProjectile 0x429ee0 and the
+         * flagship's laser barrage 0x4a6a90): random32() % size, one draw for any non-empty list, a list of one too.
+         */
         fun get(): FTLSound? {
             if (sounds.isEmpty())
                 return null
-            return sounds.random(ftl.browser.BrowserRandom)
+            return ftl.browser.BrowserRandom.pick(sounds)
         }
     }
 

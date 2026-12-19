@@ -133,7 +133,7 @@ object LuaCrewEvents {
      */
     @JvmStatic
     fun constructCrewMember(crew: Any) {
-        if (!HsLua.hasInt[A.EV_CONSTRUCT_CREWMEMBER]) return
+        if (!HsLua.hasInt[A.EV_CONSTRUCT_CREWMEMBER] || xyz.znix.xftl.hs.ship.HsHangarShip.quiet) return
         ret.obj(crew, A.T_CrewMember)
         LuaJs.fire(A.EV_CONSTRUCT_CREWMEMBER, 1, 0)
         LuaJs.pop(1)

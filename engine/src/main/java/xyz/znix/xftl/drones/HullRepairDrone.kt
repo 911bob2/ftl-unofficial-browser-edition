@@ -58,6 +58,7 @@ class HullRepairDrone(type: DroneBlueprint) : AbstractExternalDrone(type, false)
                 g.translate(0f, -100f * progress)
 
                 g.scale(progress, progress)
+                g.nativeNearest()
 
                 colour.a = 1 - progress
 

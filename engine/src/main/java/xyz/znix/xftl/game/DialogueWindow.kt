@@ -141,9 +141,6 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
     private val optionTopOffset get() = textBaseline + 3
     private val optionBottomMargin get() = textLineHeight - textBaseline + 9
 
-    private val augmentStringWidth = font.getWidth(game.translator["augment"])
-
-
     /**
      * The currently-shown event. This is null if there's only [syntheticEvents]
      * remaining.
@@ -565,9 +562,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         // of the text (optionTopOffset), and then another offset from
         // the baseline to the bottom of the option (which is the top of the next
         // option) - optionBottomMargin.
-        // When resources are involved, the top of the resource box sits exactly
-        // at the option's Y top, and there's 10 pixels (RESOURCE_BOTTOM_MARGIN)
-        // between the bottom of the box and the start of the next option.
+        // A choice with a reward box follows ChoiceBox::OnRender's own row layout (below).
         for ((i, option) in options.withIndex()) {
             val choice = option.choice
             val enabled = isConditionsSatisfied(option)
@@ -595,64 +590,45 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
             }
 
             // Draw the resources for this event, if appropriate
-            if (option.choiceResources.hasAnything) {
-                val boxSize = findResourceBoxSize(option.choiceResources)
-
-                val textResourceMargin = 10
-
-                // To support text wrapping, we do this in three parts:
-                // 1. Figure out the maximum width of the text
-                // 2. Draw the text, which tells us how wide it is
-                // 3. Draw the resource box to line up with the text, or
-                //    at it's maximum x position if the text is multi-line.
-                // This can be tested with the ENGI_REFUGEES or
-                // ZOLTAN_TRADE_HUB events (the latter with a blue option).
-                // (note ENGI_REFUGEES isn't part of the final game, so
-                //  you can't test it there).
-                // This logic might not exactly match the base game for
-                // other events, if so it should be fixed but it's not
-                // likely to be a big problem.
-
-                // Find the maximum box position
-                val maxBoxRHS = position.x + size.x - 34
-                val maxBoxX = maxBoxRHS - boxSize.x
-                val maxTextX = maxBoxX - textResourceMargin
-
-                // Align the text with the middle of the box
-                val textTop = textY + (boxSize.y - fontHeight) / 2
-                val lineY = textTop + fontHeight
-                val textEndY = drawText(lineY, text, colour, rebuildBBs, maxTextX)
-
-                if (textEndY == lineY) {
-                    // The event is only one line long, draw the resource
-                    // box after the text.
-                    val boxX = textX + textFont.getWidth(text) + textResourceMargin
-                    val boxPos = ConstPoint(boxX, textY)
-                    drawResourceBox(g, option.choiceResources, boxPos, boxSize, if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsColors.resourceBoxColour(colour) else colour)
+            if (choiceShowsRewards(option.choiceResources)) {
+                // ChoiceBox::OnRender (0x004fc0f0): the row starts 10px down (native row top = textY + 3 here, where
+                // a text row's top is textY - 7). The text is measured wrapped at 565px; with the box beside it
+                // wider than that it wraps at 545 less the box and the row is 555 wide, else the box starts 10px
+                // after the text. A text lower than the box is centred on it, else it starts 10px down; the box's
+                // middle is 3px above the text's.
+                val measured = measureChoiceRewards(option.choiceResources)
+                val rowTop = textY + 3
+                fun measureText(wrap: Int): Pair<Int, Int> {
+                    val lines = textFont.wrapString(text, wrap)
+                    return Pair(lines.maxOf { textFont.getExtentWidth(it) }, lines.size * textLineHeight)
+                }
+                var (textW, textH) = measureText(565)
+                val wrap: Int
+                var rowWidth: Int
+                if (565 < measured.width + textW) {
+                    wrap = 545 - measured.width
+                    val remeasured = measureText(wrap)
+                    textW = remeasured.first
+                    textH = remeasured.second
+                    rowWidth = 555
                 } else {
-                    // The text was multiple lines long, draw the resource box
-                    // on the right-mode side and centred on the text.
-                    // This does leave a notably larger spacing between the line
-                    // above as space was made for the box, but that's there in
-                    // vanilla FTL too (though slightly shorter - though it's
-                    // close enough, and I've had enough of fiddling with
-                    // layouts to care about this particular inconsistency).
-                    val firstLineTop = lineY - fontHeight
-                    val textHeight = textEndY - firstLineTop
-                    val centreY = firstLineTop + textHeight / 2 - boxSize.y / 2
-                    val boxPos = ConstPoint(maxBoxX, centreY)
-                    drawResourceBox(g, option.choiceResources, boxPos, boxSize, if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsColors.resourceBoxColour(colour) else colour)
+                    wrap = textW + 10
+                    rowWidth = wrap + 10 + measured.width
                 }
+                val textOffset = if (textH < measured.height) ((measured.height - textH) * 0.5f).toInt() else 10
+                drawText(rowTop + textOffset + textBaseline, text, colour, rebuildBBs, textX + wrap)
 
-                // ChoiceBox::OnRender: the row is as tall as the box or the text and 12 px, 10 px below the last row,
-                // and the mouse answers on the box as well as on the text.
-                val rowTop = textY
-                val rowHeight = max(boxSize.y, textEndY - lineY + textLineHeight + 12)
-                textY = rowTop + RESOURCE_BOTTOM_MARGIN + rowHeight
-                if (rebuildBBs && optionBoundingBoxes.isNotEmpty()) {
-                    val rowWidth = if (textEndY == lineY) textFont.getWidth(text) + textResourceMargin + boxSize.x else maxBoxX + boxSize.x - textX
-                    optionBoundingBoxes[optionBoundingBoxes.lastIndex] = Rectangle(textX.f, rowTop + 3f, rowWidth.f, rowHeight.f)
-                }
+                val boxMiddle = (textOffset + rowTop + textH * 0.5f - 3).toInt()
+                val boxColour = if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsColors.resourceBoxColour(colour) else colour
+                drawChoiceRewardBox(g, option.choiceResources, textX + wrap, boxMiddle - measured.height / 2, measured, boxColour)
+
+                // The row is as tall as the box or the text and 12 px, and the mouse answers on the box as well as
+                // on the text.
+                val rowHeight = max(measured.height, textH + 12)
+                rowWidth = max(rowWidth, textW)
+                textY = rowTop + rowHeight + 7
+                if (rebuildBBs && optionBoundingBoxes.isNotEmpty())
+                    optionBoundingBoxes[optionBoundingBoxes.lastIndex] = Rectangle(textX.f, rowTop.f, rowWidth.f, rowHeight.f)
             } else {
                 textY += optionTopOffset
                 textY = drawText(textY, text, colour, rebuildBBs)
@@ -689,7 +665,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
             if (!option.isContinue) {
                 if (option.created?.crew != null && choice?.hidden != true && game.isPlayerCrewFull)
                     text += game.translator["event_crew_full"]
-                rewards = option.choiceResources.takeIf { it.hasAnything }
+                rewards = option.choiceResources.takeIf { choiceShowsRewards(it) }
             }
             rowY = drawTouchRow(g, text, colour, enabled, rewards, rowY, rebuildBBs)
         }
@@ -822,8 +798,11 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         else drawText(textY, text, colour, rebuildBBs)
     }
 
-    /** The measured outcome box: its size and, when there is a message line, the first row's size. */
-    private class OutcomeLayout(val width: Int, val height: Int, val rowWidth: Int, val rowHeight: Int)
+    /**
+     * The measured box (0x004f7f10's result): its size, the first row's size (the message line's row, or a choice's
+     * resource row) and where the last row ended ([endX]).
+     */
+    private class OutcomeLayout(val width: Int, val height: Int, val rowWidth: Int, val rowHeight: Int, val endX: Int = 0)
 
     /**
      * ChoiceBox::PrintResourceBox (0x004fb9c0) for an event's outcome: measured by a first pass
@@ -859,59 +838,96 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
      * [measured] null this only measures (the native measure pass draws in a transparent colour).
      * Text y positions are the native glyph tops (row + 9), drawn 12px lower for our baselines; text
      * widths are pen advances, as the native draw call returns them.
+     *
+     * With [vertical] this is the mode a choice's box uses (ChoiceBox::OnRender passes 1): the texts are in the
+     * choice's [colour], the resources sit on a row of their own with the rest 32px below starting 10px in, each row
+     * centred in the box; a tall weapon or drone moves its row down; only gained crew show, and the message line
+     * is left out.
      */
-    private fun layoutOutcome(g: Graphics?, set: ResourceSet, boxX: Int, boxY: Int, measured: OutcomeLayout?): OutcomeLayout {
+    private fun layoutOutcome(
+        g: Graphics?, set: ResourceSet, boxX: Int, boxY: Int, measured: OutcomeLayout?,
+        vertical: Boolean = false, colour: Colour = Colour.white
+    ): OutcomeLayout {
         val draw = measured != null
+        val textColour = if (vertical) colour else Colour.white
         var y = boxY
         var rowHeight = 32
         var firstRowWidth = 0
         var firstRowHeight = 0
-        val x = if (measured != null && measured.rowWidth != 0) boxX + (measured.width - measured.rowWidth) / 2 else boxX
+        // The draw pass gets the measured box width, first-row width and last-row end to centre the rows.
+        val firstRowX = if (measured != null && measured.rowWidth != 0) boxX + (measured.width - measured.rowWidth) / 2 else boxX
+        val lastRowX = if (measured != null && vertical && measured.endX != 0) boxX + (measured.width - measured.endX) / 2 else firstRowX
+        var x = firstRowX
 
         var cx = 5
         for ((resource, amount) in set.toList().sortedBy { it.first.ordinal }) {
             if (draw) {
-                val colour = if (amount > 0) Constants.REWARDS_ICONS else Constants.REWARDS_NEGATIVE_ICONS
-                resource.getIcon(game).draw((x + cx).f, y.f, colour)
-                resourceNumFont.drawString(x + cx + 30f, y + 21f, amount.toString(), Colour.white)
+                val iconColour = if (amount > 0) Constants.REWARDS_ICONS else Constants.REWARDS_NEGATIVE_ICONS
+                resource.getIcon(game).draw((x + cx).f, y.f, iconColour)
+                resourceNumFont.drawString(x + cx + 30f, y + 21f, amount.toString(), textColour)
             }
             cx += (if (abs(amount) < 10) 45 else 50) + (if (amount < 0) 5 else 0)
         }
-        if (cx >= 6)
+        if (cx < 6) {
+            x = lastRowX
+        } else if (!vertical) {
             cx += 20
+        } else {
+            y = boxY + 32
+            firstRowWidth = cx
+            firstRowHeight = 32
+            rowHeight = 0
+            cx = 10
+            x = lastRowX
+        }
 
         var any = false
         for (bp in set.items.filterIsInstance<AbstractWeaponBlueprint>()) {
-            // WeaponBlueprint::GetDimensions (0x00603c80): the launcher as mounted, so turned on its side.
-            val image = bp.getLauncher(game).getChargedImage(game)
+            // WeaponBlueprint::GetDimensions (0x00603c80): the launcher as mounted, so turned on its side: the
+            // animation's frame height and width as declared (a bomb sheet's image can be shorter than its frames).
+            val launcher = bp.getLauncher(game)
+            val image = launcher.getChargedImage(game)
             // Hyperspace <iconReplace>: GetDimensions is the replacement's frame size.
             val replaced = if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.weapons.HsWeapons.iconSize(bp, game) else null
-            val w = replaced?.x ?: image.height
-            val h = replaced?.y ?: image.width
+            val w = replaced?.x ?: launcher.sheet.frameHeight
+            val h = replaced?.y ?: launcher.sheet.frameWidth
+            if (vertical && h > 32)
+                y += (h - 32) shr 1
             val name = game.translator[bp.title!!]
             if (draw) {
+                // ChoiceBox::RenderResources (0x4f7f10) translates to (w / 2 + the box's x, y + 16) for RenderIcon;
+                // Hyperspace's replacement then draws at minus half its frame (CustomWeapons.cpp 799).
                 if (replaced != null) xyz.znix.xftl.hs.weapons.HsWeapons.drawIcon(bp, bp.hs!!, game, image, g!!,
-                    (x + cx + w / 2 - (w + 1) / 2).f + w / 2f, (y + 16 - h / 2).f + h / 2f)
+                    (x + cx + w / 2).f, (y + 16).f)
                 else bp.drawLauncherUI(image, g!!, (x + cx + w / 2 - (w + 1) / 2).f, (y + 16 - h / 2).f, game)
-                resourceNumFont.drawString(x + cx + 10f + w, y + 21f, name, Colour.white)
+                resourceNumFont.drawString(x + cx + 10f + w, y + 21f, name, textColour)
             }
             cx += 20 + w + advance(resourceNumFont, name)
-            rowHeight = max(rowHeight, h + 9)
+            rowHeight = max(32, max(rowHeight, h + 9))
             any = true
         }
         for (bp in set.items.filterIsInstance<DroneBlueprint>()) {
-            val (w, h) = droneRewardSize(bp)
+            var (w, h) = droneRewardSize(bp)
             val indoor = bp.type == DroneBlueprint.DroneType.REPAIR || bp.type == DroneBlueprint.DroneType.BATTLE ||
                 bp.type == DroneBlueprint.DroneType.BOARDER
-            if (!indoor)
+            if (indoor) {
+                if (vertical)
+                    cx += 10
+            } else {
                 cx -= 16
+                if (vertical && h - 16 > 32) {
+                    y += -10 + (h - 48) / 2
+                    h -= 10
+                }
+            }
             val name = game.translator[bp.title!!]
             if (draw) {
                 bp.drawIconUI(game, ConstPoint(x + cx + w / 2, y + 16))
-                resourceNumFont.drawString(x + cx + w + (if (indoor) 15f else -10f), y + 21f, name, Colour.white)
+                resourceNumFont.drawString(x + cx + w + (if (indoor) 15f else -10f), y + 21f, name, textColour)
             }
             if (indoor) {
                 cx += advance(resourceNumFont, name) + 20 + w
+                rowHeight = max(32, rowHeight)
             } else {
                 cx += advance(resourceNumFont, name) - 4 + w
                 rowHeight = max(rowHeight, h - 16)
@@ -922,28 +938,36 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
             val label = game.translator["augment"]
             val name = bp.translateTitle(game)
             if (draw)
-                font.drawString((x + cx).f, y + 21f, label, Colour.white)
+                font.drawString((x + cx).f, y + 21f, label, textColour)
             cx += advance(font, label) + 5
             if (draw)
-                resourceNumFont.drawString((x + cx).f, y + 21f, name, Colour.white)
+                resourceNumFont.drawString((x + cx).f, y + 21f, name, textColour)
             cx += advance(resourceNumFont, name) + 5
+            rowHeight = max(32, rowHeight)
             any = true
         }
 
         val gainedRows = set.crew.map { Triple(it.name, it, null as RemoveCrewEval?) }
-        val lostRows = set.lostCrew.map { lost ->
+        // A choice's box shows gained crew only (crew > 0 or, in the one-row mode, any change).
+        val lostRows = if (vertical) emptyList() else set.lostCrew.map { lost ->
             val key = if (lost.info.turnHostile) "traitor_crew" else "dead_crew"
             Triple(game.translator[key].replaceArg(lost.crew.info.name), null as LivingCrewInfo?, lost)
         }
         for ((text, gained, lost) in gainedRows + lostRows) {
             if (cx == 5 || any)
                 cx += 20
-            val textX = cx + 15
+            // The portrait's place: 15px in on a choice's second row, else at the pen, 2px back when nothing
+            // came before it in a choice's box.
+            val (iconX, textX) = when {
+                vertical && cx == 10 -> Pair(15, 30)
+                any || !vertical -> Pair(cx, cx + 15)
+                else -> Pair(cx - 2, cx + 13)
+            }
             if (draw) {
-                gained?.drawPortrait(x + cx - 17, y - 2)
-                lost?.crew?.drawPortrait(x + cx - 17, y - 2, false)
-                val colour = if (lost != null) Constants.SYS_ENERGY_BROKEN else Colour.white
-                resourceNumFont.drawString((x + textX).f, y + 21f, text, colour)
+                gained?.drawPortrait(x + iconX - 17, y - 2)
+                lost?.crew?.drawPortrait(x + iconX - 17, y - 2, false)
+                val nameColour = if (lost != null) Constants.SYS_ENERGY_BROKEN else textColour
+                resourceNumFont.drawString((x + textX).f, y + 21f, text, nameColour)
             }
             cx = advance(resourceNumFont, text) + 15 + textX
             // The first two skills the crew starts with (CrewBlueprint::RenderSkillIcon 0x00604200).
@@ -965,10 +989,11 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
                 }
                 cx += 5
             }
+            rowHeight = max(32, rowHeight)
             any = true
         }
 
-        val messages = outcomeMessages(set)
+        val messages = if (vertical) null else outcomeMessages(set)
         if (messages != null) {
             val (text, colour) = messages
             val textX: Int
@@ -990,13 +1015,45 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
             // 0x00595f30 measures the printed line's extent.
             cx += resourceNumFont.getExtentWidth(text) + 25
         } else if (!any) {
-            if (cx < 6)
+            if (set.isEmpty())
                 return OutcomeLayout(0, 0, 0, 0)
-            cx -= 25
+            if (!vertical)
+                cx -= 25
         }
 
-        return OutcomeLayout(max(cx, firstRowWidth), rowHeight + firstRowHeight, firstRowWidth, firstRowHeight)
+        return OutcomeLayout(max(cx, firstRowWidth), rowHeight + firstRowHeight, firstRowWidth, firstRowHeight, cx)
     }
+
+    /**
+     * ChoiceBox::PrintResourceBox (0x004fb9c0) for a choice (its last argument 1): measured in the choice-row mode,
+     * the box starts at [boxX] (not centred) with its middle at [middleY], 5px wider than its contents, a half-black
+     * fill and a 2px outline in the choice's colour.
+     */
+    private fun drawChoiceRewardBox(g: Graphics, set: ResourceSet, boxX: Int, boxTop: Int, measured: OutcomeLayout, colour: Colour) {
+        g.colour = Constants.REWARDS_BACKGROUND
+        g.fillRect(boxX.f, boxTop.f, measured.width + 5f, measured.height.f)
+        g.colour = colour
+        g.drawRect(boxX.f, boxTop.f, measured.width + 4f, measured.height - 1f)
+        g.drawRect(boxX + 1f, boxTop + 1f, measured.width + 2f, measured.height - 3f)
+        layoutOutcome(g, set, boxX, boxTop, measured, vertical = true, colour = colour)
+    }
+
+    /** ChoiceBox::MeasureResources (0x004fb680) in the choice-row mode. */
+    private fun measureChoiceRewards(set: ResourceSet): OutcomeLayout = layoutOutcome(null, set, 0, 0, null, vertical = true)
+
+    /** For diagnostics: a choice's reward box for [set] with its top-left corner at ([x], [y]). */
+    internal fun diagnosticDrawChoiceRewards(g: Graphics, set: ResourceSet, x: Int, y: Int) =
+        drawChoiceRewardBox(g, set, x, y, measureChoiceRewards(set), Colour.white)
+
+    /**
+     * The choice-row check (0x00610c60 with 1): a choice gets its box for resources, a weapon, drone or augment, or
+     * crew to gain; anything else (intruders, damage) leaves it a plain text row.
+     */
+    private fun choiceShowsRewards(set: ResourceSet): Boolean = set.isNotEmpty() || set.items.isNotEmpty() || set.crew.isNotEmpty()
+
+    /** For diagnostics: a choice's reward box as drawn (its width with the 5px). */
+    internal fun diagnosticChoiceBoxSize(set: ResourceSet): IPoint =
+        measureChoiceRewards(set).let { ConstPoint(it.width + 5, it.height) }
 
     /** For diagnostics: the outcome box's measured contents (drawn 5px wider). */
     internal fun diagnosticOutcomeSize(set: ResourceSet): IPoint =
@@ -1059,178 +1116,11 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         }
     }
 
-    private fun findResourceBoxSize(resourceSet: ResourceSet): IPoint {
-        var width = RESOURCE_LEFT_START
+    /** The touch rows' reward box: a choice's box (ChoiceBox's choice-row mode), 5px wider than its contents. */
+    private fun findResourceBoxSize(resourceSet: ResourceSet): IPoint = diagnosticChoiceBoxSize(resourceSet)
 
-        // Add up the width used by each of fuel/scrap/drones/missiles
-        for ((_, amount) in resourceSet.entries) {
-            // For the resource icon and it's padding to the number
-            width += RESOURCE_ICON_SPACING
-
-            width += resourceNumFont.getWidth(amount.toString())
-
-            // The padding until the next number, or the end of the box
-            width += RESOURCE_RIGHT_SPACING
-        }
-
-        var height = 0
-
-        if (resourceSet.isNotEmpty())
-            height += 32
-
-        for (bp in resourceSet.items) {
-            val bpWidth: Int = when (bp) {
-                is AbstractWeaponBlueprint -> {
-                    val nameWidth = resourceNumFont.getWidth(game.translator[bp.title!!])
-                    val img = bp.getLauncher(game).getChargedImage(game)
-                    height += img.width + 9
-                    10 + img.height + 10 + nameWidth + 16
-                }
-
-                is DroneBlueprint -> {
-                    val nameWidth = resourceNumFont.getWidth(game.translator[bp.title!!])
-
-                    // Not sure if +9 is appropriate, or iconSize should be bigger.
-                    height += bp.iconSize.y + 9
-
-                    10 + bp.iconSize.x + 8 + nameWidth + 12 // Approximate numbers
-                }
-
-                is AugmentBlueprint -> {
-                    height += 32
-
-                    val nameWidth = resourceNumFont.getWidth(bp.translateTitle(game))
-                    10 + augmentStringWidth + 8 + nameWidth + 11
-                }
-
-                else -> error("Can't draw non-weapon/drone/augment blueprint: $bp")
-            }
-
-            width = max(width, bpWidth)
-        }
-
-        for (crew in resourceSet.crew) {
-            // There's 30 pixels for the crew member to fit on the left of their name
-            val crewWidth = 30 + resourceNumFont.getWidth(crew.name) + 14
-            width = max(width, crewWidth)
-
-            // Always 32 pixels high
-            height += 32
-        }
-
-        for (crew in resourceSet.lostCrew) {
-            val messageKey = if (crew.info.turnHostile) "traitor_crew" else "dead_crew"
-            val message = game.translator[messageKey].replaceArg(crew.crew.info.name)
-
-            // There's 30 pixels for the crew member to fit on the left
-            // of the 'so-and-so is gone' message.
-            val crewWidth = 30 + resourceNumFont.getWidth(message) + 14
-            width = max(width, crewWidth)
-
-            // Always 32 pixels high
-            height += 32
-        }
-
-        if (resourceSet.hasIntruders) {
-            // As in the original: the box is 59px wider than the text's advance.
-            val message = game.translator["intruder_alert"]
-            width = max(width, 32 + resourceNumFont.getAdvanceWidth(message) + 27)
-            height += 32
-        }
-
-        if (resourceSet.damage.isNotEmpty()) {
-            val (message, _) = getHullDamageText(resourceSet)
-            if (message != null) {
-                width = max(width, 30 + resourceNumFont.getWidth(message) + 30)
-                height += 32
-            }
-        }
-
-        for (upgrade in resourceSet.upgrades) {
-            val (message, _) = getUpgradeText(upgrade)
-            width = max(width, 25 + resourceNumFont.getWidth(message) + 30)
-            height += 32
-        }
-
-        if (resourceSet.modifyPursuit != 0) {
-            val (message, _) = getFleetPursuitText(resourceSet.modifyPursuit)
-            width = max(width, 24 + resourceNumFont.getWidth(message) + 31)
-            height += 32
-        }
-
-        return ConstPoint(width, height)
-    }
-
-    private fun drawResourceBox(g: Graphics, resourceSet: ResourceSet, pos: IPoint, size: IPoint, textColour: Colour) {
-        var y = pos.y
-
-        g.colour = Constants.REWARDS_BACKGROUND
-        g.fillRect(pos.x.f, y.f, size.x.f, size.y.f)
-
-        g.colour = textColour
-        g.drawRect(pos.x.f, y.f, size.x - 1f, size.y - 1f)
-        g.drawRect(pos.x.f + 1, y + 1f, size.x - 3f, size.y - 3f)
-
-        var resourceX = pos.x + RESOURCE_LEFT_START
-
-        for (pair in resourceSet.toList().sortedBy { it.first.ordinal }) {
-            // Draw the icon
-            val colour = if (pair.second > 0) Constants.REWARDS_ICONS else Constants.REWARDS_NEGATIVE_ICONS
-            pair.first.getIcon(game).draw(resourceX.f, y.f, colour)
-            resourceX += RESOURCE_ICON_SPACING
-
-            // Draw the text
-            val numText = pair.second.toString()
-            resourceNumFont.drawString(resourceX.f, y + 21f, numText, textColour)
-            resourceX += resourceNumFont.getWidth(numText)
-
-            // Add some padding before the next resource
-            resourceX += RESOURCE_RIGHT_SPACING
-        }
-
-        // If we drew some resources, move the blueprints down so they don't overlap
-        if (resourceSet.isNotEmpty()) {
-            y += 32
-        }
-
-        for (crew in resourceSet.crew) {
-            y += drawRewardCrew(crew, pos.x, y, textColour)
-        }
-
-        for (crew in resourceSet.lostCrew) {
-            y += drawLostCrew(crew, pos.x, y)
-        }
-
-        for (bp in resourceSet.items) {
-            y += drawRewardBlueprint(g, bp, pos.x, y, textColour)
-        }
-
-        if (resourceSet.hasIntruders) {
-            val message = game.translator["intruder_alert"]
-            resourceNumFont.drawString(pos.x + 30f, y + 21f, message, Constants.SYS_ENERGY_BROKEN)
-            y += 32
-        }
-
-        if (resourceSet.damage.isNotEmpty()) {
-            val (message, colour) = getHullDamageText(resourceSet)
-            if (message != null) {
-                resourceNumFont.drawString(pos.x + 30f, y + 21f, message, colour)
-                y += 32
-            }
-        }
-
-        for (upgrade in resourceSet.upgrades) {
-            val (message, colour) = getUpgradeText(upgrade)
-            resourceNumFont.drawString(pos.x + 25f, y + 21f, message, colour)
-            y += 32
-        }
-
-        if (resourceSet.modifyPursuit != 0) {
-            val (message, colour) = getFleetPursuitText(resourceSet.modifyPursuit)
-            resourceNumFont.drawString(pos.x + 24f, y + 21f, message, colour)
-            y += 32
-        }
-    }
+    private fun drawResourceBox(g: Graphics, resourceSet: ResourceSet, pos: IPoint, size: IPoint, textColour: Colour) =
+        drawChoiceRewardBox(g, resourceSet, pos.x, pos.y, measureChoiceRewards(resourceSet), textColour)
 
     private fun drawText(
         y: Int, msg: String, colour: Colour = Colour.white,
@@ -1260,67 +1150,6 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         }
 
         return textY
-    }
-
-    private fun drawRewardBlueprint(g: Graphics, bp: Blueprint, boxX: Int, textY: Int, textColour: Colour): Int {
-        when (bp) {
-            is AbstractWeaponBlueprint -> {
-                val anim = bp.getLauncher(game)
-
-                bp.drawLauncherUI(game, g, boxX + 10f, textY + 2f)
-
-                // Draw the name
-                val name = game.translator[bp.title!!]
-                val chargedImage = anim.getChargedImage(game)
-                resourceNumFont.drawString(boxX + chargedImage.height + 20f, textY + 22f, name, textColour)
-
-                return 42
-            }
-
-            is DroneBlueprint -> {
-                // Draw the drone icon - the Y here isn't right, but it's good enough for now. TODO do it properly.
-                val height = bp.iconSize.y + 9
-                val imgCentreY = textY + height / 2
-                bp.drawIconUI(game, ConstPoint(boxX + 21, imgCentreY))
-
-                // Draw the name
-                val name = game.translator[bp.title!!]
-                val textX = boxX + 10 + bp.iconSize.x + 8
-                resourceNumFont.drawString(textX.f, imgCentreY.f + FONT_HEIGHT / 2, name, textColour)
-
-                return 20
-            }
-
-            is AugmentBlueprint -> {
-                val nameX = boxX + 10 + augmentStringWidth + 8
-                val nameY = textY + 21f
-
-                font.drawString(boxX + 10f, nameY, game.translator["augment"], textColour)
-                resourceNumFont.drawString(nameX.f, nameY, bp.translateTitle(game), textColour)
-
-                return 32
-            }
-
-            else -> error("Can't draw non-weapon/drone/augment blueprint: $bp")
-        }
-    }
-
-    private fun drawRewardCrew(crew: LivingCrewInfo, x: Int, y: Int, textColour: Colour): Int {
-        crew.drawPortrait(x - 2, y - 2)
-
-        resourceNumFont.drawString(x + 30f, y + 21f, crew.name, textColour)
-
-        return 32
-    }
-
-    private fun drawLostCrew(crew: RemoveCrewEval, x: Int, y: Int): Int {
-        crew.crew.drawPortrait(x - 2, y - 2, false)
-
-        val messageKey = if (crew.info.turnHostile) "traitor_crew" else "dead_crew"
-        val message = game.translator[messageKey].replaceArg(crew.crew.info.name)
-        resourceNumFont.drawString(x + 30f, y + 21f, message, Constants.SYS_ENERGY_BROKEN)
-
-        return 32
     }
 
     /**
@@ -1687,7 +1516,8 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
                 }
 
                 // Find the system this effect applies to; an unknown name (ShipSystem 0x63db50 gives -1) does nothing.
-                val system = ship.systems.firstOrNull { it.codename == effect.system } ?: continue
+                // The helpers (0x49e370 and its neighbours) take systemKey's system: for the artillery the one added last.
+                val system = ftl.browser.BrowserEnemyTargeting.systemNamed(ship, effect.system) ?: continue
 
                 if (applyToPlayer) {
                     when (effect.op) {
@@ -1835,7 +1665,7 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
 
     private fun getUpgradeText(upgrade: EventSystemUpgrade): Pair<String, Colour> {
         val isReactor = upgrade.system == "reactor"
-        val system = playerShip.systems.firstOrNull { it.codename == upgrade.system }
+        val system = ftl.browser.BrowserEnemyTargeting.systemNamed(playerShip, upgrade.system)
         val systemName = game.translator[upgrade.system]
 
         if (system == null && !isReactor) {
@@ -2104,16 +1934,8 @@ class DialogueWindow private constructor(val game: InGameState, val playerShip: 
         /** Diagnostics: an event's resources (and HS's ModifyResources hooks) were applied. */
         @JvmField var resourcesListener: (() -> Unit)? = null
 
-        private const val FONT_HEIGHT = 11
-
-        private const val RESOURCE_BOTTOM_MARGIN = 10
-
         /** A space and an empty line: what CreateChoiceBox puts before each system warning (1.6.14 0x884a24). */
         private const val SYSTEM_WARNING_SEPARATOR = " \n\n"
-
-        private const val RESOURCE_LEFT_START = 5
-        private const val RESOURCE_ICON_SPACING = 30
-        private const val RESOURCE_RIGHT_SPACING = 9
 
         // The touch layout's boxed rows. The choices start 7 px above where the desktop layout measures from.
         private const val TOUCH_CHOICES_UP = 7

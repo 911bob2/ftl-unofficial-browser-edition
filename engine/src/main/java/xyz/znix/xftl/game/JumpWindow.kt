@@ -28,9 +28,9 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
     // enough to keep it on-screen: centreY <= 348 with 10px margin.
     override val renderScale = if (PlatformSpecific.INSTANCE.isTouchUi) 1.2f else 1f
     // Desktop: StarMap renders translated to its position, (340,83) on the canvas.
-    // The touch layout centres the map in the HUD block, at y 100 of its 768.
+    // The touch layout puts it at (136, 87) of the HUD block (CommandGui's map set-up there).
     override val windowCentreOffset: IPoint =
-        if (TouchMode.enabled) ConstPoint(0, -17)
+        if (TouchMode.enabled) ConstPoint(0, -30)
         else if (PlatformSpecific.INSTANCE.isTouchUi) ConstPoint(0, -75) else ConstPoint(76, -10)
 
     override val desktopCentreOffset: IPoint get() = ConstPoint(76, -10)
@@ -113,7 +113,8 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
 
     private val sector = game.currentBeacon.sector
 
-    private val flashTimerBase = System.nanoTime()
+    /** The update the beacons' flash trackers last advanced in (updateUI runs twice per update). */
+    private var flashSerial = -1
 
     // The set of all the beacons we've visited a neighbour of - this
     // is used to figure out which beacons to display information about.
@@ -176,12 +177,18 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         return if (next <= 0f) 360f else next
     }
 
-    // Touch layout: a finger picks the beacon nearest to it on every press and move. [hovered] then keeps the picked
-    // beacon (its target box, tooltip and line); the target is set only when the ship can go there, and only the Jump
-    // button jumps.
+    // Touch layout: a finger from the map picks the beacon nearest to it on every press and move. [hovered] then keeps
+    // the picked beacon (its target box, lines and the text box at the map's lower right); the target is set only when
+    // the ship can go there, and only the Jump button in that box jumps. A finger that came down on a button picks
+    // nothing; a finger from the map lifted on a button taps it.
     private var touchFingerDown = false
+    private var touchPressOnButton = false
     private var touchTarget: Beacon? = null
-    private var touchJumpButton: Button? = null
+    private val touchBox = TouchMapBox(game, buttons)
+    private val touchBoxFont = xyz.znix.xftl.rendering.NativeFonts.font(game::getFont, 7)
+    private var touchBeaconText = ""
+    // The target box's loop: from the map's opening, again whenever a pick gives the ship a target.
+    private var touchBoxStart = System.nanoTime()
 
     // Hyperspace StarMap::OnLoop rewrite (CustomMap.cpp): a script's ForceWaitMessage holds the wait controls too.
     private val outOfFuel: Boolean get() = xyz.znix.xftl.hs.sector.HsStarMap.outOfFuel(game.player.fuelCount)
@@ -237,20 +244,11 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
                     }
                 }) {
                 override val disabled: Boolean get() = !game.browserCanWait()
-            }.also { buttons += it }
+            }.also { if (!TouchMode.enabled) buttons += it }
         }
 
-        if (TouchMode.enabled) {
-            val text = game.translator["button_jump"]
-            val width = maxOf(buttonFont.measure(text) + 4 * 2, 101)
-            touchJumpButton = object : Buttons.BasicButton(
-                game, ConstPoint(size.x - 12 - width, 486), ConstPoint(width, 36), text,
-                3, font, 27, ::touchJumpPressed
-            ) {
-                override val nativeFont = buttonFont
-                override val disabled: Boolean get() = touchTarget == null || outOfFuel || isWaiting
-            }.also { buttons += it }
-        }
+        // Touch: the map opens with the ship's own beacon picked while there is fuel (StarMap::Open's hoverLoc).
+        if (TouchMode.enabled && game.player.fuelCount >= 1) hovered = game.currentBeacon
     }
 
     /** Diagnostics: when set, the map's layers in the order [drawMapContent] draws them (clouds, hover-lines, lines, beacons). */
@@ -264,10 +262,11 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
      * Draw the insides of the window. This must be done with a stencil.
      */
     private fun drawMapContent(g: Graphics) {
-        // Draw the background image, offset 4px to account for the line wall of the window.
+        // StarMap::OnRender (1.6.9 0x5d9ab0) renders mapsBottom[worldLevel % 3] under a 0.75 tint, translated to the
+        // window's position; the constructor (1.6.9 0x5cc560) made the zone_N primitive at (0, 0) of it.
         // Hyperspace: a script may replace StarMap::mapsBottom[worldLevel % 3]
-        if (!(xyz.znix.xftl.hs.HS.luaActive && xyz.znix.xftl.hs.lua.LuaStarMap.drawBottom(sector.sectorNumber % 3, position.x + 4f, position.y + 4f)))
-            background.draw(position.x + 4f, position.y + 4f, Colour(0.75f, 0.75f, 0.75f, 1f))
+        if (!(xyz.znix.xftl.hs.HS.luaActive && xyz.znix.xftl.hs.lua.LuaStarMap.drawBottom(sector.sectorNumber % 3, position.x.toFloat(), position.y.toFloat())))
+            background.draw(position.x.toFloat(), position.y.toFloat(), Colour(0.75f, 0.75f, 0.75f, 1f))
 
         mapBase.x = position.x + Sector.OFFSET.x
         mapBase.y = position.y + Sector.OFFSET.y
@@ -301,13 +300,15 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         val showHoverLines = hovered != null && hovered != game.currentBeacon && (game.mainGame?.profile?.showBeaconPaths != false)
 
         // Hyperspace showAllConnections (CustomMap.cpp StarMap::DrawConnection, 1.23.2): the first connection drawn
-        // is preceded by every other one in white, but those of the current and the hovered beacon.
+        // is preceded by every other one in white, but those of the current and the hovered beacon. StarMap::Open
+        // keeps each pair as the unordered_set {i, x} (i the earlier location, x its neighbour), which iterates x
+        // first, so the line runs from the later location to the earlier one and its dashes start there.
         if (game.eventManager.hs != null && xyz.znix.xftl.hs.sector.HsStarMap.showAllConnections()) {
             val drawn = HashSet<Pair<Beacon, Beacon>>()
             for (a in sector.beacons) for (b in a.neighbours) {
                 if (a === game.currentBeacon || b === game.currentBeacon || a === hovered || b === hovered) continue
                 if (!drawn.add(if (System.identityHashCode(a) < System.identityHashCode(b)) a to b else b to a)) continue
-                drawBeaconLine(g, a, b, Colour.white, fade = false)
+                drawBeaconLine(g, b, a, Colour.white, fade = false)
             }
         }
 
@@ -380,10 +381,8 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
             val showAdvInfo = beacon.visited || sector.mapRevealed || (isNeighbour && hasLRS)
 
             // A nebula beacon's little blue glow oval (the clouds are drawn before the lines, above).
-            if (beacon.isMapNebula) {
-                g.colour = Constants.BEACON_NEBULA_CIRCLE
-                g.fillOval(centrePos.x - 9f, centrePos.y - 9f, 20f, 20f)
-            }
+            if (beacon.isMapNebula)
+                drawNebulaCircle(g, centrePos)
 
             // Hyperspace GET_BEACON_HAZARD (StarMap::OnRender): a beacon the callbacks name is drawn as a hazard beacon.
             if (showAdvInfo && (beacon.environmentType.isDangerous ||
@@ -396,10 +395,8 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
             // will be overtaken after this jump.
             val willBeOvertaken = willBeOvertaken(beacon, nextFleetPos, tutorial)
             if (willBeOvertaken && beacon.state != Beacon.State.OVERTAKEN) {
-                val baseTimer = (System.nanoTime() - flashTimerBase) / 1000000000f
-                val flashTimer = (baseTimer + beacon.overtakeFlashAnimationOffset).rem(2)
-
-                val opacity = if (flashTimer < 1f) flashTimer else 2f - flashTimer
+                // The beacon's flash tracker's alpha level (Beacon.flashTime).
+                val opacity = beacon.flashAlpha
 
                 beaconWillOvertakeCircle.draw(
                     pos.x + 1f, pos.y + 2f, pos.x + 31f, pos.y + 32f,
@@ -425,42 +422,47 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
 
             // Hyperspace <beaconType> (StarMap::RenderLabels hook): a custom label, and the original's quest, exit,
             // repair, store and distress labels hidden.
+            // StarMap::RenderLabels (1.6.14 0x5ef050): the box and text pulse with the beacon's flash tracker,
+            // alpha level * 0.5 + 0.5 (Hyperspace's beacon labels the same, CustomEvents.cpp RenderLabels hook). Every
+            // label's text takes the map's text colour (the sector legend's, 0x919d80), the EXIT label's its own green.
+            val labelAlpha = beacon.flashAlpha * 0.5f + 0.5f
             val hsLabel = if (game.eventManager.hs != null)
                 xyz.znix.xftl.hs.events.HsBeaconLabels.label(game, beacon, beacon.visited || isNeighbour, sector.mapRevealed) else null
             val hideVanilla = hsLabel?.hideVanilla == true
             hsLabel?.text?.let { text ->
-                if (hsLabel.white) drawBeaconLabel(labelWhite, hsLabel.colour, pos, text)
-                else drawBeaconLabel(labelCustom, hsLabel.colour, pos, text, hsLabel.colour)
+                if (hsLabel.white) drawBeaconLabel(labelWhite, hsLabel.colour, pos, text, labelAlpha = labelAlpha)
+                else drawBeaconLabel(labelCustom, hsLabel.colour, pos, text, hsLabel.colour, labelAlpha)
             }
 
             // RenderLabels (1.6.14 0x5ef050) reads the event's distress and repair flags with no visited test; only
             // LocationEvent::ClearEvent (0x6119f0, on leaving) clears them, so the beacon the ship is at keeps its label.
             if (!hideVanilla && beacon.event.isDistressBeacon && eventFlagsLive(beacon) && showBasicInfo && beacon !in labelsHidden)
-                drawBeaconLabel(labelWhite, Constants.SECTOR_CUTOUT_TEXT, pos, game.translator["map_icon_distress"])
+                drawBeaconLabel(labelWhite, Constants.SECTOR_CUTOUT_TEXT, pos, game.translator["map_icon_distress"], labelAlpha = labelAlpha)
 
             if (!hideVanilla && beacon.event.isLastStandRepair && eventFlagsLive(beacon) && (if (sector.isLastStand) !willBeOvertaken else beacon !in labelsHidden))
-                drawBeaconLabel(labelWhite, Constants.SECTOR_CUTOUT_TEXT, pos, game.translator["map_icon_repair"])
+                drawBeaconLabel(labelWhite, Constants.SECTOR_CUTOUT_TEXT, pos, game.translator["map_icon_repair"], labelAlpha = labelAlpha)
 
             // RenderLabels draws no quest, repair, store or distress label on a beacon the next move reaches or marked.
             if (!hideVanilla && beacon.hasQuest && !beacon.visited && beacon !in labelsHidden)
                 drawBeaconLabel(
                     labelPurple,
-                    Constants.SECTOR_CUTOUT_TEXT_PURPLE,
+                    Constants.SECTOR_CUTOUT_TEXT,
                     pos,
-                    game.translator["map_icon_quest"]
+                    game.translator["map_icon_quest"],
+                    labelAlpha = labelAlpha
                 )
 
             if (!hideVanilla && beacon.hasStore && showBasicInfo && beacon !in labelsHidden)
-                drawBeaconLabel(labelWhite, Constants.SECTOR_CUTOUT_TEXT, pos, game.translator["map_icon_store"])
+                drawBeaconLabel(labelWhite, Constants.SECTOR_CUTOUT_TEXT, pos, game.translator["map_icon_store"], labelAlpha = labelAlpha)
 
             if (!hideVanilla && beacon.isExit)
-                drawBeaconLabel(labelGreen, Constants.SECTOR_CUTOUT_TEXT_GREEN, pos, game.translator["map_icon_exit"])
+                drawBeaconLabel(labelGreen, Constants.SECTOR_CUTOUT_TEXT_GREEN, pos, game.translator["map_icon_exit"], labelAlpha = labelAlpha)
 
             if (beacon.isBase)
-                drawBeaconLabel(labelPurple, Constants.SECTOR_CUTOUT_TEXT_PURPLE, pos, game.translator["map_icon_base"])
+                drawBeaconLabel(labelPurple, Constants.SECTOR_CUTOUT_TEXT, pos, game.translator["map_icon_base"], labelAlpha = labelAlpha)
 
-            // A finger on a beacon the ship can't reach still shows where it landed.
-            if (beacon == hovered && (TouchMode.enabled || canJumpTo(hovered))) {
+            // Touch: the picked beacon's box comes last, over everything (drawTouchBeaconBox).
+            if (beacon == hovered && !TouchMode.enabled && canJumpTo(hovered)) {
                 drawTargetBox(g, pos)
             }
 
@@ -497,7 +499,9 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
             }
         }
 
-        if (hovered != null) {
+        // The touch layout shows the text in its box at the map's lower right, computed each frame, and no tooltip.
+        if (TouchMode.enabled) touchBeaconText = hovered?.let { beaconTooltipText(it, nextFleetPos, tutorial, hasLRS) } ?: ""
+        else if (hovered != null) {
             if (hovered !== tooltipBeacon) {
                 tooltipBeacon = hovered
                 val text = beaconTooltipText(hovered, nextFleetPos, tutorial, hasLRS)
@@ -848,7 +852,8 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         // The top and bottom tabs are slightly different sizes, this compensates for them
         drawSide(Direction.LEFT, 45, size.y + GLOW * 2 - 27)
 
-        browserWaitButton?.let { button ->
+        // The touch layout's Wait is in its beacon box (drawTouchBeaconBox).
+        browserWaitButton?.takeIf { !TouchMode.enabled }?.let { button ->
             button.draw(g)
             sectorInfoFont.drawString(button.pos.x + button.size.x + 12f,
                 button.pos.y + 25f, game.translator["final_sector_wait"], Colour.white)
@@ -871,21 +876,46 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
             }
         }
 
-        if (!outOfFuel && !isWaiting) touchJumpButton?.let { drawTouchJump(g, it) }
+        if (TouchMode.enabled) drawTouchBeaconBox(g)
 
         // Hyperspace splitAllNodeView (StarMap.cpp, after StarMap::OnRender): the superGrid button.
         if (game.eventManager.hs != null) xyz.znix.xftl.hs.sector.HsStarMap.renderGrid(game, g, false)
     }
 
-    private fun drawTouchJump(g: Graphics, button: Button) {
-        val rightX = position.x + size.x
-        val imgY = position.y + size.y - 67
-        val imgH = waitDistressFrame.height
-        val midX = button.pos.x + 3
-        waitDistressFrame.drawSection(button.pos.x - 19, imgY, 22, imgH)
-        waitDistressFrame.drawSection(midX, imgY, 1, imgH, 22, 0, rightX - 15 - midX)
-        waitDistressFrame.drawSection(rightX - 15, imgY, 15, imgH, 62)
-        button.draw(g)
+    /**
+     * The touch layout's beacon box while a beacon is picked: its text without line breaks (font 7, one line up to 500
+     * px, else the narrowest wrap keeping the 500 px line count) from x 740 less its width and centred on y 503 of the
+     * map, in the side_text art from y 470; the Jump button's tab where the ship can go there (in the last stand, on the
+     * ship's own beacon while it may wait: Wait, with final_sector_wait as the text); then the beacon's target box.
+     */
+    private fun drawTouchBeaconBox(g: Graphics) {
+        touchBox.beginFrame()
+        val beacon = hovered
+        if (beacon == null) {
+            touchBox.tabButton(null, 0, 0, position) {}
+            return
+        }
+        val waitHere = browserWaitButton != null && beacon === game.currentBeacon && game.browserCanWait() && !outOfFuel
+        val text = (if (waitHere) game.translator["final_sector_wait"] else touchBeaconText).replace("\n", "")
+        val (lines, w, h) = TouchMapBox.layout(touchBoxFont, text, 500)
+        val x = 740 - w
+        val label = when {
+            waitHere -> "button_wait"
+            touchTarget != null && !outOfFuel && !isWaiting -> "button_jump"
+            else -> null
+        }
+        val tab = touchBox.tabButton(label, x, 470, position, if (waitHere) ::touchWaitPressed else ::touchJumpPressed)
+        touchBox.draw(g, position.x, position.y, x, w, 470, tab)
+        touchBoxFont.print((position.x + x).f, (position.y + 503 - h / 2).f, lines.joinToString("\n"), Colour.white)
+        val c = mapBase + beacon.pos
+        touchBox.drawTargetBox(g, c.x, c.y, ((System.nanoTime() - touchBoxStart) % 1_000_000_000L) / 1e9f)
+    }
+
+    private fun touchWaitPressed() {
+        if (game.browserCanWait()) {
+            jump(game.currentBeacon)
+            ftl.browser.BrowserLastStand.waitAtBeacon(game)
+        }
     }
 
     private fun drawCentred(image: Image, centre: IPoint) {
@@ -950,7 +980,8 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
             }
         } else {
             // Wait button
-            // StarMap::OnLoop while out of fuel: tooltip_map_wait / tooltip_map_distress over the two buttons.
+            // StarMap::OnLoop while out of fuel: tooltip_map_wait / tooltip_map_distress over the two buttons (the touch
+            // game sets them too but never places the tooltip, so none shows there).
             val waitTooltip = xyz.znix.xftl.rendering.FixedDelayedTooltip(game, "tooltip_map_wait")
             buttons += object : Buttons.BasicButton(
                 game,
@@ -959,7 +990,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
             ) {
                 override fun draw(g: Graphics) {
                     super.draw(g)
-                    if (hovered && !disabled) g.tooltip = waitTooltip
+                    if (hovered && !disabled && !TouchMode.enabled) g.tooltip = waitTooltip
                 }
             }
             val distressTooltip = xyz.znix.xftl.rendering.FixedDelayedTooltip(game, "tooltip_map_distress")
@@ -988,7 +1019,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
 
                     font.drawStringCentred(pos.x.f, pos.y + 27f, size.x.f, label,
                         if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.render.HsColors.tbText() else Constants.JUMP_DISABLED_TEXT)
-                    if (hovered && !disabled) g.tooltip = distressTooltip
+                    if (hovered && !disabled && !TouchMode.enabled) g.tooltip = distressTooltip
                 }
 
                 override fun click(button: Int) {
@@ -999,6 +1030,11 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
     }
 
     override fun updateUI(x: Int, y: Int) {
+        // StarMap::OnLoop (while the map is open) advances every beacon's flash tracker once per frame.
+        if (flashSerial != game.browserUpdateSerial) {
+            flashSerial = game.browserUpdateSerial
+            for (beacon in sector.beacons) beacon.advanceFlash(game.renderingDeltaTime)
+        }
         // StarMap::MouseMove/MouseClick (0x005fb210, 0x005fa930) do nothing while waiting.
         if (isWaiting) {
             for (button in buttons) button.update(-1, -1)
@@ -1046,7 +1082,7 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
             if (outOfFuel) {
                 hovered = null
                 touchTarget = null
-            } else if (touchFingerDown) {
+            } else if (touchFingerDown && !touchPressOnButton) {
                 touchPick(x, y)
             }
             return
@@ -1074,16 +1110,45 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         hsJumpGood = xyz.znix.xftl.hs.ship.HsNavAugments.mouseMove(game.player, game.currentBeacon, hovered, sector.beacons)
     }
 
-    /** The finger's beacon, within sqrt(1000) px; away from any beacon the last pick stays. */
+    /**
+     * The finger's beacon: the nearest within sqrt(1000) px among the beacons of the map's 110 px cell the finger is in
+     * (a beacon just over a cell's edge is not picked), over the buttons too; away from any the last pick stays. A pick
+     * the ship can go to starts the target box's loop again.
+     */
     private fun touchPick(x: Int, y: Int) {
-        if (buttons.any { !it.disabled && it.contains(x, y) }) return
         val finger = ConstPoint(x, y)
-        val pick = sector.beacons.minByOrNull { (it.pos + mapBase).distToSq(finger) } ?: return
+        val cell = touchMapCell(x - mapBase.x, y - mapBase.y)
+        val pick = sector.beacons.filter { touchMapCell(it.pos.x, it.pos.y) == cell }
+            .minByOrNull { (it.pos + mapBase).distToSq(finger) } ?: return
         if ((pick.pos + mapBase).distToSq(finger) >= TOUCH_PICK_DIST_SQ) return
         hovered = pick
         hsJumpGood = xyz.znix.xftl.hs.ship.HsNavAugments.mouseMove(game.player, game.currentBeacon, pick, sector.beacons)
         touchTarget = pick.takeIf { canJumpTo(it) }
+        if (touchTarget != null) touchBoxStart = System.nanoTime()
     }
+
+    /** The map cell (110 px, from the map's corner) of a map point, one less below 0 on either axis. */
+    private fun touchMapCell(mx: Int, my: Int): Long {
+        val cx = (mx / 110f).toInt() - (if (mx < 0) 1 else 0)
+        val cy = (my / 110f).toInt() - (if (my < 0) 1 else 0)
+        return (cx.toLong() shl 32) or (cy.toLong() and 0xffffffffL)
+    }
+
+    /** For the checks: the beacon a finger at map point ([mx], [my]) picks (null: none), the window drawn once. */
+    internal fun diagnosticTouchPick(mx: Int, my: Int): Beacon? {
+        hovered = null
+        touchPick(mx + mapBase.x, my + mapBase.y)
+        return hovered
+    }
+
+    /** For the checks: the touch box's tab button (null without one). */
+    internal val diagnosticTouchTab: Button? get() = touchBox.diagnosticTab
+
+    /** For the checks: the target boxes the touch layout drew in the last frame. */
+    internal val diagnosticTouchTargetBoxes: List<TouchMapBox.TargetBoxDraw> get() = touchBox.diagnosticBoxes
+
+    /** For the checks: where [beacon] is on the screen. */
+    internal fun diagnosticBeaconPlace(beacon: Beacon): IPoint = mapBase + beacon.pos
 
     private fun touchJumpPressed() {
         val target = touchTarget ?: return
@@ -1147,9 +1212,10 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
         if (TouchMode.enabled) {
             if (button != Input.MOUSE_LEFT_BUTTON) return
             touchFingerDown = true
+            touchPressOnButton = buttons.any { it.contains(x, y) }
             super.mouseClick(button, x, y)
             if (game.eventManager.hs != null) xyz.znix.xftl.hs.sector.HsStarMap.clickGrid(game, false)
-            if (!outOfFuel) touchPick(x, y)
+            if (!outOfFuel && !touchPressOnButton) touchPick(x, y)
             return
         }
         if (!tapArmGate(button, x, y))
@@ -1170,7 +1236,13 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
     }
 
     override fun mouseReleased(button: Int, x: Int, y: Int) {
-        if (button == Input.MOUSE_LEFT_BUTTON) touchFingerDown = false
+        if (button == Input.MOUSE_LEFT_BUTTON) {
+            // Touch: the map's buttons take any finger's lift, so a finger from the map lifted on one taps it.
+            if (TouchMode.enabled && touchFingerDown && !touchPressOnButton)
+                ArrayList(buttons).lastOrNull { it.contains(x, y) }?.mouseDown(button, x, y)
+            touchFingerDown = false
+            touchPressOnButton = false
+        }
         super.mouseReleased(button, x, y)
     }
 
@@ -1294,67 +1366,88 @@ class JumpWindow(val game: InGameState, showSectorMap: () -> Unit, val jump: (Be
     }
 
     /**
-     * StarMap::DrawConnection: dotted segments from [from] to [to] whose alpha falls from 1 at the start to 0.3 at the
-     * end (the colour's own alpha is not used). Hyperspace's showAllConnections lines skip the per-vertex colours, so
-     * they are drawn at full alpha ([fade] false).
+     * StarMap::DrawConnection (1.6.9 0x5cbe10): quads of the dotted line art along the line between the two locations'
+     * places, centred on it (half the art's height each side), each [lineImg] width - 2 long showing the art's columns 1
+     * to width - 1, from the start place itself; the last one ends at the far place, its art squeezed to fit. The alpha
+     * falls from 1 at the start to 0.3 at the end (the colour's own alpha is not used). Hyperspace's showAllConnections
+     * lines skip the per-vertex colours, so they are drawn at the colour's alpha ([fade] false). The art is sampled
+     * linearly: the original's slanted lines spread the band's two rows over three pixel columns.
      */
     private fun drawBeaconLine(g: Graphics, from: Beacon, to: Beacon, colour: Colour, fade: Boolean = true) {
         browserLines?.add("${sector.beacons.indexOf(from)}-${sector.beacons.indexOf(to)}:${(colour.r * 255).toInt()},${(colour.g * 255).toInt()},${(colour.b * 255).toInt()}")
-        g.pushTransform()
-
+        // The beacons are drawn at their image origins, 32px square, so their places are 16px in.
         val fromPos = from.pos + mapBase + beaconOffset
         val toPos = to.pos + mapBase + beaconOffset
+        drawConnection(g, ConstPoint(fromPos.x + 16, fromPos.y + 16), ConstPoint(toPos.x + 16, toPos.y + 16), colour, fade)
+    }
 
-        // Find the delta vector between the two points we're drawing between, and the length of said vector
+    /** [drawBeaconLine] between two places on the screen. */
+    internal fun drawConnection(g: Graphics, fromPos: IPoint, toPos: IPoint, colour: Colour, fade: Boolean = true) {
+        g.pushTransform()
+
         val delta = toPos - fromPos
-        val dist = delta.distTo(ConstPoint.ZERO)
+        val dist = kotlin.math.sqrt((delta.x * delta.x + delta.y * delta.y).toFloat())
         val angle = atan2(delta.y.f, delta.x.f) * 180 / PIf
 
-        // Translate to the start position, and rotate so that positive x runs along our line.
-        // The beacons are drawn at their image origins, and they're 32px² - so +16 for x,y.
-        g.translate(fromPos.x + 16f, fromPos.y + 16f)
-        g.rotate(0f, lineHeight / 2f - 0.5f, angle)
+        // Positive x runs along the line from the start place.
+        g.translate(fromPos.x.f, fromPos.y.f)
+        g.rotate(0f, 0f, angle)
 
-        val segmentWidth = 10
-
-        // Step along the path of the vector, drawing images in each place
-        for (i in 6..(dist - 5) step segmentWidth) {
-            if (!fade) {
-                lineImg.drawSection(i, 0, segmentWidth, lineHeight, 1, 0, colour = colour)
-                continue
-            }
-            val end = i + segmentWidth
+        val segmentWidth = lineImg.width - 2
+        val half = lineHeight / 2f
+        var start = 0f
+        while (start < dist) {
+            val next = start + segmentWidth
+            val end = minOf(next, dist)
             g.drawImageAlphaRamp(
-                lineImg, i.f, 0f, end.f, lineHeight.f, 1f, 0f, 1f + segmentWidth, lineHeight.f, colour,
-                1f - 0.7f * i / dist, if (end >= dist) 0.3f else 1f - 0.7f * end / dist
+                lineImg, start, -half, end, half, 1f, 0f, 1f + segmentWidth, lineHeight.f, colour,
+                if (fade) 1f - 0.7f * start / dist else colour.a,
+                if (!fade) colour.a else if (next >= dist) 0.3f else 1f - 0.7f * next / dist,
+                linear = true
             )
+            start = next
         }
 
         g.popTransform()
     }
 
-    private fun drawBeaconLabel(images: List<Image>, colour: Colour, pos: IPoint, text: String, boxFilter: Colour = Colour.white) {
+    /** StarMap's nebula_circle primitive: radius 10 about the beacon's place plus (1, 1), (50,50,255) at half alpha. */
+    internal fun drawNebulaCircle(g: Graphics, centre: IPoint) {
+        g.colour = Constants.BEACON_NEBULA_CIRCLE
+        g.fillOval(centre.x - 9f, centre.y - 9f, 20f, 20f)
+    }
+
+    /** For diagnostics: an EXIT label for a beacon at [pos] (its top-left corner), at [alpha]. */
+    internal fun diagnosticDrawExitLabel(pos: IPoint, alpha: Float) =
+        drawBeaconLabel(labelGreen, Constants.SECTOR_CUTOUT_TEXT_GREEN, pos, game.translator["map_icon_exit"], labelAlpha = alpha)
+
+    /** For diagnostics: a BASE label (the quest label's art and colours) for a beacon at [pos]. */
+    internal fun diagnosticDrawBaseLabel(pos: IPoint) =
+        drawBeaconLabel(labelPurple, Constants.SECTOR_CUTOUT_TEXT, pos, game.translator["map_icon_base"])
+
+    private fun drawBeaconLabel(
+        images: List<Image>, colour: Colour, pos: IPoint, text: String, boxFilter: Colour = Colour.white, labelAlpha: Float = 1f
+    ) {
         // StarMap's label pass (0x005ef050) is skipped while out of fuel.
         if (outOfFuel)
             return
         // The label pass comes after the map's tint and message: a wait refuelled by a script shows its labels over
         // "Waiting..." (as in the original).
         if (isWaiting && !drawingDeferredLabels) {
-            deferredLabels += { drawBeaconLabel(images, colour, pos, text, boxFilter) }
+            deferredLabels += { drawBeaconLabel(images, colour, pos, text, boxFilter, labelAlpha) }
             return
         }
-        // AFAIK the labels in FTL are drawn with alpha=204, TODO use that
-
         val strWidth = beaconLabelFont.getWidth(text)
 
         val boxTop = pos.y - 11
         val boxTopWithGlow = boxTop - 6
 
-        images[0].draw(pos.x + 15, boxTopWithGlow, boxFilter)
-        images[1].draw(pos.x + 34f, boxTopWithGlow.f, strWidth - 8f, 32f, boxFilter)
-        images[2].draw(pos.x + 26 + strWidth, boxTopWithGlow, boxFilter)
+        val filter = Colour(boxFilter.r, boxFilter.g, boxFilter.b, boxFilter.a * labelAlpha)
+        images[0].draw(pos.x + 15, boxTopWithGlow, filter)
+        images[1].draw(pos.x + 34f, boxTopWithGlow.f, strWidth - 8f, 32f, filter)
+        images[2].draw(pos.x + 26 + strWidth, boxTopWithGlow, filter)
 
-        beaconLabelFont.drawString(pos.x + 30f, boxTop + 10f, text, colour)
+        beaconLabelFont.drawString(pos.x + 30f, boxTop + 10f, text, Colour(colour.r, colour.g, colour.b, colour.a * labelAlpha))
     }
 
     private fun drawCorner(edge: Direction) {

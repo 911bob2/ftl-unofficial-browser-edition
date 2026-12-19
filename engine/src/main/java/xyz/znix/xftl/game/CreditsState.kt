@@ -161,6 +161,10 @@ class CreditsState(private val main: MainGame, private val returnToMenu: () -> U
     private var fingerTime = 0f
     private var hint = 0f
 
+    /** Diagnostics: the hint's strength (1 while a finger is down) and its colour as last drawn. */
+    internal val diagnosticHint get() = hint
+    internal var diagnosticHintColour: Colour? = null
+
     val scroll get() = roll.scroll
     val backerCount get() = roll.backers.size
     val lineCount get() = roll.lineCount
@@ -196,7 +200,9 @@ class CreditsState(private val main: MainGame, private val returnToMenu: () -> U
         val right = TouchMode.hudX + TouchMode.HUD_W
         g.colour = Colour(0f, 0f, 0f, 0.75f * alpha)
         g.fillRect(right - (w + 20), 0, w + 20, hintFont.lineHeight + 20)
-        hintFont.print((right - (w + 10)).toFloat(), 10f, text, Colour(1f, 1f, 0.2f, alpha))
+        val colour = Colour(1f, 1f, 0f, alpha)
+        diagnosticHintColour = colour
+        hintFont.print((right - (w + 10)).toFloat(), 10f, text, colour)
     }
 
     override fun shutdown() {}
@@ -204,7 +210,7 @@ class CreditsState(private val main: MainGame, private val returnToMenu: () -> U
 
     private companion object {
         const val SKIP_TIME = 2f
-        /** A sixteenth of the hint per frame at 60 frames a second. */
-        const val HINT_FADE = 3.75f
+        /** The hint fades a sixteenth of the speed factor a frame: all of it in one second of game time. */
+        const val HINT_FADE = 1f
     }
 }

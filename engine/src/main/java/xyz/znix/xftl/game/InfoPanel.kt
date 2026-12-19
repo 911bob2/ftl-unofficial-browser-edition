@@ -73,6 +73,12 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
      */
     @JvmField val drawnBoxes = ArrayList<String>()
 
+    /** A tip in place of the item's own while set (the touch layout's cargo boxes). */
+    internal var tipOverride: GameText? = null
+
+    /** For the checks: the tip the last description box showed. */
+    internal var diagnosticTip: GameText? = null
+
     /** For the checks: this text in place of every description and tip. */
     var diagnosticText: String? = null
 
@@ -405,7 +411,8 @@ class InfoPanel private constructor(private val game: InGameState?, private val 
         purchaseGap: Int = 2
     ) {
         val purchase = purchase
-        val tip = shownTip?.takeIf { purchase?.tips != false }
+        val tip = (tipOverride ?: shownTip)?.takeIf { purchase?.tips != false }
+        diagnosticTip = tip
         // the description's lines, as InfoBox::OnRender places them ([narrow]: beside the scroll bar)
         fun descriptionLines(narrow: Boolean): List<TextLine> {
             val wrap = textWidth - if (narrow) SCROLL_LANE else 0

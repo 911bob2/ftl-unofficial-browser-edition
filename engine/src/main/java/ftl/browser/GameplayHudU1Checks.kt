@@ -231,8 +231,9 @@ internal object GameplayHudU1Checks {
     private fun subsystemsLabelTooltip(main: MainGame, container: GameContainer, graphics: Graphics): String {
         val state = paused(main, container, graphics)
         val tr = state.translator
-        val label = tr["subsystems"]
-        check(label.isNotEmpty() && label != "subsystems") { "no text for the subsystems label" }
+        // MouseControl::LoadTooltip (1.6.9 0x4d7df0) prefixes "tooltip_": text_tooltips.xml's tooltip_subsystems.
+        val label = tr["tooltip_subsystems"]
+        check(label.isNotEmpty() && !label.startsWith("Could not find")) { "no text for the subsystems label" }
         fun at(x: Int, y: Int): String {
             BrowserEngine.mouse(x, y, 0, 0); main.update(container, 0f)
             main.render(container, graphics)

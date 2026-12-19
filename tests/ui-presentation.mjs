@@ -48,7 +48,9 @@ export async function presentationUiChecks(page,{snapshot,state,click,pass,name}
  const crew=(await snapshot()).controls.find(c=>c.id==='crew0');
  assert.deepEqual({x:crew.x,y:crew.y,width:crew.width,height:crew.height},{x:70,y:585,width:100,height:20});
  await click(crew.x-1,crew.y+5);await flush();assert.equal((await snapshot()).customizing,false,'Crew art margin accepted a click');
- await click(crew.x+1,crew.y+5);await flush();assert.equal((await snapshot()).customizing,true,'Crew Customize inner button missed a click');
+ // The box is strict (GenericButton::MouseMove: x < mx), so its own left column misses; Firefox gives the page whole CSS
+ // pixels, which at this scale can turn x + 1 into x. Two pixels in is inside in every browser.
+ await click(crew.x+2,crew.y+5);await flush();assert.equal((await snapshot()).customizing,true,'Crew Customize inner button missed a click');
  await click(253,649);await flush();assert.equal((await snapshot()).customizing,false);
  await click(100,158);await hover(600,300);await flush();
  // ShipSelect: the type_button_frame strip sits at y 119 and its border rows at 120-121, above the 22px tabs at y 122.

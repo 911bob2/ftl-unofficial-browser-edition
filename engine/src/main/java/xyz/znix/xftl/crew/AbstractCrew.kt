@@ -108,6 +108,10 @@ abstract class AbstractCrew(
     private val pixelPosition = Point(0, 0)
     private val pixelPositionCentre = Point(0, 0)
 
+    /** The sprite's top-left corner in ship pixels, for the diagnostics checks. */
+    internal val diagnosticPixelX: Float get() = pixelSpaceX
+    internal val diagnosticPixelY: Float get() = pixelSpaceY
+
     fun getPixelPositionCentre(): IPoint = pixelPositionCentre
 
     /** CrewMember::x / y: the centre in ship pixels, unrounded (Hyperspace Lua). */
@@ -207,6 +211,29 @@ abstract class AbstractCrew(
     open val canFight: Boolean get() = true
     open val canRepair: Boolean get() = true
     open val canSabotage: Boolean get() = true
+
+    /**
+     * CrewMember::BlockRoom (vtable +0xd4): the room this crew member keeps the boarders' room pick away from
+     * (PrioritizeIntruderRoom 1.6.14 0x626570), null for -1. Only the ion intruder has one (IonDrone::BlockRoom
+     * 0x439890, see BoardingDrone).
+     */
+    open val blockRoom: Room? get() = null
+
+    /**
+     * CrewMember::GetRoomDamage (vtable +0xd8) is overridden: by IonDrone (1.6.14 0x4398a0, the pulse) and EnergyAlien
+     * (0x478c20, the death blast). Hyperspace's crew pass asks those for [hsTakeRoomDamage] and every other crew member
+     * for a race's death explosion (HsCrewRoomDamage.roomDamage).
+     */
+    open val hsOverridesRoomDamage: Boolean get() = false
+
+    /** Hyperspace's crew pass: the pulse or death blast this crew member's GetRoomDamage takes now, null for none. */
+    open fun hsTakeRoomDamage(): xyz.znix.xftl.weapons.Damage? = null
+
+    /**
+     * BoardingGoal::damageType (CrewMember +0x19c) is not 0: the CrewMember constructor sets 0 and only the IonDrone
+     * constructor (1.6.14 0x43f2f0) sets 1, which selects PrioritizeIntruderRoom's system-only ranking.
+     */
+    open val ionBoardingGoal: Boolean get() = false
     open val doorAttackMultiplier: Int get() = 1
     open val attackDamageMult: Float get() = 1f
     open val hasDyingAnimation: Boolean get() = true
@@ -367,6 +394,13 @@ abstract class AbstractCrew(
     // Internal (not private) so the test kit can drive the targeting
     // seam directly.
     internal var enemyToAttack: AbstractCrew? = null
+    /**
+     * CrewMember +0x99 (bFighting): CrewMember::CheckFighting (0x47bb90) sets it to whether the crew member has a target,
+     * once the ship's crew loop has given it one ([crewLoopTarget]), so it holds from the loop in which the target came,
+     * a loop before the fight itself shows in [currentAction].
+     */
+    internal var crewLoopFighting: Boolean = false
+        private set
     private var isPunching: Boolean = false
 
     /** The doors the walk to [pathingTarget] goes through, in order (CrewMember path +0x40). */
@@ -557,7 +591,7 @@ abstract class AbstractCrew(
                 return
 
             if (stepped && frame == ROCK_THUD_FRAME) {
-                rockRepairThuds.random(ftl.browser.BrowserRandom).play()
+                ftl.browser.BrowserRandom.pick(rockRepairThuds).play()
             }
         } else if (codename == "anaerobic") {
             laniusRepairLoop.continueLoopPlayerOnly(room.ship)
@@ -586,6 +620,49 @@ abstract class AbstractCrew(
                 SlotType.INTRUDER -> base + 10
             }
         }
+
+    /**
+     * The console turn. ShipManager's crew pass (0x4aa670) sets CrewMember::bActiveManning (CrewMember::SetCurrentSystem
+     * 0x47b190) after the crew member's own loop; that loop (CrewMember::OnLoop 0x482a80) turns the animation to the
+     * console from bActiveManning before CrewAnimation's update (0x482420) and copies bActiveManning into the
+     * animation's typing flag after it. So one who starts manning stands on in that loop, stands facing the
+     * console (the walk strip held on its first frame) in the next and types from the one after (the typing strip
+     * updated in that loop already); one who stops and stays types on in that loop, types facing down (facing 0) in
+     * the next and then stands. So for a system powered with its crew already at the console, the console lights at
+     * frame 1, the crew turns up at frame 2 and types from frame 3 (typing frames change at 14, 25, 36). [consoleTurn] is the reason passed to the action's setter (1 started, -1 stopped); [manningLag] the stage
+     * (1, 2 starting; -1, -2 stopping). A crew member's first loop (a game just loaded) types at once.
+     */
+    private var consoleTurn = 0
+    private var manningLag = 0
+    private var hasLooped = false
+    private val typeAnims = HashMap<String, FTLAnimation>()
+
+    /**
+     * The door the current leg walks through, held open until the leg's goal ([passingDoorGoal]) is reached:
+     * CrewMember::GetNewGoal (0x47d490) sets it with a goal past a closed door, CrewMember::OnLoop holds it open
+     * (FakeOpen) every loop short of the goal, and the next goal lets it go (FakeClose). So a door
+     * starts closing as the crew member stops in the cell past it; a distance rule
+     * (centre within 15.5 px of the door) would let it go 4 loops earlier.
+     */
+    private var passingDoor: Door? = null
+    private var passingDoorGoal: IPoint? = null
+
+    /**
+     * CrewMember+0x64: the leg's door when it was shut and not forced open as the leg began (GetNewGoal 0x47d490
+     * FakeOpens it then); the crew member holds it each loop of the leg and lets it go (Door::FakeClose) at its next
+     * goal or when it dies (CrewMember::OnLoop 0x482a80).
+     */
+    private var heldDoor: Door? = null
+
+    /**
+     * CrewAnimation::SetDirection (0x47e550): a step wider than tall faces right or left, any other (a tie too) up
+     * or down. So a step of (29, 28) walks facing right.
+     */
+    private fun walkFacing(dx: Float, dy: Float): Direction = when {
+        abs(dy) < abs(dx) -> if (dx > 0f) Direction.RIGHT else Direction.LEFT
+        dy < 0f -> Direction.UP
+        else -> Direction.DOWN
+    }
 
     /**
      * The action this crewmember is currently performing.
@@ -685,6 +762,15 @@ abstract class AbstractCrew(
         // CrewMember::OnLoop: every loop of a living crew member sets clone_ready from its own ship having
         // a clone bay; one killed before its first loop is not cloned (as in the original)
         if (health > 0f && currentAction != Action.DYING) hsCloneReady = cloneReadyNow()
+        // CrewMember::OnLoop (1.6.14 0x482a80) first drops a target that is no longer valid or no longer in its room
+        // (CrewTarget ValidTarget, InsideRoom: SetCurrentTarget(0, 0)), whatever the crew member is doing
+        enemyToAttack?.let { target ->
+            if (!isFightTarget(target)) {
+                enemyToAttack = null
+                attackTimer = null
+            }
+        }
+        stepConsoleTurn()
         icon.update(dt)
 
         // Adopt whatever the medbay (or another healer) requested earlier
@@ -708,10 +794,11 @@ abstract class AbstractCrew(
             room.ship.updateCrewReservedSlots()
         }
 
-        // Hyperspace: CrewMember::OnLoop runs UpdateHealth (fire, suffocation, the medbay, heal amounts) only while
-        // the crew animation is not in its teleport state (status 6: teleporting, arriving from the clone bay;
-        // in Hyperspace a clone arriving in a room without air keeps its full health until the animation ends)
-        val hsNoHealth = xyz.znix.xftl.hs.HS.active && hsAnimTeleport
+        // CrewMember::OnLoop (0x482a80) runs UpdateHealth (0x47c240: the medbay, suffocation, fire; Hyperspace adds
+        // its heal amounts) only while the crew animation is not in its teleport state (status 6: teleporting,
+        // arriving from the clone bay). In the original and in Hyperspace, a clone arriving in a room without
+        // air keeps its full health until the animation ends.
+        val hsNoHealth = hsAnimTeleport
         // The ShipManager crew loop (0x4aa670) suffocates crew at 5% O2 or below.
         if (room.oxygen <= Oxygen.OXYGEN_CRITICAL_LEVEL && !hsNoHealth) {
             dealDamage(SuffocationDamage(6.4f * dt * suffocationMultiplier))
@@ -979,7 +1066,9 @@ abstract class AbstractCrew(
         // intruder's repair, which is its sabotage, is stopped each loop (CrewMember::StopRepairing): on an enemy
         // that surrendered or lost its crew nobody fights and no boarder goes on breaking a system.
         val shipHostile = xyz.znix.xftl.ai.AIUtils.crewAiRuns(room.ship)
-        if (hostiles.isNotEmpty() && canFight && shipHostile) {
+        // The fight runs while the crew loop has given us a target ([crewLoopTarget], CheckFighting 0x47bb90:
+        // bFighting = currentTarget != 0)
+        if (hostiles.isNotEmpty() && canFight && shipHostile && enemyToAttack != null) {
             // Check if someone is standing in the same cell as us
             val sameCell = hostiles.firstOrNull { it.standingPosition == roomPosition }
 
@@ -1005,7 +1094,7 @@ abstract class AbstractCrew(
                     hitCrew(target, banked * attackDamageMult)
                     // CrewMember::OnLoop (1.6.14 0x482a80): damage dealt to a target without MultiShots (a crew
                     // member's is false, a door's true) ends with SetCurrentTarget(0, 0), killed or not. The ship's
-                    // crew loop then draws the next target among the room's valid ones (random32 % count), so every
+                    // crew loop then takes the next target among the room's valid ones ([crewLoopTarget]), so every
                     // shot goes to one of the hostile crew in the room at random.
                     enemyToAttack = null
                 }
@@ -1021,14 +1110,12 @@ abstract class AbstractCrew(
                     hitCrew(enemyToAttack ?: sameCell!!, rollShotDamage() * attackDamageMult)
                 }, {
                     // If we're punching someone always attack them.
-                    enemyToAttack = pickFightingTarget(sameCell, hostiles)
+                    enemyToAttack = sameCell
                 })
             } else {
-                // Otherwise shoot someone in the room: the target kept from the last loop, or one drawn at random
-                // when there is none (a new fight, the target left or died, or the last shot's damage was dealt).
-                val target = pickFightingTarget(sameCell, hostiles)
-                enemyToAttack = target
-                setAim(target.getPixelPositionCentre(), exact = false)
+                // Otherwise shoot the target the crew loop gave us. With none left this loop (the last shot's damage
+                // was just dealt) the aim stays where it was until the loop draws the next one.
+                enemyToAttack?.let { setAim(it.getPixelPositionCentre(), exact = false) }
                 updateShooting(Action.FIGHTING, dt) {
                     // The damage, (rand%4001 + 3000) / 1000, is rolled when the shot arrives (0x4881c0) and dealt to
                     // whoever we're fighting then; a shot that can't be fired banks 0.1.
@@ -1056,8 +1143,11 @@ abstract class AbstractCrew(
             isPunching = false
             enemyToAttack = null
 
-            // Sabotage plays the shooting animation (CrewAnimation state 7). Its shots go to the last aim point, which
-            // usually lies outside the room and so fires nothing (UpdateShooting 0x481de0); they deal no damage.
+            // Sabotage plays the shooting animation (CrewAnimation state 7); its shots deal no damage. CrewMember::
+            // StartRepair (0x47e610, from the crew AI's every loop) aims a saboteur at its room's centre (0x47a6f0:
+            // RoomShape x + w / 2, y + h / 2), so the shots fly inside the room with the race's shooting sound: a
+            // mind-controlled crew member sabotaging alone plays its shot sound on every shot, as boarders do.
+            setAim(Point(room.offsetX + room.pixelWidth / 2, room.offsetY + room.pixelHeight / 2), false)
             if (firesCrewShots)
                 updateShooting(Action.SABOTAGE, dt) { if (hasAim) fireCrewShot(null, null) }
             else
@@ -1154,7 +1244,9 @@ abstract class AbstractCrew(
         if (canManSystem && computerPoint != null && station.info.canBeManned) {
             if (computerPoint posEq roomPosition) {
                 if (station.isMannableBy(this)) {
+                    consoleTurn = if (hasLooped) 1 else 0
                     currentAction = Action.MANNING
+                    consoleTurn = 0
                     return
                 }
             } else if (room.isSlotFree(computerPoint, mode)) {
@@ -1166,8 +1258,11 @@ abstract class AbstractCrew(
         }
 
         // Nothing else is being done
+        consoleTurn = if (currentAction == Action.MANNING) -1 else 0
         currentAction = Action.IDLE
+        consoleTurn = 0
         } finally {
+            hasLooped = true
             hsUpdateDepth--
             if (hsUpdateDepth == 0) hsRunPendingSteps()
         }
@@ -1231,31 +1326,19 @@ abstract class AbstractCrew(
                 }
             }
 
-            // Check if a door needs to be held open for us.
-            for (door in room.doors) {
-                var centreX = door.offsetX
-                var centreY = door.offsetY
-
-                if (door.isVertical) {
-                    centreY += ROOM_SIZE / 2
-                } else {
-                    centreX += ROOM_SIZE / 2
-                }
-
-                val distSq = pixelPositionCentre.distToSq(centreX, centreY)
-
-                if (distSq < DOOR_OPEN_DISTANCE.pow(2)) {
-                    // CrewMember::GetNewGoal (CustomCrew.cpp): a crew member that phases never opens the door; it plays
-                    // "phase" once when the door it walks through is closed
-                    if (xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.crew.HsCrewEffects.phases(this)) {
-                        if (!door.open && !phasedDoors.contains(door)) {
-                            phasedDoors.add(door)
-                            game.sounds.getSampleOrWarn("phase")?.play()
-                        }
-                    } else {
-                        door.crewRequestOpen(this)
+            // CrewMember::OnLoop holds the door of the current leg open (FakeOpen, 0x4702c0) every loop until the leg's
+            // goal is reached; the next goal (GetNewGoal, 0x47d490) lets it go (Door::FakeClose: it starts closing).
+            val door = passingDoor
+            if (door != null && this.nextTargetPos == passingDoorGoal) {
+                // CrewMember::GetNewGoal (CustomCrew.cpp): a crew member that phases never opens the door; it plays
+                // "phase" once when the door it walks through is closed
+                if (xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.crew.HsCrewEffects.phases(this)) {
+                    if (!door.open && !phasedDoors.contains(door)) {
+                        phasedDoors.add(door)
+                        game.sounds.getSampleOrWarn("phase")?.play()
                     }
-                    break
+                } else {
+                    heldDoor?.crewRequestOpen(this)
                 }
             }
     }
@@ -1581,16 +1664,59 @@ abstract class AbstractCrew(
     }
 
     /**
-     * Pick who to fight this loop (ShipManager's crew loop, 1.6.14 0x4aa670): whoever occupies our cell (melee)
-     * takes priority; otherwise the current target (CrewMember +0x188) while there is one, and a random one of the
-     * room's hostile crew when there is none. [update] drops the target after every hit that dealt damage, as
-     * CrewMember::OnLoop does, so each shot is drawn anew.
+     * CrewMember::ReadyToFight (vtable 24): standing at its slot (CrewMember::AtFinalGoal 0x47c660) for crew, the
+     * boarding drone and the anti-personnel drone; never for the other crew drones (CrewDrone, IonDrone: 0).
      */
-    internal fun pickFightingTarget(sameCell: AbstractCrew?, hostiles: List<AbstractCrew>): AbstractCrew {
-        return when {
-            sameCell != null -> sameCell
-            hostiles.contains(enemyToAttack) -> enemyToAttack!!
-            else -> hostiles.random(ftl.browser.BrowserRandom)
+    internal open val readyToFight: Boolean get() = standingPosition != null
+
+    /**
+     * Whether [target] is still one for this crew member: in its room (CrewMember::InsideRoom 0x755460) and a valid
+     * target on that ship (CrewMember::ValidTarget 0x755510: not dead, not in its death animation, on the ship;
+     * Hyperspace's VALID_TARGET stat).
+     */
+    private fun isFightTarget(target: AbstractCrew): Boolean =
+        target.room === room && isValidFightTarget(target) && target in room.ship.crew
+
+    private fun isValidFightTarget(target: AbstractCrew): Boolean =
+        target.currentAction != Action.DYING && (!xyz.znix.xftl.hs.HS.active || xyz.znix.xftl.hs.crew.HsCrewEffects.validTarget(target))
+
+    /**
+     * ShipManager::UpdateCrewMembers (1.6.14 0x4aa670) gives every crew member its fight target in a pass after all of
+     * them have run their loop; [Ship] calls this for each crew member aboard, in crew-list order, with that list. The
+     * candidates are the other side's crew in this room that are valid targets, in list order. With any, one is drawn,
+     * targets[random32() % count] (one draw for one candidate too), whatever this crew member is doing: walking,
+     * stunned, dying or unable to fight. One on our slot replaces the draw when both stand at their slots (the last
+     * such one). A crew member [readyToFight] then takes it through CrewMember::SetCurrentTarget (0x47d350), or none
+     * on a ship whose hostile flag is clear ([xyz.znix.xftl.ai.AIUtils.crewAiRuns]): one that can't fight
+     * (CanFight, Hyperspace's CAN_FIGHT) has no target; one that has a target keeps it unless the new one shares its
+     * slot (or ranks higher, GetPriority, but every crew member's is 100: 0x7554f0); none clears it.
+     */
+    internal fun crewLoopTarget(aboard: List<AbstractCrew>) {
+        takeCrewLoopTarget(aboard)
+        // CrewMember::CheckFighting (0x47bb90), for every crew member of the pass, with a target drawn or not
+        crewLoopFighting = enemyToAttack != null
+    }
+
+    private fun takeCrewLoopTarget(aboard: List<AbstractCrew>) {
+        val targets = aboard.filter { it.room === room && it.mode != mode && isValidFightTarget(it) }
+        if (targets.isEmpty()) return
+        var target = targets[ftl.browser.BrowserRandom.below(targets.size)]
+        var sameSlot = false
+        val slot = standingPosition
+        if (slot != null) {
+            for (other in targets) {
+                if (other.standingPosition == slot) {
+                    target = other
+                    sameSlot = true
+                }
+            }
+        }
+        if (!readyToFight) return
+        val chosen = if (xyz.znix.xftl.ai.AIUtils.crewAiRuns(room.ship)) target else null
+        when {
+            !canFight -> enemyToAttack = null
+            enemyToAttack != null && !sameSlot && chosen != null -> Unit
+            else -> enemyToAttack = chosen
         }
     }
 
@@ -1604,14 +1730,17 @@ abstract class AbstractCrew(
     /** The damage a punch or an arriving shot banks (CrewAnimation +0x8cc): (rand%4001 + 3000) / 1000. */
     private fun rollShotDamage(): Float = (ftl.browser.BrowserRandom.nextInt(4001) + 3000) / 1000f
 
-    /** The animation's shooting sound (CrewAnimation::GetShootingSound, vtable slot 9). */
-    protected open fun shootingSoundName(): String? {
+    /**
+     * The animation's shooting sound (CrewAnimation::GetShootingSound, vtable slot 9): random32() % 3 + 1 in the plain,
+     * Mantis and Rock animations alike (1.6.9 0x475d00, 0x475df0, 0x475ee0).
+     */
+    internal open fun shootingSoundName(): String? {
         val shotSound = when (this) {
             is CrewMantis -> "mantisSpit"
             is CrewRock, is CrewCrystal -> "rockThrow"
             else -> "crewLaser"
         }
-        return "$shotSound${(1..3).random(ftl.browser.BrowserRandom)}"
+        return "$shotSound${1 + ftl.browser.BrowserRandom.below(3)}"
     }
 
     private fun rollShotTimer(): Float = (shotTimerMinMs + rollSpan(shotTimerSpanMs)) / 1000f
@@ -1839,6 +1968,11 @@ abstract class AbstractCrew(
         val oldAttackPos = doorAttackPos
         doorAttackPos = null
         doorToAttack = null
+        passingDoor = null
+        passingDoorGoal = null
+        // GetNewGoal first lets the last leg's door go
+        heldDoor?.crewRelease()
+        heldDoor = null
 
         val currentTarget = pathingTarget ?: return
 
@@ -1935,7 +2069,14 @@ abstract class AbstractCrew(
 
         // Unless the door is locked, we can walk right through (a phasing crew member also through a locked one).
         if (!door.isLockedFor(this) || (xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.crew.HsCrewEffects.phases(this))) {
-            return ConstPoint(next.offsetX, next.offsetY)
+            val goal = ConstPoint(next.offsetX, next.offsetY)
+            passingDoor = door
+            passingDoorGoal = goal
+            if (!door.open && !door.forcedOpen.running && !(xyz.znix.xftl.hs.HS.active && xyz.znix.xftl.hs.crew.HsCrewEffects.phases(this))) {
+                heldDoor = door
+                door.crewRequestOpen(this)
+            }
+            return goal
         }
 
         // If we're already attacking this door, don't move.
@@ -1994,7 +2135,52 @@ abstract class AbstractCrew(
         }
     }
 
+    /**
+     * The typing strip of each facing, kept: CrewAnimation updates only the shown strip, so typing resumes where it
+     * stopped. Its frames come in random order ([FTLAnimation.randomFrames]).
+     */
+    private fun typeAnim(dir: Direction): FTLAnimation {
+        val name = "${animationRace}_type_${dirAsString(dir)}"
+        return typeAnims.getOrPut(name) { anims.crewStrip(name).startLooping(game).also { it.randomFrames = true } }
+    }
+
+    /** The next frame of a console turn (see [consoleTurn]), before the icon's update of this loop. */
+    private fun stepConsoleTurn() {
+        val dir = room.system?.configuration?.computerDirection
+        when (manningLag) {
+            1 -> if (currentAction == Action.MANNING && dir != null) {
+                // bActiveManning is set: the animation faces the console, the typing flag is still clear (standing)
+                icon = anims.crewStrip("${animationRace}_walk_${dirAsString(dir)}").startSingle(game).also { it.isPaused = true }
+                manningLag = 2
+            } else manningLag = 0
+            2 -> {
+                manningLag = 0
+                if (currentAction == Action.MANNING && dir != null) icon = typeAnim(dir)
+            }
+            -1 -> if (currentAction == Action.IDLE) {
+                // bActiveManning is clear (facing 0, down), the typing flag still set
+                icon = typeAnim(Direction.DOWN)
+                manningLag = -2
+            } else manningLag = 0
+            -2 -> {
+                manningLag = 0
+                if (currentAction == Action.IDLE) icon = portraitAnim.startLooping(game)
+            }
+        }
+    }
+
     protected open fun updateAnimation() {
+        manningLag = when {
+            currentAction == Action.MANNING && consoleTurn == 1 -> 1
+            currentAction == Action.MANNING -> manningLag.coerceAtLeast(0)
+            currentAction == Action.IDLE && consoleTurn == -1 -> -1
+            else -> 0
+        }
+        // in a console turn the icon changes in stepConsoleTurn; this loop keeps the one shown
+        if (manningLag != 0) {
+            walkDirection = null
+            return
+        }
         icon = when (currentAction) {
             Action.IDLE -> portraitAnim.startLooping(game)
 
@@ -2003,11 +2189,12 @@ abstract class AbstractCrew(
                 // changing as we reach a target position before it's reset.
                 val target = nextTargetPos ?: return
 
-                val deltaX = target.x - pixelSpaceX
-                val deltaY = target.y - pixelSpaceY
-                val direction = Direction.bestFit(deltaX, deltaY)
+                val direction = walkFacing(target.x - pixelSpaceX, target.y - pixelSpaceY)
 
-                // If we're already using the right animation, don't restart it.
+                // The walk strip runs on while the facing stays, through corners too (Start(false) keeps its time,
+                // 0x482420); a new facing starts its strip from the first frame. So a walk
+                // down-right then right runs on through the corner (frames 0 1 2 3, 15 loops each), and a walk
+                // right after a walk up, down and left starts from the first frame again.
                 if (walkDirection == direction)
                     return
                 walkDirection = direction
@@ -2018,8 +2205,7 @@ abstract class AbstractCrew(
             // A console without a facing (a blueprint slot with no direction) keeps the current animation, and so does a
             // room without a system: a save can hold a crew member at a console action standing elsewhere (a power or
             // script moved it in the frame the save was written), and its load sets that action before any update.
-            Action.MANNING -> anims.crewStrip("${animationRace}_type_${dirAsString(room.system?.configuration?.computerDirection ?: return)}")
-                .startLooping(game)
+            Action.MANNING -> typeAnim(room.system?.configuration?.computerDirection ?: return)
 
             Action.REPAIRING, Action.REPAIRING_BREACH -> anims.crewStrip("${animationRace}_repair").startLooping(game)
 
@@ -2239,6 +2425,9 @@ abstract class AbstractCrew(
      */
     open fun removeFromShip() {
         room.ship.crew.remove(this)
+        // CrewMember::OnLoop: a dead crew member lets its door go (FakeClose)
+        heldDoor?.crewRelease()
+        heldDoor = null
         // Saves can happen while paused, before the next combat update clears
         // an opponent's target. A removed pawn must never remain a serialised
         // target or be hit by an already queued attack.
@@ -2278,12 +2467,30 @@ abstract class AbstractCrew(
         // Native: each CrewAnimation subclass's death sound (vtable slot
         // 10): Lanius use shrikeDeath (AnaerobicAnimation 0x768c80); the
         // Zoltan codename is "energy".
-        deathSoundName()?.let { game.sounds.getSampleOrWarn(it)?.play() }
+        // CrewAnimation::OnUpdate (1.6.14 0x482420, 1.6.9 0x473600) plays it in the loop the crew member starts dying,
+        // and only for the player's crew (CrewAnimation iShipId 0): the enemy's crew die silent, without its draw. A
+        // drone's animation (bDrone) plays sysExplosion instead, on either side, drawing nothing.
+        val sound = when {
+            droneAnimation -> "sysExplosion"
+            belongsToPlayer == true -> deathSoundName()
+            else -> null
+        }
+        sound?.let { game.sounds.getSampleOrWarn(it)?.play() }
         xyz.znix.xftl.game.GameHaptics.crewDied(this)
     }
 
-    /** The animation's death sound (CrewAnimation::GetDeathSound, vtable slot 10). */
-    protected open fun deathSoundName(): String? {
+    /**
+     * CrewAnimation +0x8d2 (bDrone), set when the animation is made (1.6.14 0x483d70) for the races repair, battle and
+     * boarder_ion: the repair, anti-personnel and boarding drones and the ion intruder.
+     */
+    private val droneAnimation: Boolean
+        get() = codename == "repair" || codename == "battle" || codename == "boarder_ion"
+
+    /**
+     * The animation's death sound (CrewAnimation::GetDeathSound, vtable slot 10). The plain animation's (1.6.9
+     * 0x475bb0) draws random32() % 3 + 1 for a woman and random32() % 2 + 1 (the low bit) for a man.
+     */
+    internal open fun deathSoundName(): String? {
         return when (codename) {
             "engi" -> "engiDeath"
             "mantis" -> "mantisDeath"
@@ -2292,9 +2499,9 @@ abstract class AbstractCrew(
             "crystal" -> "crystalDeath"
             "anaerobic" -> "shrikeDeath"
             else -> if ((this as? LivingCrew)?.info?.male == false) // GetDeathSound 0x475bb0 reads bMale, every race
-                "femaleDeath${(1..3).random(ftl.browser.BrowserRandom)}"
+                "femaleDeath${1 + ftl.browser.BrowserRandom.below(3)}"
             else
-                "death${(1..2).random(ftl.browser.BrowserRandom)}"
+                "death${1 + ftl.browser.BrowserRandom.below(2)}"
         }
     }
 
@@ -2556,7 +2763,9 @@ abstract class AbstractCrew(
         SaveUtil.addAttrFloat(elem, "x", pixelSpaceX)
         SaveUtil.addAttrFloat(elem, "y", pixelSpaceY)
 
-        SaveUtil.addAttrFloat(elem, "health", health)
+        // Every digit of the value (a Float in the browser build holds a double): Float.toString there keeps too few
+        // digits to read the same health back.
+        SaveUtil.addAttr(elem, "health", health.toDouble().toString())
         browserTargetsDestroyed?.let { elem.setAttribute("browserTargetsDestroyed", it.toString()) }
         SaveUtil.addAttrFloat(elem, "browserStunTime", stunTime)
         // CrewMember +0x68 of a sabotaging boarder: the system is the one in the room it stands in.
@@ -2669,8 +2878,8 @@ abstract class AbstractCrew(
         }
         positionChanged()
 
-        health = SaveUtil.getAttrFloat(elem, "health")
-        browserTargetsDestroyed = elem.getAttributeValue("browserTargetsDestroyed")?.toIntOrNull()?.coerceAtLeast(0)
+        health = SaveUtil.getAttr(elem, "health").toDouble().toFloat()
+        browserTargetsDestroyed =elem.getAttributeValue("browserTargetsDestroyed")?.toIntOrNull()?.coerceAtLeast(0)
         stunTime = elem.getAttributeValue("browserStunTime")?.toFloat() ?: 0f
         sabotagingSystem = if (elem.getAttributeValue("browserSabotaging") == "true") room.system else null
         currentAction = Action.valueOf(SaveUtil.getAttr(elem, "action"))
@@ -2861,7 +3070,5 @@ abstract class AbstractCrew(
         // (16 per second) by 5 pixels, giving 80 pixels per second before
         // the race multiplier and the augments.
         const val BASE_MOVEMENT_SPEED: Float = 80f
-
-        const val DOOR_OPEN_DISTANCE: Float = ROOM_SIZE / 2f - 2f
     }
 }

@@ -276,7 +276,33 @@ moves where a shot starts; mount position, mirror, rotate, slide, renderPoint, f
 `isArtillery` do not. Drone images are the engine's pictures. `WeaponSystem:AddWeapon` follows the native list: a slot in the
 list replaces (old cost returned, power released), any other slot appends while slots remain and returns 0; nothing goes to cargo.
 `boostAnim`, `hackSparks`, `Fire` animations revert the next frame, `explosionAnim` becomes a random pick the next frame.
-`SystemBox.location` moves the box, its clicks and its wire, `pSystem` makes it show and control that system.
+`SystemBox.location` moves the box, its clicks and its wire, `pSystem` makes it show and control that system. The enemy's
+boxes (`bPlayerUI` false) get SYSTEM_BOX_MOUSE_MOVE each frame before the player's (relative to `location`, from (165 + 30 i, 515)) and
+RenderEvents.SYSTEM_BOX with ignoreStatus true, never a click or a key; a pre-empted move keeps their hover and selection.
+SYSTEM_BOX_KEY_DOWN reaches the player's boxes in bar order, not the teleporter's, cloaking's or doors' (nor the battery's while it
+runs); a pre-empt stops that box's power keys and selection, not its actions (cloak, battery, hacking, mind). `power_<n>` clicks the
+n-th box (SYSTEM_BOX_MOUSE_CLICK) before any KEY_DOWN. Every key the game gets comes to KEY_DOWN as its SDL code, bound or not, Escape
+after it closed a window or the menu; not a key a window took, the menu's opening Escape or a window key that opened its window. The
+shift is the one of the frame before (Shift's own key false). GUI_MOUSE_MOVE and every box's SYSTEM_BOX_MOUSE_MOVE come once a frame.
+SYSTEM_BOX_MOUSE_CLICK skips the teleporter's, cloaking's and doors' boxes and a locked battery's or hacking's. The running battery is
+locked: `GetLocked()` true, `iLockCount` -1. The hangar's boxes (`bPlayerUI` false, at (360 + 38 i, 425)) get CONSTRUCT_SYSTEM_BOX for
+each ship shown and RenderEvents.SYSTEM_BOX with ignoreStatus true, nothing else; their `pSystem` is that system of the hangar's
+ShipManager (shipObj 0), and while the hangar is open `Hyperspace.ships.player` is that ship and `ships.enemy` nil
+(Global::GetShipManager). Under hideFirstShipPage the ship Open builds first (Kestrel A in a new process) gets its boxes before
+the first custom ship's. Each ship shown, Right and Left with one ship too, is built as a ShipManager with its constructor events
+then (CONSTRUCT_SHIP_MANAGER, CONSTRUCT_ROOM, CONSTRUCT_SHIP_SYSTEM, CONSTRUCT_PROJECTILE_FACTORY, CONSTRUCT_CREWMEMBER with the
+ids the build draws; an artillery system's factory right after its system's event, as on every ship), loops once before its boxes
+are made, and while shown loops every frame (SET_BONUS_POWER, CREW_LOOP, SHIP_LOOP) and draws inside MAIN_MENU: SHIP_MANAGER
+around SHIP_HULL (SHIP_ENGINES inside), SHIP_FLOOR, SHIP_BREACHES, SHIP_SPARKS and each crew member's CREW_MEMBER_HEALTH, in FTL's
+ship frame, then the boxes' SYSTEM_BOX and the hangar's own ChoiceBox's CHOICE_BOX (closed and empty);
+Multiverse's preview of uninstalled systems and its hull animations draw from these, and the layout's thrusters and the rooms'
+animations draw as in flight. None of it draws from the run's streams. The run keeps the hangar's last ship: no constructor event
+at its start, the hangar ship's userdata and `.table`s (ship, rooms, systems, weapons, drones, crew) are the run ship's from its
+first loop on. SET_BONUS_POWER comes where ShipManager::OnLoop starts, on every ship (the hangar's, in flight, a generated
+ship's loop): once per system of vSystemList in its order, the subsystems and a displaced system too, with its room's crew bonus;
+a main system keeps the result as its bonus until the next loop (a PREEMPT keeps the one it had). A Lua `SetBonusPower` raises it
+once, with the amount called; its result is the amount, and a PREEMPT leaves the system as it was. A power change raises none.
+Not as in the original: a negative result counts as no bonus (the original's SetBonusPower takes it as it is).
 `Ship.lockdowns[i]` is a copy (writes stay on that copy); `GetShards` hands out the shards themselves. `HasEquipment` counts a weapon
 `AddWeapon` had no slot for. Writing `cooldown.first` up to full doesn't charge a weapon: the bar is full, it doesn't fire.
 `ProjectileFactory.cooldown` reads scaled by `cooldownModifier` (manning, or 1.5 - 0.25 x power on artillery, whose charge a write moves;

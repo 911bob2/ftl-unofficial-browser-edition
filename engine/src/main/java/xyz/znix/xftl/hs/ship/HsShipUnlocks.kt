@@ -47,6 +47,26 @@ object HsShipUnlocks {
     /** Hook for vanilla ships named by an unlock (`CheckVanillaUnlocks` -> ScoreKeeper::UnlockShip). */
     @JvmField var vanillaUnlock: ((String, Int) -> Boolean)? = null
 
+    /**
+     * CAchievement::newAchievement of the custom quest and victory achievements, which the hangar marks "New!"
+     * (ShipUnlocks.cpp CAchievement::OnRender 1523-1529): set when UnlockShip records a quest and when
+     * SetVictoryAchievement records a victory, plain or typed (ShipUnlocks.cpp 408-416, 1215-1228, 1278-1327), in memory
+     * only; AchievementTracker::ResetFlags (a new run, [HsAchievements.resetFlags]) and WipeProfile clear them. Keyed by
+     * the achievement's name: the layout's when the entry splits that achievement, else the entry's; a typed victory of
+     * a ship without an entry, the name without _2 / _3.
+     */
+    private val newMarks = HashSet<String>()
+
+    @JvmStatic
+    fun isNewQuest(name: String) = "quest $name" in newMarks
+
+    @JvmStatic
+    fun isNewVictory(type: String?, name: String) = (if (type == null) "victory $name" else "victory $type $name") in newMarks
+
+    /** CustomShipUnlocks::ResetFlags. */
+    @JvmStatic
+    fun resetFlags() = newMarks.clear()
+
     /** Profile save hook (ScoreKeeper::Save after a change); set by the profile owner. */
     @JvmField var saveProfile: (() -> Unit)? = null
 
@@ -149,6 +169,7 @@ object HsShipUnlocks {
         }
         if (HsAchievements.achievementsAllowed() && isEvent && checkCustomShipUnlockQuest(ship) < difficulty) {
             customUnlockQuestShips[ship] = difficulty
+            HsHangar.button(ship)?.let { newMarks += "quest " + if (it.splitUnlockQuestAchievement) ship else it.name }
             if (!silent) recentlyUnlocked += Pair(ship, true)
         }
         saveProfile?.invoke()
@@ -228,7 +249,11 @@ object HsShipUnlocks {
     private fun setVictory(ship: String, difficulty: Int) {
         if (HsShips.isCustomShip(ship) && checkCustomShipVictory(ship) < difficulty) {
             shipVictories[ship] = difficulty
-            HsHangar.button(ship)?.let { victoryPopup(null, if (it.splitVictoryAchievement) ship else it.name) }
+            HsHangar.button(ship)?.let {
+                val shown = if (it.splitVictoryAchievement) ship else it.name
+                newMarks += "victory $shown"
+                victoryPopup(null, shown)
+            }
             checkMultiVictoryUnlocks()
         }
     }
@@ -237,11 +262,12 @@ object HsShipUnlocks {
         if (checkCustomShipVictory(ship, type) < difficulty) {
             customShipVictories.getOrPut(type) { LinkedHashMap() }[ship] = difficulty
             val victory = HsVictories.victories[type]
-            if (victory != null && !victory.quiet) {
+            if (victory != null) {
                 val button = HsHangar.button(ship)
                 val shown = if (button == null) ship.removeSuffix("_2").removeSuffix("_3")
                 else if (button.splitVictoryAchievement) ship else button.name
-                victoryPopup(type, shown)
+                newMarks += "victory $type $shown"
+                if (!victory.quiet) victoryPopup(type, shown)
             }
             checkMultiVictoryUnlocks()
         }
@@ -262,6 +288,7 @@ object HsShipUnlocks {
     @JvmStatic
     fun wipeProfile() {
         customUnlockedShips.clear(); customUnlockQuestShips.clear(); shipVictories.clear(); customShipVictories.clear()
+        newMarks.clear()
     }
 
     private fun writeProfile(e: Element) {

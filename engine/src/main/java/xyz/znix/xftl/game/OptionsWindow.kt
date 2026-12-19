@@ -161,11 +161,10 @@ class OptionsWindow(
         }
     }
 
-    private fun inClose(x: Int, y: Int) = x - position.x in closePos.x until closePos.x + closeWidth &&
-            y - position.y in closePos.y until closePos.y + 32
+    // The CLOSE and delete buttons hover through GenericButton::MouseMove (0x58dd90): strictly inside.
+    private fun inClose(x: Int, y: Int) = xyz.znix.xftl.ui.NativeHit.inside(x - position.x, y - position.y, closePos.x, closePos.y, closeWidth, 32)
 
-    private fun inDelete(x: Int, y: Int) = titleMenu && x - position.x in deletePos.x until deletePos.x + deleteWidth &&
-            y - position.y in deletePos.y until deletePos.y + 60
+    private fun inDelete(x: Int, y: Int) = titleMenu && xyz.znix.xftl.ui.NativeHit.inside(x - position.x, y - position.y, deletePos.x, deletePos.y, deleteWidth, 60)
 
     override fun draw(g: Graphics) {
         val ox = position.x
@@ -255,7 +254,10 @@ class OptionsWindow(
         hoveredRow = hovered
         closeHovered = close
         deleteHovered = delete
-        if (context.input.isMouseButtonDown(Input.MOUSE_LEFT_BUTTON)) {
+        // Touch: a finger that came down elsewhere takes the volume bar it slides onto.
+        if (fingerPressed && !TouchRouter.fingerDown) fingerPressed = false
+        if (fingerPressed && bars.none { it.dragging }) bars.firstOrNull { it.press(x - position.x, y - position.y) }
+        if (fingerPressed || context.input.isMouseButtonDown(Input.MOUSE_LEFT_BUTTON)) {
             bars.forEach { it.drag(x - position.x) }
             if (bars.any { it.dragging }) updateVolumes()
         } else {
@@ -267,6 +269,7 @@ class OptionsWindow(
         notice?.let { it.mouseClick(button, x, y); return }
         if (button != Input.MOUSE_LEFT_BUTTON) return
         languages?.let { it.mouseClick(x, y); return }
+        fingerPressed = TouchMode.enabled && TouchRouter.fingerDown && !TouchRouter.mouseDown
         if (inClose(x, y)) { escapePressed(); return }
         if (inDelete(x, y)) { showWorkInProgress(deleteLabel.replace("\\n", " ").replace("\n", " "), "delete_profile"); return }
         if (bars.any { it.press(x - position.x, y - position.y) }) { updateVolumes(); return }
@@ -277,7 +280,20 @@ class OptionsWindow(
         }
     }
 
-    override fun mouseReleased(button: Int, x: Int, y: Int) = releaseBars()
+    override fun mouseReleased(button: Int, x: Int, y: Int) {
+        fingerPressed = false
+        releaseBars()
+    }
+
+    /** A finger is down as the mouse (touch): the volume bars take it when it slides onto one. */
+    private var fingerPressed = false
+
+    /**
+     * Touch: a finger that came down on a button (TouchRouter.Grabs) is taken by the volume bar it slides onto, as the
+     * touch game hands every event of its finger to the bars.
+     */
+    fun grabsAt(x: Int, y: Int): Boolean = TouchMode.enabled && notice == null && languages == null &&
+        bars.none { it.dragging } && bars.any { it.contains(x - position.x, y - position.y) }
 
     /** What a finger taps (TouchRouter): Close, Delete Profile, a choice, a language; a volume bar takes the press. */
     override fun liftTarget(x: Int, y: Int): Any? {

@@ -21,12 +21,13 @@ object LuaResources : LuaTyped { override val luaType get() = A.T_ResourceContro
  */
 class LuaPower(@JvmField val ship: Ship) : LuaTyped {
     override val luaType get() = A.T_PowerManager
+    // PowerManager::IncreasePower reads the cap and the loss as they stand (HsPower.luaWrite)
     var tempPowerCap: Int
         get() = xyz.znix.xftl.hs.systems.HsPower.of(ship).cap
-        set(v) { xyz.znix.xftl.hs.systems.HsPower.of(ship).cap = v }
+        set(v) { xyz.znix.xftl.hs.systems.HsPower.luaWrite(ship) { xyz.znix.xftl.hs.systems.HsPower.of(ship).cap = v } }
     var tempPowerLoss: Int
         get() = xyz.znix.xftl.hs.systems.HsPower.of(ship).loss
-        set(v) { xyz.znix.xftl.hs.systems.HsPower.of(ship).loss = v }
+        set(v) { xyz.znix.xftl.hs.systems.HsPower.luaWrite(ship) { xyz.znix.xftl.hs.systems.HsPower.of(ship).loss = v } }
     var tempDividePower: Int
         get() = xyz.znix.xftl.hs.systems.HsPower.of(ship).divide
         set(v) { xyz.znix.xftl.hs.systems.HsPower.of(ship).divide = v }
@@ -50,6 +51,10 @@ object LuaShipApi {
     // original)
     fun system(ship: Ship, id: Int): AbstractSystem? =
         if (id == 11) HsShipLuaState.systemList(ship).lastOrNull { nativeSystemId(it) == id } else ship.systems.firstOrNull { nativeSystemId(it) == id }
+
+    /** The reactor bars the systems hold (PowerManager::currentPower.first less a Lua write's offset). */
+    private fun heldReactorPower(ship: Ship) = ship.mainSystems.sumOf { xyz.znix.xftl.hs.systems.HsSystemsLua.reactorPower(it) } +
+        xyz.znix.xftl.hs.systems.HsSystemInstall.ghostPower(ship)
 
     fun install() {
         LuaReg.obj(A.A_module_Resources, ObjGet { LuaResources })
@@ -113,17 +118,35 @@ object LuaShipApi {
             val p = o as LuaPower
             LuaViews.cached(p.ship, A.A_PowerManager_currentPower) { s ->
                 val ship = s as Ship
-                fun held() = ship.mainSystems.sumOf { xyz.znix.xftl.hs.systems.HsSystemsLua.reactorPower(it) } +
-                    xyz.znix.xftl.hs.systems.HsSystemInstall.ghostPower(ship)
+                fun held() = heldReactorPower(ship)
+                // The reactor level a script writes counts at once: PowerManager::IncreasePower and GetAvailablePower
+                // read the pair itself (as in Hyperspace: a shield pair is refused
+                // with one bar free and taken with three, leaving one). Nothing else happens until the next
+                // ShipManager::OnLoop (the bonus bars stay as they are), so only the free
+                // reactor bars move here, under the cap and loss as they stand (HsPower.luaWrite); the next power update
+                // recomputes them.
                 IntPairView(A.T_pair_int_int, IGet { held() + ship.hsReactorUsedOffset }, ISet { ship.hsReactorUsedOffset = it - held() },
-                    IGet { ship.reactorPower }, ISet { ship.purchasedReactorPower = it })
+                    IGet { ship.reactorPower }, ISet {
+                        xyz.znix.xftl.hs.systems.HsPower.luaWrite(ship) { ship.purchasedReactorPower = it }
+                    })
             }
         })
         LuaReg.num(A.A_PowerManager_iTempPowerCap, NumGet { (it as LuaPower).tempPowerCap.toDouble() }, NumSet { o, v -> (o as LuaPower).tempPowerCap = v.toInt() })
         LuaReg.num(A.A_PowerManager_iTempPowerLoss, NumGet { (it as LuaPower).tempPowerLoss.toDouble() }, NumSet { o, v -> (o as LuaPower).tempPowerLoss = v.toInt() })
         LuaReg.num(A.A_PowerManager_iTempDividePower, NumGet { (it as LuaPower).tempDividePower.toDouble() }, NumSet { o, v -> (o as LuaPower).tempDividePower = v.toInt() })
-        LuaReg.method(A.M_PowerManager_GetMaxPower, LuaMethod { ret.num((arg.obj(1) as LuaPower).ship.reactorPower) })
-        LuaReg.method(A.M_PowerManager_GetAvailablePower, LuaMethod { ret.num((arg.obj(1) as LuaPower).ship.powerAvailable) })
+        // The two read the pair and the status fields as they are, not the last power update (in Hyperspace
+        // a cap or loss written by Lua shows at once, the bars above it stay counted as free):
+        // GetMaxPower (0x647830) = min(iTempPowerCap, second - (iHacked + iTempPowerLoss)); GetAvailablePower
+        // (0x647820) = second - first.
+        LuaReg.method(A.M_PowerManager_GetMaxPower, LuaMethod {
+            val p = arg.obj(1) as LuaPower
+            val st = xyz.znix.xftl.hs.systems.HsPower.of(p.ship)
+            ret.num(minOf(st.cap, p.ship.reactorPower - (st.hacked + st.loss)))
+        })
+        LuaReg.method(A.M_PowerManager_GetAvailablePower, LuaMethod {
+            val ship = (arg.obj(1) as LuaPower).ship
+            ret.num(ship.reactorPower - (heldReactorPower(ship) + ship.hsReactorUsedOffset))
+        })
 
         // systems
         LuaReg.method(A.M_ShipManager_HasSystem, LuaMethod { ret.bool(system(ship(), arg.int(2)) != null) })
@@ -160,13 +183,13 @@ object LuaShipApi {
         })
         LuaReg.method(A.M_ShipObject_GetAugmentationValue, LuaMethod { ret.num(ship().getAugmentValue(arg.str(2) ?: "")) })
 
-        // WeaponSystem::weapons: the weapons in the hardpoints, in slot order
+        // WeaponSystem::weapons: the weapons in the hardpoints, in slot order; a ship still being made has them too (in
+        // Hyperspace the new ship's weapons are there at GENERATOR_CREATE_SHIP_POST)
         LuaReg.obj(A.A_WeaponSystem_weapons, ObjGet {
             LuaViews.cached(it!!, A.A_WeaponSystem_weapons) { o ->
                 val w = o as xyz.znix.xftl.systems.Weapons
                 ListView(A.T_vector_ProjectileFactory, A.T_ProjectileFactory) {
-                    val s = LuaAdapters.inGame()
-                    val ship = when { s == null -> null; s.player.weapons === w -> s.player; s.enemy?.weapons === w -> s.enemy; else -> null }
+                    val ship = w.room?.ship?.takeIf { s -> s.weapons === w }
                     ship?.hardpoints?.mapNotNull { h -> h.weapon } ?: emptyList()
                 }
             }

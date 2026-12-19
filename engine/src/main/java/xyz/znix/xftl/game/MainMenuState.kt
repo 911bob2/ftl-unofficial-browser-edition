@@ -15,7 +15,7 @@ import xyz.znix.xftl.sys.ResourceContext
  * buttons under it, right-aligned. Continue remains visible when disabled.
  * Tutorial uses an independent game session.
  */
-class MainMenuState(private val main: MainGame, private val datafile: Datafile) : MainGame.GameState(), TouchRouter.LiftTargets {
+class MainMenuState(private val main: MainGame, private val datafile: Datafile) : MainGame.GameState(), TouchRouter.LiftTargets, TouchRouter.Bare {
     private val resourceContext = ResourceContext()
     private val images = HashMap<String, Image>()
 
@@ -65,6 +65,8 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
         "\"${it.name}\":{\"x\":${it.hitLeft},\"y\":${it.hitTop},\"width\":${it.image.width},\"height\":${it.hitHeight},\"active\":${it.action != null}}"
     }
     val confirmationWindow get() = confirmation
+    /** Whether the named button takes the pointer at ([x], [y]) (a hit box check for diagnostics). */
+    fun diagnosticHovers(name: String, x: Int, y: Int) = buttons.first { it.name == name }.contains(x, y)
 
     init {
         buildButtons()
@@ -89,8 +91,8 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
         for (name in listOf("tutorial", "stats", "options", "credits")) {
             val action: (() -> Unit)? = when (name) {
                 "tutorial" -> { { main.startTutorialSession(); Unit } }
-                "stats" -> { { main.setCurrentState(ftl.browser.BrowserStatisticsState(main, null)) } }
-                "options" -> { { keepForOverlay = true; main.setCurrentState(SettingsMenuState(main, main::switchToMainMenu, this)) } }
+                "stats" -> { { openStats() } }
+                "options" -> { { keepForOverlay = true; if (touch) touchOverlay(); main.setCurrentState(SettingsMenuState(main, main::switchToMainMenu, this)) } }
                 "credits" -> { { main.setCurrentState(CreditsState(main, main::switchToMainMenu)) } }
                 else -> null
             }
@@ -119,6 +121,23 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
 
     // The options screen keeps drawing this menu behind it, and frees it when it closes.
     private var keepForOverlay = false
+
+    /** On touch the button lit under the finger goes dark as the finger lifts, before the screen opens over the menu. */
+    private fun touchOverlay() { keepForOverlay = true; mouseX = -1; mouseY = -1; hoveredButton = null }
+
+    /** For the checks: the button drawn lit. */
+    internal val diagnosticLitButton get() = buttons.indexOfFirst { it.action != null && it.contains(mouseX, mouseY) }
+    internal fun diagnosticButtonCentre(name: String) = buttons.firstOrNull { it.name == name }?.let { intArrayOf(it.hitLeft + it.image.width / 2, it.hitTop + it.hitHeight / 2) }
+
+    /**
+     * STATS: the scores draw this menu behind them under the window tint (MainMenu::OnRender); the touch game does the
+     * same, after the button lit under the finger goes dark.
+     */
+    internal fun openStats() {
+        if (touch) touchOverlay()
+        keepForOverlay = true
+        main.setCurrentState(ftl.browser.BrowserStatisticsState(main, null, this))
+    }
 
     override fun shutdown() {
         if (keepForOverlay) {
@@ -179,6 +198,7 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
             button.draw(if (confirming) button === confirmedButton else button.action != null && button.contains(mouseX, mouseY))
         }
         if (hsTitle == null) promotion?.getSubImage((promotionTime/0.3f).toInt().coerceAtMost(3)*80,0,80,68)?.draw(25,610)
+        if (!touch) drawVersion()
         if (confirming) Graphics.tint = xyz.znix.xftl.rendering.Colour.white
         welcome?.let {
             if (touch) {
@@ -189,6 +209,27 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
             } else it.draw(g)
         }
         confirmation?.draw(g)
+    }
+
+    private val versionFont by lazy { xyz.znix.xftl.rendering.NativeFonts.font(main.gameContent::getFont, 10) }
+
+    /**
+     * MainMenu::OnRender (0x004cbb70, 1.6.9 0x004bfdf0): the footer "Steam " + text `version` with \1 the game's
+     * version, font 10, its measured width left of x 1265 at y 700, after the buttons and under the window tint.
+     * Multiverse's text replaces `version` ("Version 5.5.1 [Mod]"), so its menu shows that. Hyperspace's text is
+     * "\1 (Hyperspace 1.23.2)" and Hyperspace runs on the 1.6.9 game, so its menu shows "Steam 1.6.9 (Hyperspace 1.23.2)"
+     * (as in Hyperspace).
+     */
+    internal val versionText: String
+        get() {
+            val number = if (xyz.znix.xftl.hs.HS.active) HS_GAME_VERSION else GAME_VERSION
+            return "Steam " + main.gameContent.translator["version"].replace("\\1", number)
+        }
+
+    private fun drawVersion() {
+        val text = versionText
+        // The width is that of the function at 0x00595f30: freetype::measurePrintLines' extent, truncated.
+        versionFont.print((1265 - versionFont.measure(text).toInt()).f, 700f, text, xyz.znix.xftl.rendering.Colour.white)
     }
 
     private fun drawTitle() {
@@ -234,6 +275,9 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
         welcome?.let { w -> return w.liftTarget(x - welcomeDx, y - welcomeDy)?.let { listOf("welcome", it) } }
         return buttons.firstOrNull { it.contains(x, y) && it.action != null }
     }
+
+    /** The bare menu takes a press only on its buttons: a finger that came down beside them taps the one it lifts on. */
+    override fun pointsAt(x: Int, y: Int): Boolean = confirmation == null && welcome == null
 
     override fun keyPressed(key: Int, c: Char) {
         welcome?.let { if (it.key(c) != null) welcome = null; return }
@@ -301,9 +345,9 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
         val hitTop get() = top + hitInset
         val hitHeight get() = image.height - 2 * hitInset
 
-        fun contains(px: Int, py: Int): Boolean {
-            return px in left until left + image.width && py in top + hitInset until top + image.height - hitInset
-        }
+        /** MainMenu's MouseMove (1.6.14 0x4d1a00) asks each Button's GenericButton::MouseMove: strictly inside. */
+        fun contains(px: Int, py: Int): Boolean =
+            xyz.znix.xftl.ui.NativeHit.inside(px, py, left, top + hitInset, image.width, image.height - 2 * hitInset)
 
         fun draw(highlighted: Boolean) {
             val img = if (highlighted) hovered else image
@@ -319,6 +363,10 @@ class MainMenuState(private val main: MainGame, private val datafile: Datafile) 
         private const val TOUCH_LOGO_Y = 51
         private const val TOUCH_BUTTONS_X = 544
         private const val WIDE_MENU_DOWN = 75
+        /** The version the footer names: the engine follows FTL 1.6.14 (MainMenu::OnRender streams 1, 6 and 14). */
+        const val GAME_VERSION = "1.6.14"
+        /** Hyperspace 1.23.2 runs on the Windows 1.6.9 game. */
+        const val HS_GAME_VERSION = "1.6.9"
         private val wideMenu get() = TouchMode.enabled && TouchMode.canvasW >= 1280
     }
 }

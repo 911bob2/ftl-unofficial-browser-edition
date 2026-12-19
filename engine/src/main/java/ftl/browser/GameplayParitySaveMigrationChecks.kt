@@ -238,27 +238,63 @@ internal object GameplayParitySaveMigrationChecks {
      * The stuck crew member while the enemy that took it is still there, its mind control system between two uses:
      * loading lists every marked crew member of the other side with that system (MindSystem::Load), but a system
      * whose control period is not running holds nobody, so the crew member is freed and the system forgets it.
+     *
+     * The case runs under seeds 1-8 and then under the stream the run hands it (the later cases keep that stream).
+     * Without Hyperspace the release leaves the system unlocked (MindSystem's release 0x62f740) and the AI's request
+     * is not saved (MindSystem::Save 0x62f640 writes the timer), so after the load CombatAI::UpdateMindControl
+     * (0x62ad50) asks again as soon as the system can be used and InitiateMindControl takes a random crew member: on
+     * some seeds the freed one. That is a new control period of the system, not the old mark: then the system holds
+     * the crew member with a timer that started after the load.
      */
     private fun idleSystemDoesNotHold(main: MainGame, container: GameContainer): String {
-        val (state, mind, crew) = enemyHoldsOne(main, container) ?: return "idle mind system: no fixture pirate has room for a mind system"
+        val incoming = BrowserRandom.snapshot()
+        val retaken = ArrayList<String>()
+        for (seed in (1..8).map { it.toString() } + "incoming") {
+            BrowserRandom.restore(if (seed == "incoming") incoming else seed)
+            val again = idleSystemOnce(main, container, "seed $seed") ?: return "idle mind system: no fixture pirate has room for a mind system"
+            if (again) retaken += seed
+        }
+        return "also beside the enemy's idle mind system (seeds 1-8 and the incoming stream; " +
+            (if (retaken.isEmpty()) "the system took nobody freed again" else "a new control period took the freed crew member again on seeds ${retaken.joinToString()}") + ")"
+    }
+
+    /** One run of [idleSystemDoesNotHold]; true when the enemy's system took the freed crew member again (a new period). */
+    private fun idleSystemOnce(main: MainGame, container: GameContainer, label: String): Boolean? {
+        stage = label
+        val (state, mind, crew) = enemyHoldsOne(main, container) ?: return null
         val index = state.player.crew.indexOf(crew)
-        // The system lets go the normal way and waits out its lock, powered; the crew member keeps the mark it would
-        // have kept in 2.1.1 had it died and been cloned meanwhile.
+        // The system lets go the normal way, powered; the crew member keeps the mark it would have kept in 2.1.1 had
+        // it died and been cloned meanwhile.
         mind.stopMindControl()
         state.updateGameState(DT)
         check(!crew.isMindControlled && mind.powerSupplied > 0) { "Set-up: the system did not release (power ${mind.powerSupplied})" }
         MindControl.setMindControl(crew, true)
         check(crew.isMindControlled && !mind.holds(crew)) { "Set-up: the idle system holds the crew member" }
-        stage = "loading the 2.1.1 run"
+        stage = "$label, loading the 2.1.1 run"
         val loaded = load(main, asRelease211(state))
         val freed = loaded.player.crew[index] as LivingCrew
-        check(!freed.isMindControlled) { "With the enemy's idle mind system aboard, the 2.1.1 run's crew member stays mind controlled" }
-        repeat(5) { loaded.updateGameState(DT) }
         val loadedMind = loaded.enemy!!.mindControl!!
-        check(!freed.isMindControlled && loadedMind.controlledCrew !== freed && !loadedMind.hsControlled.contains(freed)) {
-            "The enemy's mind system lists the freed crew member"
+        fun lists() = loadedMind.controlledCrew === freed || loadedMind.hsControlled.contains(freed)
+        fun running() = if (HS.active) loadedMind.hsTimerFirst < loadedMind.hsTimerSecond else loadedMind.timeRemaining != null
+        check(!freed.isMindControlled) { "With the enemy's idle mind system aboard, the 2.1.1 run's crew member stays mind controlled" }
+        check(!lists() && !loadedMind.holds(freed)) { "The enemy's mind system lists the freed crew member" }
+        check(!running()) { "The loaded mind system runs a control period it did not have at the save" }
+        // Five loops on: the freed crew member is only mind controlled again by a new control period of the system.
+        var again = false
+        for (step in 1..5) {
+            loaded.updateGameState(DT)
+            if (!freed.isMindControlled) {
+                check(!lists()) { "Loop $step: the enemy's mind system lists the freed crew member, who is not under control" }
+                continue
+            }
+            val left = loadedMind.timeRemaining
+            check(lists() && loadedMind.holds(freed) && left != null && left >= loadedMind.duration - (step + 1) * DT) {
+                "Loop $step: the freed crew member is mind controlled again outside a new control period of the enemy's " +
+                    "system (holds ${loadedMind.holds(freed)}, ${left ?: "no"} s left of ${loadedMind.duration})"
+            }
+            again = true
         }
-        return "also beside the enemy's idle mind system"
+        return again
     }
 
     /** A crew member that a mind control system holds is left to that system, in a 2.1.1 run as in any. */

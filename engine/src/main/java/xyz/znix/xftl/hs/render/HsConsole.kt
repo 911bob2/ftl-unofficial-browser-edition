@@ -227,14 +227,14 @@ object HsConsole {
 
     /**
      * SHIP <blueprint>: ScoreKeeper::GetShipId takes one of the ten families' base blueprint names exactly as typed, or it
-     * with _2 or _3 (layouts B and C; Crystal and Lanius have no C), and ScoreKeeper::UnlockShip(id, layout, save, popup)
-     * unlocks that layout with its popup.
+     * with _2 or _3, but CommandGui::RunCommand (0x5302e0-0x530306; 1.6.9 0x51b4a0 alike) passes only its ship id on:
+     * ScoreKeeper::UnlockShip(id, 0, save, popup) unlocks layout A with its "Ship Unlocked!" popup, whatever the suffix
+     * (as in the original; nothing new, no popup, when A is already unlocked).
      */
     private fun unlockShip(game: InGameState, name: String) {
         val families = game.content.shipFamilies.families.take(10)
         val family = families.firstOrNull { f -> f.ships.firstOrNull()?.let { name == it || name == it + "_2" || name == it + "_3" } == true } ?: return
-        if (name !in family.ships) return
-        game.mainGame.profile.unlockLayout(name, xyz.znix.xftl.game.Difficulty.EASY, popup = true)
+        game.mainGame.profile.unlockLayout(family.ships.first(), xyz.znix.xftl.game.Difficulty.EASY, popup = true)
     }
 
     /** SYS ALL: every vanilla system, temporal and the custom ones the ship lacks and nothing replaces. */

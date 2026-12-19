@@ -58,6 +58,25 @@ class TouchPointersTest {
     }
 
     @Test
+    fun arrowKeepsClearOfTextBoxesOnlyNotOfTheRestOfTheStage() {
+        // Multiverse's toggle lesson on a 4:3 tablet (canvas 1024 x 768; the fitted desktop overlay at 0.8, 96 down). Its
+        // render stage has the lesson's text box (a WindowFrame at 123, 173) and Multiverse's add-on icon (addon-icon.lua,
+        // 115, 5, 24 x 14), which is not a text box. From the right of the toggle button, as on the desktop, the arrow lies 2 px over
+        // the icon: it stays there and does not move under the button onto the crew list.
+        val icon = r(115f, 5f, 139f, 19f)
+        val box = r(123f, 173f, 373f, 330f)
+        val text = TouchPointers.textBoxes(listOf(icon, box), listOf(r(123f, 173f, 373f, 320f)))
+        assertEquals(listOf(box.toList()), text.map { it.toList() })
+        fun hud(d: FloatArray) = r(d[0] * 0.8f, d[1] * 0.8f + 96f, d[2] * 0.8f, d[3] * 0.8f + 96f)
+        val toggle = r(8.7f, 63f, 53.6f, 109f)
+        val p = TouchPointers.placeArrow(63.6f, 83f, 180f, 10f, toggle, 164f, 38f, text.map(::hud), r(0f, 0f, 1024f, 768f))
+        assertArrayEquals(r(63.6f, 83f, 180f), p, 0f)
+        // A text box of its own there still moves it.
+        val p2 = TouchPointers.placeArrow(63.6f, 83f, 180f, 10f, toggle, 164f, 38f, listOf(hud(icon)), r(0f, 0f, 1024f, 768f))
+        assertEquals(270f, p2[2], 0f)
+    }
+
+    @Test
     fun outlineOverTheCrewListSpansTheirTouchPlaces() {
         val t = TouchPointers.mapRectForTest(crew + jump, r(8f, 153f, 98f, 244f))
         assertArrayEquals(r(70f - 2 * 80f / 86f, 80f - 2 * 25f / 27f, 150f + 2 * 80f / 86f, 161f + 2 * 25f / 27f), t, 0.01f)

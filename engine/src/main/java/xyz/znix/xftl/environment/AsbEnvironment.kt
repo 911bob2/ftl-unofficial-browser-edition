@@ -349,7 +349,7 @@ class AsbProjectile private constructor(
             pdsPassedTarget = true
             val receiver = targetShip ?: return
             val damage = hsExt?.damage?.copy() ?: weapon?.let { Damage(it) } ?: return
-            val hit = hsDamageAreaWith(receiver, room, aim, true, damage, true, true)
+            val hit = hsDamageAreaWith(receiver, room, aim, true, damage, true)
             if (hit) { startExplosion(); hitSound(receiver)?.play() }
             return
         }

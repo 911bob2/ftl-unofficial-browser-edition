@@ -151,8 +151,8 @@ internal object GameplayParityWeapons6Checks {
         return "shots leave from the current mount, missile 16 px ahead"
     }
 
-    private fun select(state: InGameState, slot: Int, ctrlAtSelection: Boolean = false) {
-        state.shipUI.weaponHotkeyPressed(slot, false, ctrlAtSelection)
+    private fun select(state: InGameState, slot: Int, autofireArmed: Boolean = false) {
+        state.shipUI.weaponHotkeyPressed(slot, false, autofireArmed)
         check(state.clickEvent != null) { "Selecting slot ${slot + 1} did not arm the weapon" }
     }
 
@@ -235,11 +235,12 @@ internal object GameplayParityWeapons6Checks {
         check(second.isFiring && weapons.selectedTargets.getTarget(0) == null) { "Ctrl click in autofire mode did not fire just once" }
         settle(main, container, second)
 
-        // Ctrl held when the weapon was chosen (the keyboard hotkeys pass it) counts even if released before the click.
+        // The touch layout's second tap arms the weapon for autofire, which the aim then uses without Ctrl. (On the desktop
+        // Ctrl counts only while held at the aim: CApp::OnKeyDown 0x402010 / OnKeyUp 0x401f50, GameplayParityR34Fire4Checks.)
         weapons.setAutofire(false)
-        select(state, 0, ctrlAtSelection = true)
+        select(state, 0, autofireArmed = true)
         clickRoom(state, container, enemyRoom)
-        check(second.autofireOverride == true && weapons.selectedTargets.getTarget(0)!!.isAutofire) { "Ctrl held at selection was ignored" }
+        check(second.autofireOverride == true && weapons.selectedTargets.getTarget(0)!!.isAutofire) { "A weapon armed for autofire aimed plainly" }
 
         // Targets are dropped with the fight (a jump here), and the next aim decides the mode again.
         weapons.onJump()

@@ -2,7 +2,12 @@ package xyz.znix.xftl.ai
 
 import xyz.znix.xftl.Ship
 import xyz.znix.xftl.crew.AbstractCrew
+import xyz.znix.xftl.crew.LivingCrew
 import xyz.znix.xftl.drones.AbstractIndoorsDrone
+import xyz.znix.xftl.hs.HS
+import xyz.znix.xftl.hs.crew.HsCrew
+import xyz.znix.xftl.hs.lua.LuaAdaptersWP5Systems
+import xyz.znix.xftl.layout.PathFinder
 import xyz.znix.xftl.layout.Room
 
 class IntruderCrewAI(private val ship: Ship) {
@@ -18,9 +23,11 @@ class IntruderCrewAI(private val ship: Ship) {
         // Update the list of AI-controllable crew
         aiCrew.clear()
         for (crew in ship.crew) {
-            // CrewAI skips anything with a true CrewMember::IsDrone (vtable +0x30) when it counts boarders and
-            // hands out work, so drone bodies are never directed from here.
-            if (crew is AbstractIndoorsDrone.Pawn)
+            // CrewAI::OnLoop (0x629d80) lists every intruder aboard that is Functional (vtable +0x54) and
+            // GetIntruder (+0x38), with no IsDrone test: a boarding drone's body (BOARDER and BOARDER_ION alike) is
+            // one of them while deployed and powered (CrewDrone::Functional 0x775af0, GetIntruder 0x775b50), so this
+            // AI picks its rooms as any boarder's; the drone has no room pick of its own.
+            if (crew is AbstractIndoorsDrone.Pawn && !crew.drone.isPowered)
                 continue
 
             if (crew.mode != AbstractCrew.SlotType.INTRUDER)
@@ -80,13 +87,14 @@ class IntruderCrewAI(private val ship: Ship) {
     private fun hasDoor(room: Room): Boolean = ship.doors.any { it.left == room || it.right == room }
 
     /**
-     * CrewAI 0x628490: of the rooms with a door and a free boarder slot, the ones ranked lowest by
-     * PrioritizeIntruderRoom - but only when that beats the room the boarder is already working on - one of them at
-     * random; otherwise the current room.
+     * CrewAI 0x628490: of the rooms with a door, a free boarder slot and a path from the boarder, the ones ranked lowest
+     * by PrioritizeIntruderRoom - but only when that beats the room the boarder is already working on - one of them at
+     * random (list[random32() % size]: one draw for any size, the low bits); otherwise the current room.
      */
     private fun pickRoom(crew: AbstractCrew): Room {
         val current = currentTarget(crew)
         val currentPriority = roomPriority(crew, current)
+        val reachable = PathFinder.reachableRooms(crew.room)
 
         val best = ArrayList<Room>()
         var bestPriority = currentPriority
@@ -94,6 +102,10 @@ class IntruderCrewAI(private val ship: Ship) {
             if (!room.anySlotsFree(AbstractCrew.SlotType.INTRUDER, crew))
                 continue
             if (!hasDoor(room))
+                continue
+            // CrewMember::CheckRoomPath (0x47ab70): ShipGraph::FindPath from the boarder to a free slot of the room
+            // has a distance, which it has only through doors between rooms (an airlock leads nowhere).
+            if (room !in reachable)
                 continue
 
             val priority = roomPriority(crew, room)
@@ -108,19 +120,42 @@ class IntruderCrewAI(private val ship: Ship) {
 
         if (best.isEmpty())
             return current
-        return best[ftl.browser.BrowserRandom.nextInt(best.size)]
+        return ftl.browser.BrowserRandom.pick(best)
     }
 
+    /**
+     * Hyperspace's ShipManager::CountCrewShipId(room, shipId) (1.6.9 0x491100): the crew aboard in that room of that
+     * side (iShipId) that are not dead (bDead: the engine drops them from the ship) and not drones.
+     */
+    private fun countCrewShipId(room: Room, shipId: Int): Int =
+        ship.crew.count { it is LivingCrew && it.room === room && HsCrew.shipId(it) == shipId }
+
     private fun roomPriority(crew: AbstractCrew, room: Room): Int {
-        // CrewAI::PrioritizeIntruderRoom (0x626570): lower is more important.
-        // Its ion-intruder branch (crew flag +0x19c, chosen by the mode at +0x198) never runs in the original, so only
-        // the normal branch is taken.
+        // Hyperspace's PrioritizeIntruderRoom hook (CustomCrew.cpp): a boarder that cannot sabotage, unless it is an
+        // ion drone, ranks every room without a living crew member of the other side last.
+        if (HS.active && !crew.canSabotage && !HsCrew.ex(crew).isIonDrone &&
+            countCrewShipId(room, if (HsCrew.shipId(crew) == 0) 1 else 0) == 0
+        ) return 1000
+
+        // CrewAI::PrioritizeIntruderRoom (0x626570): lower is more important. The third argument, BoardingGoal::target
+        // (CrewMember +0x198), is 1 for every crew member (the constructor's), so a room without a working system ranks
+        // lower; BoardingGoal::damageType (+0x19c, [AbstractCrew.ionBoardingGoal]) is 1 for the ion intruder only.
+
+        // A room's system counts as working when it is not completely destroyed; for the ion intruder there must be a
+        // system (else 1000) and it must not be ShipSystem::Ioned(4) already.
+        val system = room.system
+        var systemWorks = system != null && !system.broken
+        if (crew.ionBoardingGoal) {
+            if (system == null) return 1000
+            if (systemWorks) systemWorks = !LuaAdaptersWP5Systems.ioned(system, 4)
+        }
 
         val hasEnemies = room.crew.any { it.mode == AbstractCrew.SlotType.CREW }
-        val numBoarders = room.crew.count { it.mode == AbstractCrew.SlotType.INTRUDER }
+        // CrewMember::BlockRoom: the ion intruder's last pulsed room
+        val blocked = crew.blockRoom === room
 
-        // -10: fight enemies in our own room while the doors are powered.
-        if (crew.canFight && room == crew.room && hasWorkingDoors && hasEnemies) {
+        // -10: fight enemies in our own room while the doors are powered, unless it is the room we block.
+        if (crew.canFight && room == crew.room && hasWorkingDoors && hasEnemies && !blocked) {
             return -10
         }
 
@@ -134,11 +169,9 @@ class IntruderCrewAI(private val ship: Ship) {
         if (hasAirDanger)
             priority += 70
 
-        // Add 5 points for completely full rooms, as this prevents the crew
-        // from having a numerical advantage.
-        // Note this only applies to the crew currently in the room, not the
-        // crew pathing towards it.
-        if (numBoarders != room.width * room.height) {
+        // +5 unless the room's slot count (ShipGraph::GetNumSlots) equals the size of the whole intruder list (CrewAI
+        // +0x18), not the boarders in the room: a room that holds exactly the boarding party is preferred.
+        if (aiCrew.size != room.width * room.height) {
             priority += 5
         }
 
@@ -147,8 +180,13 @@ class IntruderCrewAI(private val ship: Ship) {
             priority += 10
         }
 
+        // +100 for the room we block
+        if (blocked) {
+            priority += 100
+        }
+
         // Strongly prefer rooms with a system we can attack
-        if (room.system?.broken != false) {
+        if (!systemWorks) {
             priority += 20
         }
 

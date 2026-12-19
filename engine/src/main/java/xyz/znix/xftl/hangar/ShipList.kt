@@ -9,16 +9,20 @@ import xyz.znix.xftl.rendering.Colour
 import xyz.znix.xftl.rendering.Graphics
 import xyz.znix.xftl.sys.GameContainer
 import xyz.znix.xftl.sys.Input
+import xyz.znix.xftl.ui.NativeHit
 
 /**
  * Original progression grid, with a single layout selector for all families. With [touch] (the hangar of the touch
  * layout, not the statistics screen's list on the 1280x720 frame) it takes the iPad layout on the 1024x768 block: two
- * panels, the last two cards below the rest, and a tap shows the ship in the hangar until ACCEPT or a tap outside.
+ * panels, the last two cards below the rest; a finger picks the card it is on, ACCEPT gives the hangar the pick and a
+ * finger that comes down outside closes the list.
  */
 class ShipList(private val state: SelectShipState, private val touch: Boolean = false, private val close: (LazyShipBlueprint?) -> Unit) {
     private val titleFont = state.getFont("HL2").apply { scale=3f }
     private val buttonFont = state.getFont("HL2").apply { scale=2f }
     private val labelFont = xyz.znix.xftl.rendering.NativeFonts.font(state::getFont, 62)
+    /** The touch list prints its title, type tabs and Accept in font 63 and sizes them by it. */
+    private val touchFont = xyz.znix.xftl.rendering.NativeFonts.font(state::getFont, 63)
     private val absentFont = xyz.znix.xftl.rendering.NativeFonts.font(state::getFont, 12)
     private val order = listOf("PLAYER_SHIP_HARD","PLAYER_SHIP_CIRCLE","PLAYER_SHIP_FED","PLAYER_SHIP_ENERGY",
         "PLAYER_SHIP_STEALTH","PLAYER_SHIP_ROCK","PLAYER_SHIP_JELLY","PLAYER_SHIP_MANTIS",
@@ -71,13 +75,17 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
     private fun unlocked(cell: Cell) = ship(cell)?.let { state.isShipUnlocked(it.name) } == true
     // A custom card is locked per layout (ShipButton::bShipLocked of the current type).
     private fun familyUnlocked(cell: Cell) = if (cell.custom) unlocked(cell) else state.isShipUnlocked(cell.family.ships.first())
-    private fun cardY(cell: Cell) = cell.y+if(familyUnlocked(cell)) 0 else 20
+    // ShipButton::OnInit (1.6.14 0x527690): a locked card, or one with no ship of the shown layout ("No Type C"), sits
+    // 20 px lower.
+    private fun cardY(cell: Cell) = cell.y+if(familyUnlocked(cell) && (touch || ship(cell)!=null)) 0 else 20
+    // ShipSelect::MouseMove (1.6.14 0x527b00): a card through GenericButton::MouseMove, strictly inside (NativeHit).
     private fun cellAt(x: Int,y: Int) = cells().firstOrNull {
-        x in it.x until it.x+191 && y in cardY(it) until (if(familyUnlocked(it)) it.y+174 else cardY(it)+121)
+        NativeHit.inside(x, y, it.x, cardY(it), 191, (if(familyUnlocked(it)) it.y+174 else cardY(it)+121) - cardY(it))
     }
-    private val widestTab get() = (0..2).maxOf { buttonFont.getWidth(state.translator["typebutton_type_"+('a'+it)]) }
+    private val widestTab get() = (0..2).maxOf { if (touch) touchFont.measure(tabLabel(it)) else buttonFont.getWidth(tabLabel(it)) }
+    private fun tabLabel(i: Int) = state.translator["typebutton_type_"+('a'+i)]
     private val tabWidth get() = widestTab + if (touch) 6 else 4
-    private val tabStride get() = if (touch) widestTab + 26 else tabWidth + 4
+    private val tabStride get() = tabWidth + if (touch) 20 else 4
     private val tabLeft get() = if (touch) ORIGIN_X + 448 else 685
     private val tabTop get() = if (touch) ORIGIN_Y + 437 else 122
     private val tabHeight get() = if (touch) 33 else 22
@@ -88,15 +96,30 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
     private val hoveredTab get() = if (tutorial != null) null else tabAt(state.mousePos.x, state.mousePos.y)
     private val hoveredPageButton get() = if (tutorial != null) null else pageButtonAt(state.mousePos.x, state.mousePos.y)
     val diagnosticButtonHover get() = "tab=$hoveredTab page=$hoveredPageButton"
-    private fun tabAt(x: Int,y: Int) = if(y in tabTop until tabTop+tabHeight) (0..2).firstOrNull { x in tabLeft+it*tabStride until tabLeft+it*tabStride+tabWidth } else null
+    /** The card or icon under the pointer ("<family>:<icon or ship>", "tab<n>") and a family's card corner. */
+    val diagnosticHover get() = hover
+    fun diagnosticCard(family: String) = cells().firstOrNull { it.family.ships.first() == family }?.let { intArrayOf(it.x, cardY(it)) }
+    private fun tabAt(x: Int,y: Int) = if(NativeHit.insideY(y, tabTop, tabHeight)) (0..2).firstOrNull { NativeHit.insideX(x, tabLeft+it*tabStride, tabWidth) } else null
     // The tutorial box is laid out for the 1280x720 frame: on the block it moves to the middle.
     private val tutorialDx get() = if (touch) TouchMode.HUD_W / 2 - 640 else 0
     private val tutorialDy get() = if (touch) TouchMode.HUD_H / 2 - 360 else 0
     // The Hyperspace page buttons stay at the top right corner of the panel.
     private val pageDx get() = if (touch) -254 else 0
     private val pageDy get() = if (touch) -60 else 0
-    /** The family whose card was tapped last on touch: its text stays shown. */
-    private var tapped: ShipFamily? = null
+    /** The touch list's pick: the family of the card a finger was on last, the hangar's ship's on opening. */
+    private var picked: ShipFamily? = null
+    /** A finger picked a card since the list opened (Hyperspace's filter box gives way to the pick's text then). */
+    private var pickTouched = false
+    /** The pick's card on this page, while it has the layout shown. */
+    private val pickedCell get() = picked?.let { f -> cells().firstOrNull { it.family == f } }?.takeIf { ship(it) != null }
+    /** The touch list's Accept is there only while the pick can be taken. */
+    private val acceptShown get() = pickedCell?.let { available(it) && unlocked(it) } == true
+    val diagnosticPick get() = pickedCell?.let { ship(it)?.name }
+    val diagnosticAccept get() = acceptShown
+    /** The list dims the screen behind it; the touch statistics dim themselves under it (their own tint). */
+    var dimsScreen = true
+    /** The type tab shown: the statistics take the accepted ship in it. */
+    val shownLayout get() = layout
     private var hover: String? = null
     // ShipSelect::tutorial: shown on opening until seen, then a second page.
     private var tutorial: xyz.znix.xftl.game.NativeChoiceBox? = null
@@ -104,7 +127,7 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
 
     /** ShipSelect::Open (0x00529940): the tutorial opens unless already shown. */
     fun open() {
-        tapped = null
+        pickTouched = false
         if (hs) {
             // ShipSelect::Open hook: the page of the current custom ship; HS never shows a hidden first page.
             val current = xyz.znix.xftl.hs.ship.HsHangar.variantOf(state.selectedShipId)
@@ -114,6 +137,7 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
         }
         // The touch list shows the hangar's ship, which is one of its cards in its own layout.
         if (touch) state.shipFamilies.byShipId[state.selectedShipId]?.ships?.indexOf(state.selectedShipId)?.takeIf { it >= 0 }?.let { layout = it }
+        if (touch) picked = state.shipFamilies.byShipId[state.selectedShipId]
         val profile=state.profile
         if(profile.listTutorialState!=2) {
             tutorial=xyz.znix.xftl.game.NativeChoiceBox(state::getFont,state.windowRenderer,state.translator["list_tutorial"],
@@ -137,8 +161,16 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
 
     fun keyPressed(c: Char) { tutorial?.let { chooseTutorial(it.key(c)) } }
     private fun decorationAt(cell: Cell): String? {
-        if(!familyUnlocked(cell) || state.mousePos.y !in cell.y+123 until cell.y+155) return null
+        if(!familyUnlocked(cell)) return null
         val x=state.mousePos.x-cell.x
+        if(!touch) {
+            // ShipSelect::MouseMove (1.6.14 0x527b00): the card's icons (three achievements, the victory, the quest) are
+            // 32 px wide every 37 px from 6, hovered strictly inside, between y 123 and 155.
+            if(state.mousePos.y-cell.y !in 124 until 155) return null
+            val i=(0 until if(cell.family.hasQuest) 5 else 4).firstOrNull { x>6+37*it && x<38+37*it } ?: return null
+            return when(i) { in 0..2 -> "achievement$i"; 3 -> "victory"; else -> "quest" }
+        }
+        if(state.mousePos.y !in cell.y+123 until cell.y+155) return null
         return when {
             x in 6 until 117 -> "achievement"+((x-6)/37)
             x in 117 until 149 -> "victory"
@@ -150,6 +182,8 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
     fun update() {
         tutorial?.let { it.mouseMove(state.mousePos.x-tutorialDx,state.mousePos.y-tutorialDy);hover=null;return }
         val cell=cellAt(state.mousePos.x,state.mousePos.y)
+        // On touch the card under a finger that is down is picked as it comes down or moves there.
+        if (touch && xyz.znix.xftl.game.TouchRouter.fingerDown && cell!=null && ship(cell)!=null) { picked=cell.family;pickTouched=true }
         val tab=tabAt(state.mousePos.x,state.mousePos.y)
         val next=tab?.let { "tab"+it } ?: cell?.let { it.family.ships.first()+":"+(decorationAt(it) ?: "ship") }
         if(next!=hover) {
@@ -161,11 +195,11 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
     fun draw(container: GameContainer,g: Graphics) {
         // ShipSelect::OnRender: the hangar is dimmed to a quarter, and the whole
         // list is tinted to half brightness while its tutorial is open.
-        g.colour=Colour(0f,0f,0f,0.75f);g.fillRect(if (touch) -TouchMode.hudX else 0,0,container.width,container.height)
+        if (dimsScreen) { g.colour=Colour(0f,0f,0f,0.75f);g.fillRect(if (touch) -TouchMode.hudX else 0,0,container.width,container.height) }
         if(tutorial!=null) Graphics.tint=Colour(0.5f,0.5f,0.5f,1f)
         if (touch) drawTouchPanels() else state.getImg("img/customizeUI/ship_list_main_2.png").draw(112,110)
         // ShipSelect::titlePos (359,118), font 63.
-        titleFont.drawStringFromTop(if (touch) ORIGIN_X+247f else 359f,if (touch) ORIGIN_Y+8f else 118f,state.translator["shiplist_title"],Constants.JUMP_DISABLED_TEXT)
+        titleFont.drawStringFromTop(if (touch) titleX.toFloat() else 359f,if (touch) ORIGIN_Y+8f else 118f,state.translator["shiplist_title"],Constants.JUMP_DISABLED_TEXT)
         if (touch) drawTouchTabFrames() else drawTabFrame()
         for(i in 0..2) {
             val x=tabLeft+i*tabStride
@@ -177,16 +211,20 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
                 else -> xyz.znix.xftl.hs.render.HsColors.tbActive()
             }
             g.colour=bgColour
-            Buttons.drawChamfer(g,x,tabTop,tabWidth,tabHeight,3)
-            labelFont.printButtonLabel(x,tabTop,tabWidth,tabHeight,state.translator["typebutton_type_"+('a'+i)],xyz.znix.xftl.hs.render.HsColors.tbText())
+            Buttons.drawChamfer(g,x,tabTop,tabWidth,tabHeight,if (touch) 4 else 3)
+            (if (touch) touchFont else labelFont).printButtonLabel(x,tabTop,tabWidth,tabHeight,tabLabel(i),xyz.znix.xftl.hs.render.HsColors.tbText())
         }
         // No card takes the hover while the tutorial is open.
         val hovered=if(tutorial!=null) null else cellAt(state.mousePos.x,state.mousePos.y)
-        // On touch the hangar's ship stays highlighted, and its text or the tapped card's shows without a finger down.
-        val shown=if(touch && tutorial==null) cells().firstOrNull { ship(it)?.name==state.selectedShipId } else null
-        // Hyperspace draws the ship cards and the filter box after the original list, over its tutorial box (as in the original).
-        val tutorialUnder=hs && !touch
-        if (tutorialUnder) tutorial?.draw(g)
+        // On touch the list's pick stays highlighted and its text shows.
+        val shown=if(touch && tutorial==null) pickedCell else null
+        // Hyperspace draws the ship cards and the filter box after the original list, over its tutorial box (as in the original),
+        // except on the first page, where its ShipSelect::OnRender hook leaves the cards to the original (FirstPage: super()
+        // alone), which draws the tutorial box last.
+        val tutorialUnder=hs && !touch && page!=0
+        // ShipSelect::OnRender takes the half tint off before its tutorial box (RemoveColorTint, then
+        // ChoiceBox::OnRender), so the box keeps full brightness; CustomShipSelect::OnRender(true) tints the cards again.
+        if (tutorialUnder) tutorial?.let { Graphics.tint=Colour.white; it.draw(g); Graphics.tint=Colour(0.5f,0.5f,0.5f,1f) }
         cells().forEach { cell ->
             val blueprint=ship(cell)
             val open=familyUnlocked(cell);val over=hovered==cell;val y=cardY(cell)
@@ -214,11 +252,10 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
         }
         if (!hs || page == 0) drawArrows(g) else drawCustomArrows(g)
         if (hs) drawPageButtons(g)
-        if (touch && tutorial!=null) drawAccept(g)
+        if (touch && tutorial!=null && acceptShown) drawAccept(g)
         Graphics.tint=Colour.white
-        val tappedCell=if(tutorial==null) cells().firstOrNull { it.family==tapped } else null
-        // Hyperspace's victory-filter box takes the info box's place while no card is hovered.
-        val infoCell=if(!touch) hovered else hovered ?: tappedCell ?: if(hsUi?.hasFilters==true) null else shown
+        // Hyperspace's victory-filter box takes the info box's place while no card is hovered (on touch: picked).
+        val infoCell=if(!touch) hovered else if(hsUi?.hasFilters==true && !pickTouched) null else shown
         val infoShown=infoCell?.let { ship(it) } != null
         val filterTip=hsUi?.let { if(tutorial==null) it.hover(infoShown) else null }
         hsUi?.draw(g,infoShown || (tutorial!=null && !tutorialUnder))
@@ -248,7 +285,7 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
             else state.hangarPresentation.familyAchievementHint(cell.family,decoration)
             hint?.let { state.hangarPresentation.drawTooltip(g,it,state.mousePos.x,state.mousePos.y) }
         }
-        if (touch) drawAccept(g)
+        if (touch && acceptShown) drawAccept(g)
     }
 
     /** The panels' iPad art; without it, the part of the desktop's panel that holds the rows of cards. */
@@ -259,38 +296,60 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
         state.getImgOrNull("img/ipad/customizeUI/ship_list_main_down.png")?.draw(ORIGIN_X,ORIGIN_Y+440)
     }
 
+    /**
+     * The tabs' frames on the touch layout: the picture 13 px up and left of each tab, 59 high, its left 21 columns, its
+     * column 21 stretched over the tab's width less 16, then its columns 22 to 43.
+     */
     private fun drawTouchTabFrames() {
         val img=state.getImgOrNull("img/ipad/customizeUI/button_type_box.png") ?: return
-        for(i in 0..2) xyz.znix.xftl.game.TouchArt.frame(img,tabLeft+i*tabStride-13,tabTop-13,tabWidth+26,tabHeight+26,13)
+        val v=img.height.toFloat()
+        for(i in 0..2) {
+            val x=(tabLeft+i*tabStride-13).toFloat()
+            val y=(tabTop-13).toFloat()
+            val mid=(tabWidth-16).toFloat()
+            xyz.znix.xftl.game.TouchArt.piece(img,x,y,x+21f,y+59f,0f,0f,21f,v)
+            xyz.znix.xftl.game.TouchArt.piece(img,x+21f,y,x+21f+mid,y+59f,21f,0f,22f,v)
+            xyz.znix.xftl.game.TouchArt.piece(img,x+21f+mid,y,x+42f+mid,y+59f,22f,0f,43f,v)
+        }
     }
 
-    private fun overAccept(x: Int,y: Int) = x in ACCEPT_X until ACCEPT_X+ACCEPT_WIDTH && y in ACCEPT_Y until ACCEPT_Y+ACCEPT_HEIGHT
+    /** The touch list's title: half its width left of the upper panel art's middle. */
+    private val titleX get() = ORIGIN_X - touchFont.measure(state.translator["shiplist_title"]) / 2 +
+        (state.getImgOrNull("img/ipad/customizeUI/ship_list_main_up.png")?.width ?: 853) / 2
+    /** Accept: 132 wide, or its label and 4 px a side, its right edge staying put. */
+    private val acceptWidth get() = maxOf(ACCEPT_WIDTH, touchFont.measure(state.translator["shiplist_accept_button"]) + 8)
+    private val acceptX get() = ACCEPT_X + ACCEPT_WIDTH - acceptWidth
+    val diagnosticTitleX get() = titleX
+    val diagnosticAcceptBox get() = intArrayOf(acceptX, ACCEPT_Y, acceptWidth, ACCEPT_HEIGHT)
 
+    private fun overAccept(x: Int,y: Int) = x in acceptX until acceptX+acceptWidth && y in ACCEPT_Y until ACCEPT_Y+ACCEPT_HEIGHT
+
+    /** Its base picture 23 px left of and 7 px above it, grown by the width past 132. */
     private fun drawAccept(g: Graphics) {
-        state.getImgOrNull("img/upgradeUI/buttons_accept_base.png")?.draw(ACCEPT_X-23,ACCEPT_Y-7)
+        val x=acceptX;val w=acceptWidth
+        state.getImgOrNull("img/upgradeUI/buttons_accept_base.png")?.let { xyz.znix.xftl.game.TouchArt.baseImage(it,x-23,ACCEPT_Y-7,w-ACCEPT_WIDTH) }
         g.colour=if(tutorial==null && overAccept(state.mousePos.x,state.mousePos.y)) xyz.znix.xftl.hs.render.HsColors.tbSelected() else xyz.znix.xftl.hs.render.HsColors.tbActive()
-        Buttons.drawChamfer(g,ACCEPT_X,ACCEPT_Y,ACCEPT_WIDTH,ACCEPT_HEIGHT,4)
-        labelFont.printButtonLabel(ACCEPT_X,ACCEPT_Y,ACCEPT_WIDTH,ACCEPT_HEIGHT,state.translator["shiplist_accept_button"],xyz.znix.xftl.hs.render.HsColors.tbText())
+        Buttons.drawChamfer(g,x,ACCEPT_Y,w,ACCEPT_HEIGHT,4)
+        touchFont.printButtonLabel(x,ACCEPT_Y,w,ACCEPT_HEIGHT,state.translator["shiplist_accept_button"],xyz.znix.xftl.hs.render.HsColors.tbText())
     }
 
-    /** A tap on the touch list: a type shows that layout of the hangar's ship, a card shows its ship, and outside closes. */
+    /**
+     * A press on the touch list: a type shows that layout (no pick left when the picked ship has none), Accept closes the
+     * list with the pick (the hangar changes only then), a finger that comes down outside closes it, a card is picked.
+     */
     private fun touchClick(x: Int,y: Int) {
         tabAt(x,y)?.let { tab ->
             layout=tab;hover=null
-            cells().firstOrNull { it.family==state.shipFamilies.byShipId[state.selectedShipId] }?.let { preview(it) }
+            if(pickedCell==null) picked=null
             return
         }
-        if(overAccept(x,y)) {close(null);return}
-        if(x<50 || x>974 || y<50 || (x<512 && y>718) || (x>512 && y>668)) {close(null);return}
-        val cell=cellAt(x,y)
-        tapped=cell?.family
-        if(cell!=null) preview(cell)
+        if(acceptShown && overAccept(x,y)) {close(pickedCell?.let { ship(it) });return}
+        if(touchOutside(x,y)) {close(null);return}
+        cellAt(x,y)?.takeIf { ship(it)!=null }?.let { picked=it.family;pickTouched=true }
     }
 
-    private fun preview(cell: Cell) {
-        val blueprint=ship(cell) ?: return
-        if(available(cell) && state.isShipUnlocked(blueprint.name)) state.previewShip(blueprint)
-    }
+    /** Outside the touch list's panels; its lower right only while nothing is picked (no text there then). */
+    private fun touchOutside(x: Int,y: Int) = x<50 || x>974 || y<50 || (x<512 && y>718) || (x>512 && y>668 && pickedCell==null)
 
     private fun drawTabFrame() {
         // Native 0x00529940 stretches the shared frame's one-pixel strips, retaining
@@ -418,9 +477,13 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
             if (dir > 0) { g.pushTransform(); g.translate((x + img.width).toFloat(), y.toFloat()); g.scale(-1f, 1f); img.draw(0, 0); g.popTransform() }
             else img.draw(x, y)
         }
-        // "%d/%d" right-aligned at (1097,118), font 63.
+        // "%d/%d" right-aligned at (1097,118), font 63, printed after GL_RemoveColorTint: the tutorial's half tint
+        // dims the arrows but not the numbers.
         val text = if (hideFirstPage) "" + page + "/" + maxPage else "" + (page + 1) + "/" + (maxPage + 1)
+        val tint = Graphics.tint
+        Graphics.tint = Colour.white
         titleFont.drawStringFromTop(1097f + pageDx - titleFont.getWidth(text), 118f + pageDy, text, Constants.TEXT_BUTTON_TEXT)
+        Graphics.tint = tint
     }
 
     /** CustomShipSelect::OnRender: each card's `<arrow>`s for this layout; locked art until the target unlocks. */
@@ -462,8 +525,9 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
         pageButtonAt(x, y)?.let { return listOf("page", it) }
         tabAt(x, y)?.let { return listOf("tab", it) }
         if (touch) {
-            if (overAccept(x, y)) return "accept"
-            if (x < 50 || x > 974 || y < 50 || (x < 512 && y > 718) || (x > 512 && y > 668)) return "outside"
+            if (acceptShown && overAccept(x, y)) return "accept"
+            // Nothing to wait for: a finger that comes down outside closes the list at once.
+            if (touchOutside(x, y)) return null
         } else if (x !in 112 until 1192 || y !in 110 until 522) return "outside"
         return cellAt(x, y) ?: "list"
     }
@@ -473,7 +537,7 @@ class ShipList(private val state: SelectShipState, private val touch: Boolean = 
         tutorial?.let { chooseTutorial(it.click(x-tutorialDx,y-tutorialDy));return }
         pageButtonAt(x, y)?.let { switchPage(it); return }
         if (hsUi != null) {
-            val infoShown=cellAt(x,y)?.let { ship(it) } != null || (touch && cells().any { it.family==tapped })
+            val infoShown=cellAt(x,y)?.let { ship(it) } != null || (touch && pickedCell != null)
             if (hsUi.hover(infoShown) != null) { hsUi.click(infoShown); return }
         }
         if (touch) { touchClick(x,y); return }

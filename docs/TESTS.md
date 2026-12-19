@@ -456,6 +456,10 @@ ship specifications and 342 player ships (`PLAYER_SHIP_*` blueprints and hangar 
 `BASELINE_CAMPAIGN=ae` or `vanilla` runs one half of `campaign` (its six AE or six vanilla traversals) on a fresh page,
 so the page starts one engine: a second Multiverse engine start in the same page adds another engine's memory, and one
 half needs about half the whole mode's; the two halves together have the whole mode's twelve checks.
+`BASELINE_JS_FLAGS=<flags>` passes V8 flags to Chromium's pages (`--js-flags`). Multiverse's `gameplay-parity` runs as one long
+task, so V8 collects only when its heap is very large: it sizes the heap for the machine, not the container, and the
+garbage on top of the page's and GPU process's own memory can exhaust the page's memory and kill it ("Target
+crashed"); `--max-old-space-size=2048` keeps it within bounds.
 `FTL_NOPIXELS=1` (`tests/lib/nopixels.mjs`) runs the modes without pixels: every WebGL draw and clear is a no-op and
 each texture gets 1x1 storage without its image (the engine keeps its own sizes and runs every update and render call),
 so Chromium's software GL holds no texture memory and spends no CPU rasterising.
@@ -470,8 +474,33 @@ tap powers it; weapons taking power again after an ion runs out, after a repair 
 charging (burst laser, missile, chain laser, beam, by desktop and by touch) firing once charged, also across a reload; ship
 unlock popups for ships without a blueprint (none shown), vanilla variants (Lanius A/B, Stealth C, Crystal B) and an
 F3 unlock whose icon file is missing (text only); and every vanilla `<ship hostile="false">` event, plus a surrender and a
-crew kill, staying neutral and present across a reload. `hs-systems` checks that five Lua `IncreasePower(1, true)` calls on
-shields in one frame add five bars, as `CustomShips.cpp` relies on.
+crew kill, staying neutral and present across a reload. `hs-systems` checks that Lua `IncreasePower(1)` and
+`ForceIncreasePower(1)` on shields add a whole step (2 bars from an even total, 1 from an odd one, all or none: four calls
+from 0 of 8 give 8, the fifth fails), on the weapons power the first unpowered weapon and on the drones the first drone
+(each system's ForceIncreasePower), that a Lua `currentPower.second` write counts
+at once for the free reactor bars, that CheckForRepower on engines a bonus bar fills
+and a Zoltan filling damaged engines make the reactor bars the player's power, so a repair does not climb, and that a damaged system set whole by a Lua
+`healthState.first` write has its power back at the next loop (the per-frame CheckForRepower of `CustomCrew.cpp`'s
+ShipManager::OnLoop hook), that the same loop climbs any system to a Lua `lastUserPower` write with
+nothing else happening, and that shields a script's ForceDecreasePower took to 0 stay on 0 with one reactor bar free
+(the pair is refused and becomes the player's power) and after more bars free up.
+`hs-systems` also checks that a Zoltan walking into damaged engines leaves its bar to the reactor
+when it walks out; that Lua `CheckMaxPower` only takes power off; that Lua `SetBonusPower(1, 1)` makes the
+whole power the player's, so the reactor climbs to it once the bonus is gone; that PowerManager `GetMaxPower` and
+`GetAvailablePower` read the cap, loss and pair as they stand and a cap Lua writes limits the next increase at once;
+and that a new AI ship's shields keep a
+GENERATOR_CREATE_SHIP_POST script's added levels unpowered up to 10 levels and power them over 10 (Hyperspace's
+WorldManager::CreateShip hook), with `PowerManager.GetPowerManager(1)` the new ship's in that callback.
+`hs-systems` also checks that a Lua `AddDamage` or `PartialDamage` leaves the bars over the new maximum on until the next
+loop (AddDamage 0x63ab30 has no CheckMaxPower), that a script's
+`bLevelBoostable` on manned engines makes SetBonusPower (0x63b180) count the manning bar, so the reactor climbs to the
+level, and Lua `GetEffectivePower` (0x63b750) count it too, and that an AI ship with
+WEAPON_PREIGNITE loaded by a hostile="false" event keeps the weapons Hyperspace's CreateShip hook powered and charged,
+with a GENERATOR_CREATE_SHIP_POST script seeing them in `WeaponSystem.weapons` and only the 0-power ION_INSTANT already
+on, from the ShipManager::OnLoop that ends OnInit (0x4b1bf0) (`<enemyPreigniterFix>`). A ship from a
+fixed blueprint (CompleteShip::OnInit 0x4081e0 runs the same OnInit) gets that loop too: a SHIP_LOOP script sees it
+before `Hyperspace.ships.enemy` is set, with MT_BOSS_SLUG_CHAOS's 0-power ION_INSTANT and BEAM_FIRE_INSTANT on and its
+other weapons off (`hs-systems-fixedloop`).
 
 `GameplayWeaponBarChecks` (also in `gameplay-parity`) checks the weapon charge bars against the original's box frame:
 fully charged weapons of three charge times, unmanned and manned, have bars of `33 * cooldown / the longest cooldown *
@@ -481,10 +510,16 @@ weapon's charge, charged state and power, and that weapons charge with no ship a
 (27 px) and Defense Laser (20 px) when manned (Multiverse) are compared with recorded runs of the original.
 
 `gameplay-parity`'s `GameplayParityCombatRulesChecks` and `GameplayParityShipRulesChecks` hold power and ship-interior rules of the original: an ion hit takes shield bars one at a time (an odd bar stays on) and the bars climb
-back to the player's choice once the lock ends; damage keeps that choice until the repair; the evasion table by engine
+back to the player's choice once the lock ends; damage keeps that choice until the repair, and a repaired climb with one
+reactor bar free gets no bar (Shields::ForceIncreasePower 0x630940 takes a pair) and keeps 2; the evasion table by engine
 power, with a pilot and on autopilot; the clone bay's jump heal by its level less damage, not ion; an arrival after a
 safe beacon ends the ion locks of shields, engines, weapons and piloting; a fire burns out below 11% oxygen in vanilla
-(a whole percent) and at 10% under Hyperspace. `hs-systems` checks that a hacking pulse keeps the temporal system from
+(a whole percent) and at 10% under Hyperspace; engines of 4 a Zoltan fills after two bars of damage climb one reactor bar
+when repaired and then stop (CheckForRepower1 0x63ac40 makes the reactor bars the player's power, SetBonusPower 0x63b180
+raises it to 3), and keep 3 when the Zoltan leaves (vanilla only; Hyperspace's every-frame CheckForRepower is in
+`hs-systems`); a Zoltan standing on top of engines' 2 reactor bars leaves its bar to the reactor when it walks out, and
+one on top of the shields' 2 does not (SetBonusPower, ShipSystem::OnLoop's CheckForRepower1 and Shields::OnLoop
+0x6342b0; vanilla and F3). `hs-systems` checks that a hacking pulse keeps the temporal system from
 starting and that a target ship at hull 0 keeps its dilation. Power, health, locks and evasion in the same cases are
 compared with recorded runs of the original.
 
@@ -524,7 +559,9 @@ ends the proc (hull damage, its number), under Hyperspace keeps it (RESIST); a 9
 RESIST, the system number shows under a proc, a System Casing proc keeps the system's bars and shows RESIST in place of the
 hull number (for system damage only and on a destroyed system as each mode does), and a chain boost on personnel damage
 adds whole crew units. The rock-armour statistics step counts 600 certain breaches: all hit the hull in vanilla, about 83%
-under Hyperspace. `hs-weapons` units' "stat boost load order" checks that the
+under Hyperspace. `hs-weapons` units' LASER_BURST_1 area hit (its DAMAGE_AREA and DAMAGE_AREA_HIT events and the
+hull one lower) takes Rock Plating off the generated target first: DamageArea rolls it on every hit, so with
+it the hull line would depend on the run's draws. `hs-weapons` units' "stat boost load order" checks that the
 weapons' `<statBoosts>` load in the original's blueprint order before hyperspace.xml (no unresolved `load=`, an authored
 boss-file weapon loading a dlc-file save). DamageArea hits on the player's ship (hull and system hits, breaches) with
 and without Rock Plating and System Casing are compared with a recorded run of the original.
@@ -664,7 +701,9 @@ control and a fight are compared with recorded runs of the original.
 `gameplay-parity`'s `GameplayParityPsB2Checks` holds this rule: a beam takes max(1, damage) off a super shield when its
 swipe passes 0.33 and, for a length over 20, 0.8 (BeamWeapon::OnUpdate 0x438880, CollisionCheck's DamageShield with a
 new selfId, 0x438c30), in both directions and from a beam drone (Mini Beam and Fire Beam 2 points per beam, a drone's
-beam as its blueprint gives).
+beam as its blueprint gives). The pirate the player's beam drone flies at gets no drone parts, so its AI sends no hacking
+probe (CombatAI::OnLoop 0x62c510 needs one): a pulse on the drone system would stun the drone and blow it up on a random
+roll (Drone::OnLoop 0x462220) and leave the case to the random stream.
 Every zap on a super shield at 5 (the player's beams of 1, 2, 3 and 0 damage, a pinpoint and a beam drone at an
 enemy's; the enemy's beams and beam drone at the player's) and (1.6.14) frames of the super shield bar are compared
 with recorded runs of the original. The check also holds when a Zoltan shield fills (ENERGY_SHIELD gained in a fight fills it once; emptied,
@@ -780,7 +819,9 @@ original.
 current revision and keeps it over a load; a newer one loads unmigrated), `stuckCrewFreed` (a run written as release
 2.1.1 wrote it, without a revision, with a crew member mind controlled and no system holding it: free after the load,
 the run written again is current and is not migrated again), `stuckBodyFreed` (the same mark on a body in the clone
-bay), `idleSystemDoesNotHold` (the same beside the enemy's mind system between two uses), `heldCrewStays` (a crew member the enemy's mind system holds stays with it), `currentRevisionKeeps` (the stuck
+bay), `idleSystemDoesNotHold` (the same beside the enemy's mind system between two uses, under seeds 1-8 and the
+incoming stream: freed and not listed at the load, and over five loops controlled again only by a new control period
+of the system, which vanilla's AI starts at once on a random crew member), `heldCrewStays` (a crew member the enemy's mind system holds stays with it), `currentRevisionKeeps` (the stuck
 state in a current run stays), `importedOriginal` (vanilla data: a run from the original game in its wrapper does not
 pass the migration step). Android: `SaveMigrationsTest` (`android :app:testDebugUnitTest`), the same shared code on a
 ship's crew without game data: the revision attribute, the migrations a revision needs, the wrapper, migration 1, and
@@ -934,6 +975,403 @@ box of whole tiles up to 20 x 12 with 60 number streams each, beside the origina
 draw again while under 64 px from the last blast). Where that loop ends, the blasts and the numbers drawn are the same;
 where the box has no point 64 px from the last blast, checked over every point of the range, the original never returns
 and ours keeps the first draw, so the page cannot stall on a wreck.
+
+`gameplay-parity`'s `GameplayParityR34HsChecks` (Hyperspace on screen; vanilla, F2, F3): every name two English
+text files define with different texts has the text of the later file in ftl.dat's hash order (ResourceControl::LoadText
+1.6.9 `0x5a45a0`; under Multiverse the cloaking tooltip is text_misc.xml's); under Hyperspace Lanius A's hangar system
+boxes follow ShipBuilder::CreateSystemBoxes' list (CustomSystems.cpp 910: the clone bay and hacking before piloting,
+sensors and doors); the hangar's boxes and headings, drawn alone on a black frame, come from the call after the ship
+under Hyperspace (CustomShipSelect.cpp 2929-2993) and from the one before it otherwise; under Hyperspace the first
+custom entry with an event quest gets that quest from an event and a victory, and its quest and victory icons show the
+"New!" yellow (CAchievement::OnRender hook, ShipUnlocks.cpp 1480-1677; set by UnlockShip 408-416 and
+SetVictoryAchievement 1215-1228) until a new run's ResetFlags, the English "New!" starting 2 px left of the icon (the
+hook prints it inside GL_Translate(pos), so roundf takes the odd width's half pixel left: 242 for the
+quest icon at 244); the stats screen's first custom achievement page shows the "New!" on a custom achievement with the
+flag and none without (CustomScoreKeeper.cpp 589, 606; CustomAchievements.cpp 704), and the pause menu of a run on that
+entry shows it on the quest and victory icons, 2 px left of the quest icon too (MenuScreen::OnRender passes 1; HS's
+MenuScreen::Open list, CustomShipSelect.cpp 3566-3634). Every case runs and the failures are reported together
+(Hyperspace alone has no entry with an event quest, so F2 skips the New! cases). `hsRuntimeProbe("r34-hs-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34SndChecks` (the combat stream's draws and sounds; vanilla, F2, F3):
+`shard draws` counts BrowserRandom's draws around Crystal Vengeance's shard (ShipManager::CheckCrystalAugment 1.6.14
+`0x4a5df0`): a roll without a shard draws once; a shard draws the roll, the room, the heading, Projectile::Initialize's
+sound picks (`0x45a430`, one per non-empty list) and a launch sound pick, and plays that launch sound; it flies as a
+native Missile, its flight into the target's super shield draws once (the entry angle), and the step the shield stops
+it draws nothing and plays the hitShieldSound Initialize picked (Projectile::CollisionCheck `0x459550`). `hit sounds` flies an Artemis at the pirate, dodged and then hitting the
+hull, once with three-name hull and miss lists and once with one-name lists from the same seed and fixture: each flight
+draws as often either way and plays only the shot's own pick (Projectile::CollisionCheck `0x459550` plays the
+hitSolidSound / missSound Initialize picked). `hsRuntimeProbe("r34-snd-run")` runs the check alone.
+Further cases: `fake pieces`: an Adv. Flak fake piece's hull hit draws DamageArea's fire and breach rolls
+(1.6.14 `0x4a6100`, Hyperspace's rewrite: no fake test), exactly two in vanilla; with Hyperspace (DamageSystem and its
+hook's two resist rolls for every room) at least four and one fewer than a real piece's, whose hull resist roll needs
+damage; it plays its hitSolidSound, and stopped by a shield its hitShieldSound. `area rolls`: DamageArea rolls `random32() % 10` against
+the 0-10 chance, a fire is StartInRoom(room, 2) (`0x76cc20`, column then row per fire), a breach cell `random32() %
+cells`, and DamageSystem's draws (ion armour, Hyperspace's resist rolls) come after them. `list picks`: sound
+lists of one to four names draw once and pick `names[random32() % n]`, spawnFire draws column and row, spawnBreach
+once. `hazards`: a solar flare (SunDamage `0x4a4e80`) and a pulsar
+pulse (PulsarDamage `0x4a36b0`, Shields::PulsarDamage `0x6329c0`) against a model of the original's draws on the same
+stream: lit cells, hull, ionised systems, super shield and the stream's end state.
+`artillery volley`: ArtillerySystem::OnLoop (`0x634f20`) redraws a repeated target point, so a volley whose second
+point repeats the first draws one more. `collision sounds`: a missile meeting a missile and an enemy
+laser meeting the player's combat drone play the checking shot's own hitSolidSound (Projectile::CollisionCheck
+`0x459550`). `dead ship drones`: a drone destroyed on a destroyed ship stays deployed, dead, rebuild
+timer 10 (ShipManager::OnLoop1 `0x4ada30` skips DroneSystem::OnLoop). `crew sounds`: a
+man's death sound draws once, `death` + `random32() % 2 + 1` (CrewAnimation::GetDeathSound, 1.6.9 `0x475bb0`), a woman's
+and a shot's once; Hyperspace's GetDeathSound/GetShootingSound hooks draw super()'s pick before a one-name list's (2
+draws), and a mantis-based race's death sound draws nothing (MantisAnimation::GetDeathSound `0x46daf0`). `health save`: two crew healths worked out at run time, set 30 frames before the save, come back from it
+within 1e-9 (the browser build's Float holds a double; health is written with every digit). In F3 the case first shows Multiverse's
+`prof_instant_clone_heal` meta variable (on from the start; its SHIP_LOOP heals every crew member to full outside a
+fight, so a fixture would have nothing to lose) healing the wounded crew in one loop, then sets it to 0 for
+the saved run and puts it back after, so the save is checked in F3 too.
+`fight target`: a stunned crew member and two boarders in one room; every frame draws exactly
+three times, once per crew member in ShipManager::UpdateCrewMembers' second pass (1.6.14 `0x4aa670`, `targets[random32()
+% count]` after every crew member's loop), the first pick is kept while later draws land on the other boarder, and a
+boarder moved onto the crew member's own slot is taken at once (SetCurrentTarget `0x47d350`, ReadyToFight per class). `death sounds`: a player crew member's
+death plays its death sound with the original's draw, an enemy crew member's draws nothing and plays nothing, and a
+repair and an anti-personnel drone play sysExplosion without a draw (CrewAnimation::OnUpdate `0x482420` for a
+drone).
+Fights from the crew loop (vanilla, F2, F3). A crew member's own update never starts a fight:
+ShipManager::UpdateCrewMembers (1.6.14 `0x4aa670`) gives the target in a pass after every crew member's loop, which is
+`Ship.updateCrew`. Fixtures that make crew fight run that crew loop, as the game does: `GameplayParityCombat3Checks`
+(`rockStrike`, `laserOnArrival`), `GameplayParityCrew7Checks` (its duels; the first punch, which starts the loop after
+the target came, lands 0.6-0.75 s in), `GameplayParityFixCrewChecks` (`targetsSpread`, and the fight part of
+`boardersAfterTheFight`), the `drones` probe's battle drone (in a room nobody else stands in) and the `achievements`
+burning fight. The `achievements` crew kills and the `progress` crew kill record run the attacker's share of that loop
+(its own loop, then its target pass): the victim stands still, so the attacker's blow kills it, never a fire. Cases also
+guard Rocks throwing every 2 s, an enemy crew laser's tint, the loop taking the room's first hostile every time, crew
+fighting aboard a ship that is not hostile, a crew laser's damage banked when it is fired, an unpowered drone body running
+its crew loop, a combat kill in a burning room earning nothing, a kill the crew record does not count, and a punch landing
+at the end of its cycle.
+`GameplayParityPsFu6Checks`' `mindControlledFightCountsFromTarget`: the enemy's crew member taken over beside another at
+its station makes no combat task in that room until the crew loop has given it a target, and one in the very next AI
+pass: CrewAI::CheckForProblems (`0x628900`) reads bFighting as the last loop's CheckFighting
+(`0x47bb90`) set it, not the fight's action a loop later. The resisting Zoltan beside the crew member taken over
+stays in room 2, as in the original.
+
+`gameplay-parity`'s `GameplayParityR34DmgChecks` (the order of a hit's effects; vanilla, F2, F3): `crew before
+rock` (ShipManager::DamageArea 1.6.14 `0x4a6100` and Hyperspace's rewrite run DamageCrew's stun roll for each crew
+member before Rock Plating's roll), `ion armour draws` (DamageSystem `0x4a4ab0`
+and Shields::CollisionReal `0x6336f0` draw the Reverse Ion Field roll only with the augment), `system numbers` (DamageSystem's ion and system numbers at the room's centre
+whatever the hit's location), `two systems in a room` (Hyperspace: shields twice in
+vSystemList after a second AddSystem(0) take a hit twice), `breached cell` (Ship::BreachRandomHull
+`0x493be0` leaves a breached cell as it is), `crystal before lockdown` (CheckCrystalAugment
+`0x4a5df0` before LockdownRoom, from the hit's location), `event damage` (the player's event damage
+`0x612d90` is DamageHull `0x49ba00` and DamageSystem: Rock Plating and System Casing do not apply, no DamageArea rolls), `hs event damage` (Hyperspace's EventDamageEnemy: DamageSystem, StartFire's two cells,
+effect 8's AddDamage and number, the random system from vSystemList) and
+`ion through shields` (ShipManager::CollisionMoving 1.6.14 `0x4a5250` applies ion that reaches the shields through
+DamageSystem and DamageCrew, not DamageArea).
+`hsRuntimeProbe("r34-dmg-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34BrdChecks` (enemy boarding on the combat stream; vanilla, F2, F3): `send room`
+spawns a pirate with a powered teleporter against the Engi cruiser A (16 rooms): with nobody on its pads its opening
+send draws nothing (ShipAI's teleport command 1.6.14 `0x6257d0` needs TeleportSystem::CanSend `0x6483d0`); with a crew
+member on the pads the room is `rooms[random32() % 16]`, one draw (CompleteShip::InitiateTeleport `0x409ae0`), a locked
+teleporter picks none, and the opening send draws once and sends. `boarding drone`: an enemy's BOARDER, landed on the Kestrel and set in an empty room without a
+system, is moved by the Kestrel's crew AI (CrewAI::OnLoop `0x629d80` lists Functional drone bodies, ChoosePriorityRoom
+`0x628490`): unpowered no draw, powered one draw to `best[random32() % size]` of the adjacent system rooms. `party size`: two boarders in an empty room of a player ship beside a working two-cell
+system room and a working system room of another size both go to `best[random32() % size]` of the two-cell rooms, one
+draw (PrioritizeIntruderRoom `0x626570`: +5 unless GetNumSlots equals the size of the intruder list). `room path`: the Kestrel's layout with an airlock room's
+inner doors left out; a boarder in an airless room beside working system rooms, the cut-off room the only one with air,
+goes to `best[random32() % size]` of the rooms it reaches, one draw (ChoosePriorityRoom takes only rooms
+CrewMember::CheckRoomPath `0x47ab70` finds a path to); with Hyperspace, Lua
+`CrewMember:CheckRoomPath` of that boarder is false for the cut-off room, true for a reachable room with a free boarder
+slot and false once those slots are filled (Ship::FullRoom `0x48f350`), false for -1 and the room count. `block room`: an enemy's BOARDER_ION set in a working system room that no room beats stays there, no
+draw, while IonDrone::lastRoom is -1, and with lastRoom that room goes to `best[random32() % size]`, one draw
+(PrioritizeIntruderRoom: +100 and no -10 for CrewMember::BlockRoom, IonDrone::BlockRoom `0x439890`); with Hyperspace, Lua `CrewMember:BlockRoom` of the ion intruder is -1, then that room's id
+(Hyperspace's CrewDrone::_HS_BlockRoom), and a crew member's -1. `room damage`: the
+enemy's BOARDER_ION set in a working system room with its pulse armed; the crew loop takes the pulse right after its update,
+with Hyperspace in its pass after the loop (IonDrone::GetRoomDamage `0x4398a0`: lastRoom its room, 3 ion units on the
+system); with Hyperspace, Lua `CrewMember:GetRoomDamage` of it and of a
+crew member, before and after the pulse, is a new default Damage (as CrewMember::GetRoomDamage `0x7555a0` makes it:
+no owner or self id, friendly fire on, the rest zero) that keeps a script's writes and leaves the pulse alone (Hyperspace's
+ShipManager::UpdateCrewmembers hook answers the default inside the crew loop and takes every pulse or death blast in its
+pass after it), and ShipManager:DamageArea takes it, given 1 ion, for one more unit. `ion goal`: the ion
+intruder in a room without a system, every system beside it hit by 8 ion, goes to `best[random32() % size]` of the
+working system rooms further off (the ion goal the IonDrone constructor `0x43f2f0` sets: rooms without a system are not picked,
+and a system with ShipSystem::Ioned(4) counts as not working). `no sabotage` (Hyperspace; the human
+race cannot sabotage while it runs): the boarder goes to `best[random32() % size]` of the rooms with the ship's crew
+(Hyperspace's PrioritizeIntruderRoom hook, ShipManager::CountCrewShipId). `drone ai`
+(Hyperspace; the ion intruder's race given droneAI returnToDroneRoom while it runs): the drone AI leaves the enemy's
+BOARDER_ION aboard the Engi cruiser A alone (CrewAI::UpdateDrones hook: drones that are not intruders). `hsRuntimeProbe("r34-brd-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34HackChecks` (the enemy AI's own draws on the combat stream, CombatAI::OnLoop
+1.6.14 `0x62c510` and the end of ShipAI::OnLoop `0x625c50`; vanilla, F2, F3): every pick there is `random32() % n`, one
+draw also for n = 1. `hack target`: a pirate with a hacking system and drone parts against the Kestrel draws `random32()
+% 16` until ShipManager::HasSystem `0x49e8c0` is true and queues GetSystem `0x49e7c0` of that id, from a seed whose
+first id the Kestrel lacks and one whose first id it has, on the combat stream only. `mind control pick`: crew[`random32() % count`] (UpdateMindControl `0x62ad50`), one draw for two crew members
+(the low bit's room queued) and for one. `cloak coin`: a
+powered cloak starts with firingWhileCloaked = `~random32() & 1`, and a destroyed, unlocked cloak draws the coin once a
+frame (ShipManager::CanCloak `0x49bbd0`, SetCloaked `0x62ee60`). `volley
+draws`: a Basic Laser volley draws the system pick's (`0x62b200`) values, the room, ProjectileFactory::Fire `0x40d9a0`'s
+entry angle and SelectChargeGoal `0x40cc10`'s goal, also for one charge level; with Hyperspace (CombatAI::UpdateWeapons
+rewrite) the early-fire roll first and no room after a chosen system. `construction goal`: a multi-level weapon
+added to the pirate takes its goal from the generation stream's draw in the ProjectileFactory constructor `0x40bff0`,
+and the AI holds it one charge below that goal without drawing. `temporal pick`
+(Hyperspace): AISelectTarget with one target draws once and queues that room to slow down.
+`order` (Hyperspace): the temporal pick takes the frame's first draw and the mind control pick the second. `hsRuntimeProbe("r34-hack-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34CrewAreaChecks` (a crew member's room damage through ShipManager::DamageArea;
+vanilla, F2, F3): `zoltan blast` (vanilla): a Zoltan boarder dies in a room without a system beside a crew member of the
+ship; its loop draws 3 times and the crew member loses 15 (EnergyAlien::OnLoop `0x483d10` arms the blast,
+ShipManager::UpdateCrewMembers `0x4aa670` hands EnergyAlien::GetRoomDamage `0x478c20` to DamageArea right after that loop:
+the crew member's stun roll in DamageCrew `0x49cf80`, then the fire and breach rolls). With Hyperspace, callbacks of CREW_LOOP, DAMAGE_AREA and DAMAGE_AREA_HIT record what they get around one crew
+loop of the player's ship, the DAMAGE_AREA one setting iDamage 1 (its UpdateCrewmembers hook runs the original loop with
+blockDamageArea set, then hands each crew member's room damage to DamageArea at its position, forced; CustomDamage.cpp
+fires both events): `ion pulse`: the enemy's BOARDER_ION in a working system room with its pulse armed gives one
+DAMAGE_AREA after every crew member's CREW_LOOP, at its position, with the pulse's ion and stun, from the enemy ship,
+with no self id and no crew friendly fire, forced and with ship friendly fire (as in the original), one DAMAGE_AREA_HIT with iDamage 1 and the hull one lower; a
+`ShipManager:DamageArea` from a CREW_LOOP callback answers false and fires nothing. `death explosion`: a boarder of a race with a death explosion (F2 `energy`, F3
+`zoltan`) dies beside a crew member of the ship: one DAMAGE_AREA with the explosion's Damage (from the enemy ship, with the
+boarder's self id), forced and without ship friendly fire (as the explosion has it), DAMAGE_AREA_HIT with iDamage 1, the crew member -30 and
+the hull -1. `energy blast` (F3, where energy is no race): a Zoltan boarder's
+blast gives DAMAGE_AREA with 1 crew damage, from the enemy ship, with no self id and no crew friendly fire, forced and with ship friendly fire,
+the crew member -30 and the hull -1. `lua room damage` (Hyperspace): two race boarders with death
+explosions die in one loop; Lua `GetRoomDamage` of the second from its CREW_LOOP callback is the default Damage, from the
+DAMAGE_AREA callback of the first's explosion it is the second's explosion (from the enemy ship, with its self id), and the pass hands
+nothing more to DamageArea for it (the binding is the virtual call; with blockDamageArea clear CustomCrew.cpp's CrewMember
+hook takes the armed explosion). `cloaked miss` (Hyperspace, the cloaked
+Stealth cruiser): a race boarder's explosion given iDamage 3 while the ship jumps and one given iDamage 4 that DAMAGE_AREA
+answers MISS raise the player's damageCloaked (the ACH_STEALTH_AVOID counter and Lua's) by 7 and hit nothing (DamageArea's
+miss `0x4a6100`, CustomDamage.cpp MISS, the rewrite's dodge). `jumping` (vanilla): on a jumping ship a
+Zoltan boarder's blast draws nothing and takes no health, and the enemy's BOARDER_ION's armed pulse is taken (lastRoom) but
+adds no ion (GetDodged `0x4a00d0` answers "dodged" for a jumping ship before any roll). `lockdown centre`: a lockdown DamageArea at a room's corner starts every shard at the room's centre (1.6.14
+`0x4a6100` calls Ship::LockdownRoom `0x494f50` with Ship::GetRoomCenter `0x48c4d0`, Hyperspace's rewrite the same). `explosion lockdown` (Hyperspace): a
+race boarder whose explosion locks down with a 3 s custom lockdown dies; its room's shards start at the centre with 3 s to
+live (the pass sets currentLockdown to the race's). `drone aura` (Hyperspace): the enemy's
+BOARDER_ION, its race given healCrewAmount 2, heals the enemy's boarder in its room by 2 a second (the pass gives every race
+crew member of the ship's list, drone bodies too, its room auras). `zero power` (Hyperspace): a
+boarder's activated power of zero damage gives DAMAGE_AREA and DAMAGE_AREA_HIT with the zero Damage (from the enemy ship, with the user's
+self id, without ship friendly fire) and 4 draws (fire, breach, DamageSystem's two resist rolls). `hsRuntimeProbe("r34-crewarea-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34FireChecks` (a weapon's draws when it is aimed and fired; vanilla, F2, F3):
+ProjectileFactory::Fire 1.6.14 `0x40d9a0` draws currentEntryAngle = `random32() % 360` once for every weapon given
+targets. `player aim`: the Kestrel's Defense Laser aim draws once, its volley and autofire's next one draw nothing for
+it (with Hyperspace only the projectiles' sound names) and fly at that angle. `beam
+aim`: a Mini Beam's aim draws once. `ai fire`: an enemy's Mini Beam and bomb volleys draw the angle between the aim
+points and SelectChargeGoal (CombatAI::UpdateWeapons `0x62c000`).
+`artillery`: a laser, flak and bomb fired as artillery and the Federation cruiser's beam artillery take the draw after
+their points (ArtillerySystem::OnLoop `0x634f20`). `artillery aim` (Hyperspace): an aim given to the targetable
+artillery draws once. `replicator` (vanilla): a missile volley draws nothing without EXPLOSIVE_REPLICATOR and once with
+it, the missile kept when `random32() & 1` is 0 (SpendMissiles `0x40d4d0`). `hard system list`: Hard's random system
+indexes vSystemList (GetSystemList `0x49e1d0`: the blueprint's systemList order, a later system at the end), not the
+rooms' order. `system list after a load`: two systems added during the run end vSystemList in the order they were
+installed, and after a save and reload in id order (the load `0x4b22f0` adds them by id). `ai leaving` and
+`artillery leaving` (vanilla; nothing with Hyperspace): ProjectileFactory::Update `0x40dc80` takes one target a frame,
+so on the shots - 1 frames after a Dual Shot Laser volley the AI aims again (the system pick, the room, SelectChargeGoal;
+Fire returns without a draw) and the flagship's laser artillery picks its points again. `hsRuntimeProbe("r34-fire-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34Fire2Checks` (what a volley leaving one target a frame means, and a shot's
+miss and number on the hull; vanilla, F2, F3): `reaim` (vanilla): a click while a Burst Laser II volley leaves draws
+nothing and the volley's aim stays with autofire (and with the modifier reversing it), none is left without; after the
+last target the click draws and holds (ProjectileFactory::Fire `0x40d9a0` returns while 0 < targets <
+NumTargetsRequired). `last missile`: an Artemis with one missile launches it and then goes off
+(WeaponSystem::OnLoop `0x637190`, QueuedShots `0x40d110`). `missile spend`: a Pegasus (or the
+data's first two-shot, one-missile launcher) spends its missile on its second frame (vanilla, Update's iSpendMissile) or
+at its start (Hyperspace). `artillery missiles`: a Federation cruiser artillery
+given an Artemis holds its shot (iAmmo 0, ReadyToFire `0x40d000`), fires once iAmmo is written and never takes the
+ship's missiles. `artillery by id`: the flagship's system of id 11 and Hard's
+artillery candidate are its last artillery (systemKey, AddSystem `0x4a8370`), the candidate test reads the first. `event damage`: an event's damage to a random system takes
+vSystemList's order (`0x612d90`, GetSystemList `0x49e1d0`). `cloaked dodge`: on the
+cloaked Stealth cruiser Projectile::CollisionCheck's handling of a dodge response adds nothing to damageCloaked (the
+dodge at the shield is counted by CollisionMoving itself, `GameplayParityR34Fire3Checks`) and a shot missing the jumping
+ship at the hull adds its iDamage to the achievement's counter and Lua's damageCloaked alike (DamageArea `0x4a6100`). `hit
+number`: a forced hit away from a room's centre shows its hull number at the hit point (DamageArea's location). `lua damageCloaked` (Hyperspace): a script's write of the cloaked player's damageCloaked is
+ACH_STEALTH_AVOID's counter (ShipManager::OnLoop `0x4abd40`). `hsRuntimeProbe("r34-fire2-run")`
+runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34Fire3Checks` (the last weapon-fire rules; vanilla, F2, F3): `used missile`:
+with EXPLOSIVE_REPLICATOR an Artemis volley whose missile is kept records no missile used, a spent one does
+(WeaponSystem::OnLoop `0x637190` sets "used_missile" only when SpendMissiles `0x40d4d0` returns more than 0). `drone missile` (Hyperspace): a weapon off the
+hardpoints with iSpendMissile set spends no missile (SpendMissiles runs only for the weapon system's weapons). `cloaked shield dodge`: on the cloaked Stealth cruiser with a shield layer a dodge at the shield adds
+the shot's iDamage to ACH_STEALTH_AVOID's counter and Lua's damageCloaked, a shield hit adds nothing
+(ShipManager::CollisionMoving `0x4a5250`). `arm while leaving`: arming a
+Burst Laser II while its volley leaves keeps the volley's aim, arming it afterwards clears it (WeaponControl::SelectArmament
+`0x569290`, ClearAiming `0x40cf00`; with Hyperspace always cleared). `artillery req`: the
+flagship's "artillery" equipment and HasItem are its last artillery's level, Hyperspace's HasEquipment the highest
+(ShipManager::OnLoop `0x4abd40` writes equipList from vSystemList in turn, `0x469c10`). The
+achievements probe's missile case waits for the spend. `hsRuntimeProbe("r34-fire3-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34Fire4Checks` (a weapon box's click and hotkey; vanilla, F2, F3; WeaponControl::
+SelectArmament `0x569290`, DeselectArmament `0x569180`): `hacked box`: in a hacking pulse a powered box is ignored, an
+unpowered one plays powerUpFail (NO MISSILES first for a missile weapon without missiles) and Shift plays powerUpFail
+(SystemLocked `0x49e860`). `locked deselect`: Shift on an ionised system plays powerUpFail and keeps the
+power. `missile test`: a weapon using 2 missiles with 1 left in a full system gets the system message, not
+NO MISSILES (SelectArmament's missile test). `box messages`: the same
+refusal again keeps the message's end (WarningMessage::Start `0x5d7a50`), NO MISSILES and the system message stop each
+other (SelectArmament). `ctrl at the box`: Ctrl held at the hotkey or the box's
+click and let go before the aim leaves a plain aim, Ctrl held at the aim gives autofire (CApp::OnKeyDown `0x402010`). `shot limit` (Hyperspace): an unpowered box stops the shot-limit message (CustomWeapons.cpp hook). `empty box`: an empty box's hotkey keeps the beam being drawn (ArmamentControl::KeyDown `0x56ee50`;
+vanilla). `artillery disarm`: an unpowered box disarms an aimed artillery (armedWeapon cleared). `weapon hack level`: the powered box tests the weapon's iHackLevel, a script's SetHacked(2) blocks the arming and a
+SetHackingLevel(2) without a hacking drone does not (WeaponSystem::OnLoop `0x637190`, at `0x637277`).
+`hsRuntimeProbe("r34-fire4-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34Fire5Checks` (the weapon UI rules left after `GameplayParityR34Fire4Checks`; vanilla, F2, F3): `pulse fire`:
+a charged, aimed weapon fires in a hacking pulse (ProjectileFactory::Update `0x40dc80` fires before its drain, no hack
+test). `script hack level`: a SetHackingLevel(2) without bUnderAttack leaves the weapons charging and the
+drones flying, with bUnderAttack they drain and are stunned (SetHacked(bUnderAttack ? iHackEffect : 0), WeaponSystem::OnLoop
+`0x637190` at `0x637277`, DroneSystem::OnLoop `0x639a50`). `no power time`: NOT ENOUGH POWER keeps its end
+when a weapon box or a system box is refused again (SystemControl::OnLoop `0x4c9d70`, WarningMessage::Start `0x5d7a50`). `drone messages`: NO DRONE PARTS, the no-target message and the system message keep their end and stop
+each other as DroneControl::SelectArmament `0x54e080` does. `autofire key`: ignored with two
+weapon slots, toggled with one, three or four; with Hyperspace toggled once with two and twice (no change, both sounds)
+with one (WeaponControl::KeyDown `0x56d460`, CustomWeapons.cpp). `small button` (Hyperspace): the
+small autofire button of a two-slot ship at location + (97 * slots - 10, 61), 28 x 28 strictly inside, _off and _select2
+art with tooltip_autofire, a click and the key toggle it, Off after loading a save with autofire on.
+`key cancels`: a key the boxes took disarms mind control and the teleporter, with Hyperspace mind control and hacking but
+not the teleporter; the autofire key keeps the teleporter (CombatControl::KeyDown `0x5818f0`, CustomSystems.cpp). `pre cancel` (Hyperspace Lua): a key whose
+SELECT_ARMAMENT_PRE cancels still drops the beam being drawn, an empty box's key runs no hook.
+`swap keeps arm`: swapping the armed weapon keeps its aim listener, runs no SELECT_ARMAMENT_PRE and the aim goes to its new
+slot (WeaponControl::SwapArmaments `0x5683f0`). `release select` (desktop): a press off the bar
+released on a weapon box arms it, a release 3 px off the pressed box arms nothing, one 4 px on in the next box arms that
+one (ArmamentControl::MouseUp `0x56fab0`). `hsRuntimeProbe("r34-fire5-run")` runs the check
+alone, `hsRuntimeProbe("r34-fire5-shots")` returns weapon bar frames of 2, 1 and 4 slots (mouse layout: the small
+button away from the mouse, under it, after a click; phone layout) for a pixel check against the button images.
+
+`gameplay-parity`'s `GameplayParityR34Fire6Checks` holds the hacked-weapon pictures (vanilla, F2, F3). `hack sparks`: a
+powered weapon in a hacking pulse shows stun_spark_big over its launcher a loop after the hack, at (0, 0) unmirrored,
+10 frames in 1 s, then at each end at (0, -(rand % (h - w))) with a random mirror, from the picture stream only; an
+unpowered weapon gets them a loop after it is powered and keeps them a loop after it is switched off, level 1, the pulse's
+end and a destroyed ship stop them (WeaponAnimation::SetHacked `0x460d60`, Update `0x4609e0`, WeaponSystem::OnLoop
+`0x637190` at `0x63727d`, ShipManager::OnLoop `0x4abd40`). `spark draws`: Kestrel and Auto-Scout mounts (rotated or not,
+mirrored or not, sliding), laser, beam, missile, bomb and ion launchers: drawn after the launcher in its frame without the
+mount's mirror, the mask min(spark, launcher), the frame's bottom rows, first and moved cycles (WeaponAnimation::OnRender
+`0x461690`, Animation::OnRender `0x5bc470`). `artillery sparks`: start a loop after the hack (ArtillerySystem::OnLoop
+`0x634f20`, at `0x634f9b` before `0x634fd5`), drawn on the mount. `artillery box colour`: SetHackingLevel(2) alone leaves the bar white,
+with bUnderAttack purple, in the mouse box, the Hyperspace bar and the touch mask (ArtilleryBox::OnRender `0x4d9ec0`, its read at `0x4da441`,
+ArtilleryBarFix). `artillery drain`: charges under a bare SetHackingLevel(2), drains with bUnderAttack. `drone box hack`: a drone in the hangar of a hacked drone system and a drone whose
+iHackLevel a script set have a hacked box (DroneBox::GetHacked `0x56d710`).
+`hack colour powered`: unpowered weapon and drone boxes keep their colour in a pulse (WeaponBox::StatusColor `0x506a80`,
+DroneBox::StatusColor `0x56d760`). `lua sparks` (Hyperspace Lua): WeaponAnimation.iHackLevel and
+hackSparks read the launcher's, writes to the place and mirror reach it, SetHacked(0) stops it. `hsRuntimeProbe("r34-fire6-run")` runs the check alone, `hsRuntimeProbe("r34-fire6-shots")` returns 200 x 120
+crops of an Auto-Scout's two Heavy Laser I launchers through the first 75 loops of a pulse with the sparks' state, for a
+pixel check against the original's frames.
+
+`gameplay-parity`'s `GameplayParityR34Fire7Checks` holds the hacked box and stun sparks (vanilla, F2, F3). `box sparks`:
+a hacked weapon or drone box (powered or not, never an empty one) runs stun_spark_big in a paused game too, the first
+cycle at (0, 0) the frame's whole width and bottom 39 rows, then at each end (rand % 25, 0), MaskY(rand % 31, 39),
+MaskX(0, 69) and a random mirror from the picture stream; kept across HUD rebuilds, stopped by the pulse's end and
+started again at the last place (ArmamentBox constructor `0x50cfd0`, OnLoop `0x50bab0`, ArmamentControl::OnLoop
+`0x56ff00`). `box spark draws`: from the box location
+(the weapon slot's 8 px left, the drone slot), rows counted from the bottom, after the missile and drone icons
+(ArmamentBox::OnRender `0x50b2b0`). `dead ship sparks`: a destroyed
+ship's weapon sparks stop in the ship's own loop (ShipManager::OnLoop `0x4abd40` SetHacked(0)). `drone stun`: a drone is stunned by its own iHackLevel (Drone::GetStunned `0x76a4c0`). `hacking drone stun`: by the hacking system's hack, not the drone system's (HackingSystem::OnLoop
+`0x62dc80`). `drone sparks`: a stunned drone's sparks are the frame's left 32 columns and bottom 32 rows at (-16, -16), a
+mirror per cycle, stopped while unpowered (SpaceDrone::UpdatePoweredDown `0x427be0`, RenderDrone `0x422c40`). `hsRuntimeProbe("r34-fire7-run")` runs the check alone, `hsRuntimeProbe("r34-fire7-shots")`
+returns crops of the Kestrel's weapon boxes through 220 loops of a pulse and 90 paused, for a pixel check against the
+original's frames.
+
+`gameplay-parity`'s `GameplayParityR34Fire8Checks` holds a hacked room's sparks (vanilla, F2, F3). `room sparks`: the
+console's sparks loop from the room's creation; a pulse runs stun_spark_big on game time (held while paused), the first
+cycle at the constructor's MaskX(0, 35) or rotation 0, unmirrored, then at each end MaskX(rand % 35, 35) in a room one
+cell wide or tall, else rand % 4 * 90, and a random mirror; stopped at the pulse's end, a new one at the last place (Room
+constructor `0x472790`, Room::OnLoop `0x476bc0`). `hack levels`: the console's sparks for iHackEffect 1 with bUnderAttack, the floor's for 2, neither without
+bUnderAttack (ShipManager::OnLoop `0x4abd40`, Room::OnRenderComputer `0x475e10`). `spark draws`: after the fires, doors and the room's
+icon, before the crew, in sight or not, a one cell tall room turned -90 about (0, 35), the rotation about the room's
+middle, the mask's columns, mirrored (Ship::OnRenderSparks `0x48da00` -> `0x475a50`). `sparks stage` (Hyperspace): layer 2 room animations after the icons, before the sparks (CustomShips.cpp
+Ship::OnRenderSparks). `console place`: the console's sparks on both ships and an enemy's computer1.png turned about the
+cell's middle, (17.5, 17.5) (Room::OnRenderComputer `0x475e10`).
+`hack vision`: an enemy room whose system has bUnderAttack with iHackEffect 1 or more is in sight for the loop, a
+script's hack too (ShipManager::OnLoop `0x4abd40`, CheckVision `0x4a05f0`).
+`hsRuntimeProbe("r34-fire8-run")` runs the check alone, `hsRuntimeProbe("r34-fire8-shots ...")` returns crops of the
+Kestrel's hacked weapons, piloting, oxygen, sensors and doors rooms for a pixel check against the original's frames.
+
+`gameplay-parity`'s `GameplayParityR34Fire9Checks` holds the doors beside a hacked room and the hacked system's icon
+(vanilla, F2, F3). `hacked doors`: a system with bUnderAttack and iHackEffect 1 or more (a powered drone's or a script's)
+hacks its room's doors and airlocks, the doors system at 2 every door, none without bUnderAttack or with the drone's
+hacking system unpowered, on either ship; a hacked door is shut with the purple row's level, sealed for its ship's own
+crew, deaf to clicks, and Hyperspace's HACK_DOORS sets or clears it after that (ShipManager::OnLoop `0x4abd40` ->
+`0x48c570`, Door::OnLoop `0x471380`, Door::IsSealed `0x4705c0`, CrewControl::OnTouch `0x503a60`). `icon outline`: the outline
+purple and steady while iHackEffect is 1 or more, bUnderAttack or not, nothing for a drone whose hacking system has no
+power; the icon blue at 2 (ShipSystem::OnRender `0x63a310`, HackingSystem::OnLoop `0x62dc80`). `icon flash`: the tracker holds its 0.75 s end for
+a frame, then starts from 0 again: 45 frames a loop at 60 frames a second, 22 blue, the outline for bUnderAttack alone in
+the other 23, kept through no hack, a new hack and a pause (AnimationTracker::Update `0x5ba8e0`). `hsRuntimeProbe("r34-fire9-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34Fire10Checks` holds the system icon's yellow outline while the system is selected
+(vanilla, F2, F3), against the original's selected state in a recorded run. `box hover`: the shields
+box's icon square selects the shields, outline (255, 255, 50) over the room's icon; the piloting box (Clickable is
+bNeedsPower), the weapons room (Ship::HighlightRoom selects the Room) and empty space select nothing
+(ShipSystem::OnRender `0x63a310`, SystemBox::MouseMove `0x4e2d20`). `hotkey`: a power hotkey selects for 8 frames at 60 frames a second from the key's frame, running or
+paused, the change made or not (SystemBox::KeyDown `0x4dc9e0`, SystemControl `0x4dd1e0`: keyPressed 0.15 s).
+`locked`: while GetLocked (`0x63bc00`: an ion or cooldown lock, a permanent lock, iHackEffect 2) the selection stands
+through mouse moves and the hotkey's time waits for the unlock. `precedence`: purple over yellow at iHackEffect 1,
+the two by the flash for bUnderAttack alone. `windows`: the event box (a focus window) and an armed weapon
+(CombatControl::MouseMove `0x580d30`) deselect the player's box. `enemy boxes`: the enemy's shields and piloting
+boxes select their systems, a weapon armed or not. `touch`: a finger on an enemy box of the touch HUD selects its
+system as the mouse does, the player's shields stay unselected. `hsRuntimeProbe("r34-fire10-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34Fire11Checks` holds Hyperspace's SystemBox events for the enemy's boxes and the
+system hotkeys' order against SYSTEM_BOX_KEY_DOWN (vanilla: `enemy hover` alone; F2, F3), as the original raises them.
+`enemy hover`: the enemy's shields box selects from the frame's input. `enemy events`: CommandGui::MouseMove hands
+CombatControl's boxes the mouse before SystemControl's (CombatControl::MouseMove `0x580d30`): each enemy box's
+SYSTEM_BOX_MOUSE_MOVE once a frame in vSystemList order, location (165 + 30 i, 515) (UpdateSysBoxes `0x57ff60`),
+(31, 31) for the hovered shields box, (-1, -1) less (747, 0) less the location under the event box. `enemy pre-empt`: a pre-empted move keeps the selection. `enemy render`: RenderEvents.SYSTEM_BOX
+with ignoreStatus true for each enemy box (RenderTarget `0x578950`), a pre callback's pre-empt skips the icon.
+`keys pre-empted`: every player box's KEY_DOWN pre-empted, the shields' and medbay's keys change neither power nor
+selection, the teleporter's and cloaking's add a bar and select without an event (TeleportBox::KeyDown `0x4dceb0`,
+CloakingBox::KeyDown `0x4dcbd0`), the cloak and the battery start (BatteryBox::KeyDown `0x4bc260`). `power_1`: its SYSTEM_BOX_MOUSE_CLICK before every
+KEY_DOWN, which cannot stop it; a MOUSE_CLICK pre-empt stops the bar, not the selection (SystemControl::OnKeyDown 1.6.9
+`0x4b9020`, ForceMouseClick `0x4ce5c0`). `order`: the medbay key's events box by box in bar
+order, the click right after the medbay's KEY_DOWN, none for the teleporter's, cloaking's and doors' boxes.
+`hsRuntimeProbe("r34-fire11-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34Fire12Checks` holds Hyperspace's SystemBox events once a frame, for every key, for the
+clicks and the hangar, and the running battery's lock (vanilla: `battery` alone; F2, F3), as the original raises them.
+`battery`: the battery key locks the battery while it runs (start `0x62e410` LockSystem(-1)): box locked, lock count -1,
+the white padlock drawn, Lua GetLocked true and iLockCount -1, the battery key no KEY_DOWN; the stop with nothing hostile
+around leaves it unlocked (SetSafe `0x49b5b0`). `once a frame`: one GUI_MOUSE_MOVE and each box's
+SYSTEM_BOX_MOUSE_MOVE once a frame, the enemy's first, still, moved and clicked (CommandGui::OnLoop's one MouseMove). `keys`: F9, bound to nothing, raises KEY_DOWN 290; Shift alone 304
+with shift false, F9 with Shift held true (CApp::OnLoop `0x402350` shift_held); the upgrades key none; Escape closing the
+upgrades or the menu 27, opening the menu none (CommandGui::KeyDown `0x534820`). `clicks`: SYSTEM_BOX_MOUSE_CLICK for every box but the teleporter's, cloaking's and doors', a click on the
+teleporter's box too, and not the running battery's (MouseClick `0x4da8e0`, `0x4dab10`, `0x4d8c00`, `0x4bc1b0`). `hangar`: the shown ship's boxes get CONSTRUCT_SYSTEM_BOX at (360 + 38 i, 425), bPlayerUI false, in
+CreateSystemBoxes' order, one RenderEvents.SYSTEM_BOX each a frame with ignoreStatus true, no move over them, again for
+another ship shown; a hangar only listing ships none. `hsRuntimeProbe("r34-fire12-run")` runs the check alone,
+`hsRuntimeProbe("r34-fire12-shots")` draws the battery, flagship and hangar crops compared with frames of the original.
+
+`gameplay-parity`'s `GameplayParityR34Fire13Checks` holds the hangar's arrow keys with one ship, Hyperspace's hangar reactor
+box and hangar ShipManager, and the battery after an ion hit (vanilla: `battery` and `hangar keys`; F2, F3), as in the
+original. `battery`: a level 1 battery hit by an ion is off the next frame with batteryStop, its
+lock lifted in a safe place (BatterySystem::OnLoop `0x62e750` stops a battery that no longer functions); a level 2 one runs
+on at half power (2, then 4), its key does nothing while it runs, and the start the enemy's AI calls every frame (`0x62e410`,
+ShipAI `0x625c50`) starts the 30 s again and locks it (-1) without batteryStart; a broken battery is not started. `hangar keys`: with only the Kestrel unlocked, Right and Left
+build it again in Hyperspace, new names and new boxes (CustomShipSelect.cpp ShipBuilder::OnKeyDown, CycleShipNext/Previous),
+nothing in the original (OnKeyDown `0x4f1bd0`); Multiverse's one custom ship stays as it is (there the original destroys the
+shown ShipManager and runs no frame after the key); Up and Down nothing.
+`reactor box`: none in a fresh hangar under showReactor false, one after a flight frame applied altMode (MoreInfoButton.cpp).
+`hangar ship`: each box's pSystem is the system of the hangar's ShipManager, shipObj 0 with the native power and health, `ships.player` that ship with
+its 3 crew, `ships.enemy` nil, and under Multiverse Kestrel A's eight boxes before its own Kestrel's, `ships.player` Kestrel A
+(hideFirstShipPage) (CreateSystemBoxes, Global::GetShipManager).
+`hsRuntimeProbe("r34-fire13-run")` runs the check alone, `hsRuntimeProbe("r34-fire13-mods")` lists the Lua errors the loaded
+scripts raise over each hangar ship and a few fights.
+
+`gameplay-parity`'s `GameplayParityR34Fire14Checks` holds Hyperspace's hangar ShipManager as the original's lives (F2, F3; vanilla
+has no Lua and passes), compared with recorded runs of the original's hangar (Hyperspace with the
+Kestrel, Multiverse with Rhyme A); the check opens the hangar as a new process does (no ship shown before). Each event
+comes as the original raises it. `open` and `Right`: each build raises CONSTRUCT_SHIP_MANAGER, CONSTRUCT_ROOM, CONSTRUCT_SHIP_SYSTEM in
+CreateSystems' order, CONSTRUCT_PROJECTILE_FACTORY (Rhyme A: each artillery's right after its system's), CONSTRUCT_CREWMEMBER with
+its ids (101..103, then 104..106; Rhyme A 107..109), one loop (CREW_LOOP, SHIP_LOOP), then the boxes' CONSTRUCT_SYSTEM_BOX. `frame`: MAIN_MENU around SHIP_MANAGER, SHIP_HULL with SHIP_ENGINES, SHIP_FLOOR, SHIP_BREACHES,
+SHIP_SPARKS, three CREW_MEMBER_HEALTH, then the boxes' SYSTEM_BOX, and the loop. Three frames whose
+SHIP_LOOP draws random32 leave the run's streams as they were. `run`: the run's start raises no constructor event and its ship is
+the hangar ship's userdata, with ship.table, every system's and crew member's table holding what the last build's and the
+hangar loop's handlers wrote. `draw` (F3): Rhyme A's main
+thruster glows red, a room's chaos floor and the chaos floor under Multiverse's preview shade have native's colours. `hsRuntimeProbe("r34-fire14-run")` runs the check alone, `hsRuntimeProbe("r34-fire14-mods")` lists the
+Lua errors the loaded scripts raise over each hangar ship, a run started from the hangar and a few fights,
+`hsRuntimeProbe("r34-fire14-shots")` draws Multiverse's hangar and Rhyme A's for comparison with frames of the original, with the arguments and turns of
+Rhyme A's SHIP_ENGINES callbacks as the original raises them.
+
+`gameplay-parity`'s `GameplayParityR34Fire15Checks` holds SET_BONUS_POWER, the hangar's CHOICE_BOX and the hangar's teleporter
+pads and floor grid as the original's (F2, F3; vanilla, without Lua, the grid only). `hangar`: the open's builds and every frame raise SET_BONUS_POWER once per
+system of vSystemList in its order, before the crew's CREW_LOOP and SHIP_LOOP (Kestrel A 6, 8, 7, 5, 2, 0, 1, 3;
+Multiverse's Kestrel 8, 1, 5, 2, 6, 7, 0, 3 and Rhyme A's 13 systems), and a frame ends MAIN_MENU with one CHOICE_BOX
+after the system boxes. `flight`: each loop of the player's
+ship and a spawned enemy raises it once per system, a power change none, a Lua `SetBonusPower(1, 0)` one with its amount, and a
+PREEMPT keeps the bonus. Rhyme A in Multiverse's hangar: the teleporter's pads are off (the reactor is spent
+before it) and a floor grid line over the chaos floor is 3/4 of its neighbours in red. Vanilla: Lanius A's grid line over a room its crew left airless is 3/4 of
+the low oxygen stripe, 189,107,100 (native 1.6.14 hangar frame).
+`hsRuntimeProbe("r34-fire15-run")` runs the check alone.
+
+`gameplay-parity`'s `GameplayParityR34Fire16Checks` holds the hangar's preview and the profile (vanilla, F2, F3): the hangar
+opened and switched twice with Right leaves the profile as it was (the list tutorial pinned), the hangar having built its
+ShipManagers with their crew where Hyperspace's Lua runs (a build must not count its crew as a run's recruits: the
+original's ScoreKeeper::AddCrew is called by CreateNewGame, ModifyResources and CrewStoreBox::Purchase only). `progress`'s run statistics check names the first change of a hangar preview that changes the
+profile. `hsRuntimeProbe("r34-fire16-run")` runs the check alone.
 
 `gameplay-parity`'s `GameplayParityCrewlessChecks` holds ships without a starting crew (vanilla, F2, F3):
 `everyPlayerShipStarts` (player ships of the loaded data, all layouts: the run starts, two seconds on it is not over,
@@ -1148,9 +1586,11 @@ cases, cancels, rotation, border fingers, doors and hold tooltips. The scenarios
 `getevent -lt /dev/input/event2` on the device shows the raw events. The touch HUD's desktop elements (TouchExtras) have
 their own one-finger script, `tools/android-touch/extras.mjs` ([ANDROID.md](ANDROID.md#testing)): places, taps, the
 Multiverse storage crate's rule, the shelf's alignment and frame-to-frame stability. `tools/android-touch/tutorial.mjs`
-checks a Lua tutorial's arrows and outlines on the touch HUD (Multiverse's lessons, [ANDROID.md](ANDROID.md#testing)),
-and `tools/android-touch/reorder.mjs` the touch crew reorder (a held box slid to another place; a tap, a hold lifted in
-place and a quick slide still select or paint), `tools/android-touch/zoom.mjs` Settings > Pinch to zoom with two real fingers (it writes the setting itself; `--off` for
+checks a Lua tutorial's arrows and outlines on the touch HUD (Multiverse's lessons, [ANDROID.md](ANDROID.md#testing));
+`TouchPointersTest.arrowKeepsClearOfTextBoxesOnlyNotOfTheRestOfTheStage` (on 4:3 an icon drawn in the lesson's render
+stage, such as Multiverse's add-on icon, must not send the toggle lesson's arrow onto the crew list), and
+`tools/android-touch/reorder.mjs` the touch crew reorder (a held box slid to another place; a tap, a hold lifted in place
+and a quick slide still select or paint), `tools/android-touch/zoom.mjs` Settings > Pinch to zoom with two real fingers (it writes the setting itself; `--off` for
 the setting off): a pinch's fingers never reach the game, a held finger on the zoomed picture is the canvas point under it,
 zoomed taps and a slide on a crew box, the minimap's map, bar (kept) and 1x, two-finger taps; frames at 1x and zoomed;
 and `tools/android-touch/hud.mjs` the status bar's warnings, a
@@ -1248,7 +1688,7 @@ typed. `tests/hs-hangar.mjs` on F3 writes the seed box's frames (`seed-*.png`, t
 Lua runtime: on Multiverse every InternalEvent and RenderEvent callback (which fired, with what argument types, in which
 order), what returns do, the registration and SWIG errors scripts meet, the Lua libraries and globals, the weapon and
 drone boxes, a fight's `lastTargets` and `DamageTarget`, a Lua clone bay and the enemy after its escape behave as in
-the original.
+the original; a shot past the player's shields meets DamageArea's dodge roll, so whether it hits may differ.
 `tests/console.mjs` checks `LUA` on F2 without mod scripts.
 
 Multiverse end to end: each Multiverse script, in a state that triggers it, changes the same things at fixed game times
@@ -1309,7 +1749,8 @@ paid upgrade run without engine probes, console grants,
 invulnerability or accelerated time steps. Each browser also runs the entry, Exit, fullscreen, reload and Continue cases.
 At STAR_MAP_1 it also checks that Escape and CANCEL leave the map open
 (the original's rule, [TUTORIAL.md](TUTORIAL.md#comparison-with-the-original-tutorial)), and at FIRE_PC_1 that the
-selected crew is dropped before the airlock click.
+selected crew is dropped before the airlock click. At COMBAT_4_6 it aims each powered weapon again after every shot:
+the two-slot tutorial hull has no autofire (the original ignores the key when a ship has two weapon slots).
 `BrowserTutorialAdapterDiagnostics` (engine diagnostics) checks the same map,
 door and ship-window Escape rules with fixtures, and that dying in the tutorial shows gameover_tutorial without touching
 the ordinary run or profile.
@@ -1326,7 +1767,7 @@ selection, locked Start, preview RNG/profile isolation, ship/crew naming and
 colour, original hover samples, tooltips, Rooms, AE and Options retention in
 Chromium and Firefox. Visible Back cancels a name edit while retaining
 fullscreen; physical Escape is checked outside browser fullscreen. The Hangar & AE engine
-diagnostic also renders all 18 vanilla/28 AE layouts and
+diagnostic also renders all 28 layouts with AE off and on and
 checks layout-preserving arrows, custom/legacy name saves and restart.
 
 `tests/ui-presentation.mjs` also runs in Menus: actual white/yellow Start pixels,
@@ -1352,10 +1793,12 @@ right click on the pause menu (the weapon stays armed), the debug console closed
 button; Game Over's Main Menu and Hangar held and let go on the next screen's buttons. The places come from the debug
 snapshot (`buttons` in the main menu, `close` in the title options, `clickTargets` in a run). `ClickThroughTest` and
 `TouchTapTest` (`:app:testDebugUnitTest`) check `HostInput`, the hosts' input, and the touch router's taps (lift on the
-same button, slid off or onto another, a second finger, a cancel, Android's mouse, a tap that closes a screen). On the
+same button or another, slid off, from a slider, from beside the buttons, a second finger, a cancel, Android's mouse, a
+tap that closes a screen). On the
 emulator, `node tools/android-touch/click-through.mjs --serial <serial> --out <dir> [--shape phone|tablet]` (one finger
-through `adb input`, from the main menu): Close tapped over a menu button, Close slid onto each menu button (nothing
-acts), Statistics tapped, slid off and slid onto another button, Game Over's Main Menu slid off and tapped, Hangar tapped,
+through `adb input`, from the main menu): Close tapped over a menu button, Close slid off every button (nothing
+acts), Statistics tapped, slid off (nothing) and slid onto Options (the options), a finger from beside the menu's buttons
+lifted on Options (the options), Game Over's Main Menu slid off and tapped, Hangar tapped,
 the hangar's List slid off and tapped. `tools/android-touch/moreinfo.mjs` taps More Info over the open ship screen and
 under the pause menu ([ANDROID.md](ANDROID.md#testing)).
 

@@ -136,9 +136,18 @@ for(const [name,type,options] of [['Chromium',chromium,{channel:'chromium'}],['F
       await wait(()=>JSON.parse(window.ftlEngine.debugSnapshot()).window==='DialogueWindow');await dismiss();
       await click(290,640,'right');await press('2');await target(1);await pause(false);break;
      }
+     // The tutorial hull has two weapon slots, so it has no autofire: its key does nothing (1.6.14 WeaponControl::KeyDown
+     // skips it when NumArmamentSlots is 2) and there is no button. Each shot clears that weapon's aim, so aim every
+     // powered weapon while paused, run until one has fired, and repeat until the pirate is gone.
      case 'COMBAT_4_6':
-      if(!s.autofire)await press('v');await target(1);await pause(false);
-      await wait(()=>!JSON.parse(window.ftlEngine.debugSnapshot()).tutorialUI.enemyPresent);
+      for(;;) {
+       await pause(true);s=await snapshot();
+       if(!s.tutorialUI.enemyPresent){await pause(false);break;}
+       for(const w of s.weapons)if(w.weapon&&w.powered&&!w.target)await target(w.slot);
+       await pause(false);
+       await wait(()=>{const s=JSON.parse(window.ftlEngine.debugSnapshot());return !s.tutorialUI.enemyPresent||s.weapons.some(w=>w.weapon&&w.powered&&!w.target);});
+       if(!(await snapshot()).tutorialUI.enemyPresent)break;
+      }
       await wait(()=>JSON.parse(window.ftlEngine.debugSnapshot()).window==='DialogueWindow');await dismiss();break;
      case 'INVENTORY_1':await press('i');break;
      case 'INVENTORY_2':{

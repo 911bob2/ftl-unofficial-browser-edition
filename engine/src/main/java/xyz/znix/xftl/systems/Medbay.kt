@@ -49,8 +49,8 @@ class Medbay(blueprint: SystemBlueprint) : MainSystem(blueprint) {
             // Don't revive dying crewmembers
             if (crew.currentAction == AbstractCrew.Action.DYING)
                 continue
-            // Hyperspace: no UpdateHealth (fMedbay) in the teleport animation state (AbstractCrew.update)
-            if (xyz.znix.xftl.hs.HS.active && crew.hsAnimTeleport) continue
+            // No UpdateHealth (fMedbay) in the teleport animation state (CrewMember::OnLoop 0x482a80; AbstractCrew.update)
+            if (crew.hsAnimTeleport) continue
 
             crew.dealDamage(MedbayHealing(-healing))
 

@@ -123,6 +123,14 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     internal val touchIsTargeting: Boolean get() = game.clickEvent != null || beamTargeting != null
     /** CrewControl::MouseMove has a selected door only without selected crew and with nothing armed. */
     private val doorSelectable: Boolean get() = selectedCrew.isEmpty() && game.clickEvent == null && beamTargeting == null
+
+    /**
+     * CrewControl::MouseMove (0x5052c0) ends by selecting the player ship's room under the pointer while crew are
+     * selected, no door is picked (never, with crew selected) and the left button is not held from a press on the
+     * ship (+0x68); Room::OnRenderHighlight outlines a selected room. So the room a selected crew
+     * member was sent to stays outlined while the pointer rests on it.
+     */
+    val crewHighlightsRoom: Boolean get() = touch == null && selectedCrew.isNotEmpty() && crewSelectionRectangle == null
     internal val touchArmedIsBeam: Boolean get() = beamTargeting != null ||
         targetingSelectedWeapon?.let { ship.hardpoints.getOrNull(it)?.weapon is BeamBlueprint.BeamInstance } == true
     internal val isEventOpen: Boolean get() = currentWindow is DialogueWindow
@@ -131,7 +139,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     val touchTopWindow: Window? get() = pauseWindow ?: currentWindow
     internal val touchEnginesWarningRed: Boolean get() = ftlButtonRed
     internal val touchHullWarningRed: Boolean get() = hullWarning.isFlashingHigh
-    internal val touchScrapRed: Boolean get() = insufficientScrapTimer != 0f && (insufficientScrapTimer / INSUFFICIENT_SCRAP_FLASH_TIME).toInt() % 2 == 0
+    /** The not-enough-scrap flash's time left; it jumps up when a purchase is refused (TouchHud's status flash). */
+    internal val touchScrapTimer: Float get() = if (noMoneyTime >= 0f) NO_MONEY_TIME - noMoneyTime else 0f
+    internal val touchShieldsWarningRed: Boolean get() = shieldsWarning.isFlashingHigh
 
     internal fun touchClearPowerButtons() = hsPowerButtons.clear()
     internal fun touchDrawCrewBox(g: Graphics, crew: LivingCrew, x: Int, y: Int) = drawCrewBox(g, crew, x, y)
@@ -239,6 +249,14 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
     internal fun touchPowerButtonClick(x: Int, y: Int): Boolean = hsPowerButtonClick(x, y)
 
+    /** The mouse layout's LOCKDOWN button: the open skills panel's crystal, its button at (97, 7) from the box, 64 x 14. */
+    private fun desktopLockdownClick(x: Int, y: Int): Boolean {
+        val crew = skillsHoveredCrew as? LivingCrew ?: return false
+        val index = hsVisibleCrew().indexOfFirst { it === crew }
+        if (index < 0) return false
+        return touchLockdownClick(crew, crewX, crewBaseY + index * CREW_BOX_SPACING, x, y)
+    }
+
     /** The lockdown button on a crystal's side panel, at the top of the panel beside its box at [boxY]. */
     internal fun touchLockdownClick(crew: AbstractCrew?, boxX: Int, boxY: Int, x: Int, y: Int): Boolean {
         val crystal = crew as? xyz.znix.xftl.crew.CrewCrystal ?: return false
@@ -256,6 +274,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     internal val touchStatusOxygen: ITooltipProvider get() = oxygenTooltip
     internal val touchStatusScrap: ITooltipProvider get() = scrapTooltip
     internal val touchStatusReactor: ITooltipProvider get() = reactorTooltip
+    internal val touchStatusEnergyShield: ITooltipProvider by lazy { FixedStandardTooltip(game, "tooltip_energyShieldDisplay") }
 
     /** Whether any crew member has a station to go back to. */
     internal fun touchReturnToStations(): Boolean = ship.loadCrewPositions()
@@ -425,9 +444,6 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         noPowerWarning.draw(g)
     }
 
-    /** The ship button in a fight: IN DANGER under it, as a click on the desktop's disabled button shows. */
-    internal fun touchShipRefused() = inDangerWarning.startFor(WARNING_TIME)
-
     internal fun touchDrawInDanger(g: Graphics) {
         inDangerWarning.placeNative(647, 66)
         inDangerWarning.draw(g)
@@ -476,6 +492,31 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         intrudersWarning.draw(g)
     }
 
+    /**
+     * The resource changes as the desktop's [prepareResourceMessages] makes them, at the touch status bar's places
+     * (TouchStatusRules.RESOURCE_PLACES): under the fuel, missile and drone counters, and the scrap counter's.
+     */
+    internal fun touchPrepareResourceMessages() {
+        val (fuelAt, missilesAt, dronesAt, scrapAt) = TouchStatusRules.RESOURCE_PLACES
+        val fuel = ship.fuelCount
+        val missiles = ship.missilesCount
+        val drones = ship.dronesCount
+        val scrap = ship.scrap
+        fun add(at: IntArray, amount: Int) = resourceDeltaAnimations.add(ResourceDeltaText(at[0].toFloat(), at[1].toFloat(), amount))
+        if (fuel != lastResources.fuel) add(fuelAt, fuel - lastResources.fuel)
+        if (missiles != lastResources.missiles || ship.replicatorProcPopups > 0) add(missilesAt, missiles - lastResources.missiles)
+        ship.replicatorProcPopups = 0
+        if (drones != lastResources.droneParts) add(dronesAt, drones - lastResources.droneParts)
+        if (scrap != lastResources.scrap) add(scrapAt, scrap - lastResources.scrap)
+        lastResources.fuel = fuel
+        lastResources.missiles = missiles
+        lastResources.droneParts = drones
+        lastResources.scrap = scrap
+    }
+
+    /** Tests: where the resource changes on show were made, status bar coordinates (x, y). */
+    internal val touchResourceMessagePlaces: List<FloatArray> get() = resourceDeltaAnimations.map { floatArrayOf(it.x, it.y) }
+
     /** The touch status bar's messages by name (device checks). */
     internal val touchStatusWarnings: Map<String, WarningFlasher>
         get() = mapOf("hull" to hullWarning, "shields" to shieldsWarning, "oxygen" to oxygenWarning, "intruders" to intrudersWarning)
@@ -487,6 +528,50 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     internal fun touchDrawOxygenWarning(g: Graphics) {
         touchPlaceWithLine(oxygenWarning, ConstPoint(222, 50), TOUCH_OXYGEN_LINE, ConstPoint(71, 19))
         oxygenWarning.draw(g)
+    }
+
+    /**
+     * The weapon and drone controls' messages on the touch layout, each hanging from its column's corner ([weaponsAt],
+     * [dronesAt]; null for a ship without the system) as the desktop's hang from its boxes. A refused weapon without
+     * missiles or drone without parts shows an icon on its slot instead of the desktop's text (TouchHud), so those two
+     * texts are not drawn here.
+     */
+    internal fun touchDrawArmamentWarnings(g: Graphics, weaponsAt: IPoint?, dronesAt: IPoint?) {
+        weaponsAt?.let { at ->
+            shotLimitWarning?.let { it.placeNative(at.x + 203, at.y - 25); it.draw(g) }
+            weaponPowerWarning.placeNative(at.x + 220, at.y - 45)
+            weaponPowerWarning.draw(g)
+        }
+        dronesAt?.let { at ->
+            noEnemyShipWarning.placeNative(at.x + 124, at.y - 60)
+            noEnemyShipWarning.draw(g)
+            dronePowerWarning.placeNative(at.x + 115, at.y - 45)
+            dronePowerWarning.draw(g)
+        }
+    }
+
+    /**
+     * How many times a weapon was refused for want of missiles ([weapons]) or a drone for want of drone parts (TouchHud's
+     * icons). Counted per refusal: the messages themselves keep their time while they run (WarningMessage::Start).
+     */
+    internal fun touchRefusedStamp(weapons: Boolean): Long = if (weapons) weaponRefusals else droneRefusals
+    private var weaponRefusals = 0L
+    private var droneRefusals = 0L
+
+    /** When the weapon or drone control's text messages were last started, as their latest stop time. */
+    internal fun touchControlTextStamp(weapons: Boolean): Long =
+        if (weapons) maxOf(weaponPowerWarning.stopNanos, shotLimitWarning?.stopNanos ?: 0L)
+        else maxOf(dronePowerWarning.stopNanos, noEnemyShipWarning.stopNanos)
+
+    /** A slot's refusal icon replaces the control's text message. */
+    internal fun touchStopControlText(weapons: Boolean) {
+        if (weapons) {
+            weaponPowerWarning.stop()
+            shotLimitWarning?.stop()
+        } else {
+            dronePowerWarning.stop()
+            noEnemyShipWarning.stop()
+        }
     }
 
     /** The auto-pause reason of the running targeting mode (TouchHud). */
@@ -540,8 +625,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
      * drone boxes.
      */
     private val subSystemButtons = ArrayList<Button>()
+
+    /** The station buttons, in [buttons] for input, drawn by [drawCrewList] in CrewControl's order. */
+    private val crewStationButtons = ArrayList<Button>()
+
+    /** CrewControl::OnRender's passes over the boxes (see [drawCrewList]); null draws a whole box at once. */
+    private enum class CrewBoxPart { BOX, ICON, LABEL, CLONE_DYING }
     private var subSystemsLabelOrigin: ConstPoint? = null
-    private val subSystemsLabelTooltip = FixedDelayedTooltip(game, "subsystems")
+    // SystemControl::MouseMove asks MouseControl::LoadTooltip("subsystems"), which reads "tooltip_" + the name
+    // (1.6.9 0x4d7df0): text_tooltips.xml's tooltip_subsystems; there is no "subsystems" text.
+    internal val subSystemsLabelTooltip = FixedDelayedTooltip(game, "tooltip_subsystems")
 
     /**
      * How much the systems strip is scaled up. 1 on desktop; on touch the
@@ -659,7 +752,8 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         jumpButtonRef?.let { add("status:jump", it) }
         shipButtonRef?.let { add("status:ship", it) }
         storeButtonRef?.let { if (it in buttons) add("status:store", it) }
-        settingsButtonRef?.let { add("status:options", it) }
+        // a blanked wrench (Multiverse: 1 x 1) has nothing strictly inside its picture, so it takes no mouse
+        settingsButtonRef?.let { if ((it as? SimpleButton)?.normal?.let { n -> n.width > 2 && n.height > 2 } != false) add("status:options", it) }
         for (b in systemsBarButtons) {
             if (b is SystemPowerButton) {
                 // SystemBox::MouseMove's icon square, pos + 3..22 (bar space)
@@ -1042,6 +1136,18 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     private val enginesWarning = WarningFlasher(game, ConstPoint(0, 0), "warning_engine", true, enginesWarningLines, sound = "warning")
     private var jumpButtonRef: Buttons.JumpButton? = null
     internal val jumpButton: Buttons.JumpButton? get() = jumpButtonRef
+
+    /** For the checks: the autofire button, the weapon then drone boxes, the crew station buttons, as last built. */
+    internal val diagnosticAutofire: Button? get() = buttons.firstOrNull { it is AutofireButton }
+    internal val diagnosticArmamentBoxes: List<Button> get() = systemsBarButtons.filter { it is WeaponDroneButton }
+    /** For the checks: [system]'s armament box for [slot] as last built, its outline colour and its GetHacked. */
+    internal fun diagnosticArmamentBox(system: MainSystem, slot: Int): Button? =
+        systemsBarButtons.firstOrNull { it is WeaponDroneButton && it.ownerSystem === system && it.slotNumber == slot }
+    internal fun diagnosticBoxColour(box: Button): Colour? = (box as? WeaponDroneButton)?.diagnosticColour
+    internal fun diagnosticBoxHacked(box: Button): Boolean? = (box as? WeaponDroneButton)?.isBeingHacked
+    internal val diagnosticStationButtons: List<Button> get() = crewStationButtons.toList()
+    internal val diagnosticOptionsButton: Button? get() = settingsButtonRef
+    internal val diagnosticShipButton: Button? get() = shipButtonRef
     private var shipButtonRef: Buttons.ShipButton? = null
     private var storeButtonRef: Button? = null
     private var settingsButtonRef: Button? = null
@@ -1069,8 +1175,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             "noPower" to noPowerWarning, "shieldUpgrade" to shieldUpgradeWarning,
             "noMissiles" to noMissilesWarning, "weaponPower" to weaponPowerWarning,
             "noDrones" to noDronesWarning, "noEnemyShip" to noEnemyShipWarning, "dronePower" to dronePowerWarning,
-            "inDanger" to inDangerWarning, "engines" to enginesWarning, "powerSurge" to powerSurgeWarning
-        )
+            "inDanger" to inDangerWarning, "engines" to enginesWarning, "powerSurge" to powerSurgeWarning,
+            "intruders" to intrudersWarning
+        ) + (shotLimitWarning?.let { mapOf("shotLimit" to it) } ?: emptyMap())
 
     /** True while the FTL button shows its red base: the engine warning is running and in its bright half. */
     val ftlButtonRed: Boolean get() = enginesWarning.isFlashingHigh
@@ -1240,8 +1347,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (armed == from || armed == to) {
             val replacement = if (armed == from) to else from
             targetingSelectedWeapon = replacement
+            // WeaponControl::SwapArmaments (1.6.14 0x5683f0): WeaponSystem::SwapWeapons swaps the two weapons, armedSlot
+            // follows the armed one and armedWeapon stays; nothing is selected again (no SelectArmament, no Lua hook).
             if (beamTargeting != null) beamTargeting!!.weaponNumber = replacement
-            else if (game.clickEvent === selectWeaponClickEvent) weaponHotkeyPressed(replacement, false, targetingModifier)
         }
         updateButtons()
     }
@@ -1298,8 +1406,23 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     private val reactorTooltip = FixedDelayedTooltip(game, "tooltip_powerTotal")
     private val crewTooltip = CrewHoverTooltip()
 
-    // The time remaining on the insufficient scrap flash animation
-    private var insufficientScrapTimer: Float = 0f
+    /**
+     * ShipStatus's noMoneyTracker (1.98 s, once) and flashTracker (0.66 s, looping, never stopped), both restarted by the
+     * not-enough-scrap event (1.6.14 ShipStatus::OnLoop 0x550770 event 6, which the reactor and upgrade buttons and the
+     * repair store post; trackers from the constructor 0x54f870). Frame time, paused or not. Seconds since the start, or
+     * -1 (the flash's time is kept within its cycle).
+     */
+    private var noMoneyTime = -1f
+    private var statusFlashTime = -1f
+
+    /**
+     * The flashTracker's first half, or a flash never started (its Progress reads 0 then): the scrap box is red in it
+     * while noMoneyTracker runs (RenderResources 0x555a40), and the purple hacked overlays of the shield, evade and oxygen
+     * boxes and the purple evade and oxygen numbers show only in it (RenderShields 0x54f490, RenderEvadeOxygen 0x550ee0).
+     */
+    internal val statusFlashFirstHalf: Boolean get() = statusFlashTime < 0f || statusFlashTime / STATUS_FLASH_CYCLE <= 0.5f
+
+    internal val isScrapRed: Boolean get() = noMoneyTime >= 0f && statusFlashFirstHalf
 
     // If true, buttons that are tightly intertwined with the rest of the UI
     // (for example, the weapon and drone buttons) will be re-populated.
@@ -1359,6 +1482,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
     fun updateButtons() {
         buttons.clear()
+        crewStationButtons.clear()
         topRow.clear()
         systemsBarButtons.clear()
         subSystemButtons.clear()
@@ -1401,6 +1525,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val jump = Buttons.JumpButton(nextPos + statusShift, ship, game, { ftlButtonRed }) {
             openJumpMap()
         }.apply { renderScale = buttonScale }
+        jump.carryFrom(jumpButtonRef)
         jumpButtonRef = jump
         nextPos += ConstPoint(step(74, 27), 0)
 
@@ -1436,13 +1561,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             }
         }
 
-        val settings = SimpleButton(
+        val settings = object : SimpleButton(
             game, nextPos + statusShift, ConstPoint(41, 41), ConstPoint(7, 7),
             game.getImg("img/statusUI/top_optionswrench_on.png"),
             game.getImg("img/statusUI/top_optionswrench_select2.png"),
-            FixedDelayedTooltip(game, "open_options")
+            FixedDelayedTooltip(game, "open_options"),
+            { showPauseWindow() }
         ) {
-            showPauseWindow()
+            // CommandGui::OnInit (1.6.14 0x532090, Button init 0x58e4d0): the hit box is the wrench picture, 55 x 55
+            // from its corner (7, 7) before this button's spot, moved with it (GenericButton::SetLocation 0x58dcf0).
+            override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, -7, -7, normal.width, normal.height)
         }
         settings.renderScale = buttonScale
         settingsButtonRef = settings
@@ -1526,6 +1654,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (arrivalHidden) return null
         return currentWindow?.liftTarget(x, y)
     }
+
+    /** Touch: the options window's volume bars take a finger that slides onto them (TouchRouter.Grabs). */
+    fun touchGrabsAt(x: Int, y: Int): Boolean = (pauseWindow as? OptionsWindow)?.grabsAt(x, y) == true
 
     /** True while [button]'s current press is one a window took (see [windowTookPress]). */
     fun windowHasPress(button: Int) = windowTookPress.getOrElse(button) { false }
@@ -1630,11 +1761,13 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         }
 
         // Hyperspace SystemBox::MouseClick hook: SystemControl hands every left click to every box, hovered or not
-        // (a click on a room too); SYSTEM_BOX_MOUSE_CLICK runs for each box, a pre-empting callback cancels that box's
-        // own click.
+        // (a click on a room too); SYSTEM_BOX_MOUSE_CLICK
+        // runs for each box, the subsystems' after the systems', a pre-empting
+        // callback cancels that box's own click.
         if (HS.luaActive && button == Input.MOUSE_LEFT_BUTTON) {
             val shift = isShiftDown()
             for (btn in systemsBarButtons) if (btn is SystemPowerButton) btn.hsClickPreempted = btn.hsMouseClick(shift)
+            for (btn in subSystemButtons) if (btn is SystemPowerButton) btn.hsClickPreempted = btn.hsMouseClick(shift)
         }
 
         // System-strip buttons are in the scaled bar space on touch; hit
@@ -1660,17 +1793,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         // Hyperspace crew power buttons (CrewBox::MouseClick, before the crew selection).
         if (button == Input.MOUSE_LEFT_BUTTON && xyz.znix.xftl.hs.HS.active && hsPowerButtonClick(x, y)) return
+        // The crystal's LOCKDOWN button in its open skills panel (CrewBox's powerButton).
+        if (button == Input.MOUSE_LEFT_BUTTON && touch == null && desktopLockdownClick(x, y)) return
 
         // Check if we're clicking on a door. CrewControl::RButton (0x502b10) toggles the selected door on a right
         // click too (when the doors work) and then orders no crew. A door is only selected while no crew is
         // (native 1.6.14: with a crew member selected the right click orders it to the room instead).
         // Hyperspace's rightClickDoorOpening off drops the door first (TileBasedCrewMovement.cpp).
-        // A left click toggles only the selected door, and CrewControl::MouseMove selects none while a crew member is
-        // selected or something is armed: the click then only drops the crew selection (CrewControl::LButtonUp 0x502dd0;
-        // in the original, with crew selected, the airlock's first click leaves it shut, the second opens it).
-        if ((button == Input.MOUSE_LEFT_BUTTON && doorSelectable) || (button == Input.MOUSE_RIGHT_BUTTON && selectedCrew.isEmpty() &&
-                xyz.znix.xftl.hs.crew.HsTileMovement.rightClickOpensDoors())
-        ) {
+        // The left button toggles a door on its release instead (mouseUp): CommandGui's press (0x535a20) only starts
+        // CrewControl's selection (0x5028c0), on a door too.
+        if (button == Input.MOUSE_RIGHT_BUTTON && selectedCrew.isEmpty() && xyz.znix.xftl.hs.crew.HsTileMovement.rightClickOpensDoors()) {
             val doorPos = screenToShipRender(x, y, playerShipPosition)
             for (door in ship.doors) {
                 val hit = door.click(doorPos.x, doorPos.y)
@@ -1731,11 +1863,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             val moved = weaponDragMoved
             val system = weaponDragSystem
             cancelDrag()
-            // ArmamentControl's release (0x56fab0): the swaps already happened while dragging;
-            // a release without a drag selects the weapon or powers the drone.
-            if (!moved) {
-                if (system is Drones) changeDronePower(source, true)
-                else weaponHotkeyPressed(source, false, isCtrlDown())
+            // ArmamentControl's release (0x56fab0): the swaps already happened while dragging.
+            if (touch != null) {
+                // The touch layout keeps its own rule: a tap without a drag selects the weapon or powers the drone it
+                // started on.
+                if (!moved) {
+                    if (system is Drones) changeDronePower(source, true)
+                    else weaponHotkeyPressed(source, false)
+                }
+            } else {
+                armamentRelease(x, y, if (moved) system else null)
             }
             return
         }
@@ -1785,6 +1922,17 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         crewSelectionRectangle?.let {
             if (button != Input.MOUSE_LEFT_BUTTON) return@let
 
+            // CrewControl::LButtonUp (0x502dd0): released within 7 px of the press (squared distance below 49) with a
+            // door selected and the doors working, the door toggles and the selection stays as it was; the press only
+            // started the selection (the door starts opening at the release, as in the original).
+            if (doorSelectable && it.first.distToSq(x, y) < 49) {
+                val doorPos = screenToShipRender(x, y, playerShipPosition)
+                if (ship.doors.any { door -> door.click(doorPos.x, doorPos.y) }) {
+                    crewSelectionRectangle = null
+                    return
+                }
+            }
+
             updateHoveredCrew(x, y, playerShipPosition)
 
             // CrewControl's mouse up (0x502c00): shift keeps the current selection and adds to it.
@@ -1797,6 +1945,24 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
             crewSelectionRectangle = null
         }
+
+        // CommandGui::LButtonUp (0x533400) calls CombatControl::MouseUp (0x57edb0) after CrewControl::LButtonUp: a left
+        // release over a filled box selects it though the press was elsewhere.
+        if (touch == null && button == Input.MOUSE_LEFT_BUTTON) armamentRelease(x, y, null)
+    }
+
+    /**
+     * ArmamentControl::MouseUp (1.6.14 0x56fab0), the weapon control's then the drone control's: a control whose box was
+     * dragged 7 px or more from the press ([dragged], Point::Distance above 6, or the drag flag) selects nothing; otherwise
+     * the filled box under the mouse is selected (SelectArmament: a weapon armed or powered, a drone powered), whichever
+     * box the press was on. A release just off the pressed box selects nothing.
+     */
+    private fun armamentRelease(x: Int, y: Int, dragged: MainSystem?) {
+        val box = armamentButtonAt(x, y) ?: return
+        val system = box.ownerSystem
+        if (box.empty || system === dragged) return
+        if (system is Drones) changeDronePower(box.slotNumber, true)
+        else weaponHotkeyPressed(box.slotNumber, false)
     }
 
     /**
@@ -1888,10 +2054,10 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
      * The crew the list shows (CrewControl::UpdateCrewBoxes hook): the player's crew in CrewMemberFactory order, then, while
      * the player has MIND_ORDER, the enemy crew under the player's mind control (SetMindControl moves them to the factory's
      * end). A right-drag reorder ([hsCrewOrder], MoveCrewMemberToSpot) keeps its order; crew that are new to the list come
-     * last, as the factory appends them. Vanilla: the player's crew as they are.
+     * last, as the factory appends them. Vanilla: the player's crew ([nativeBoxCrew]).
      */
     private fun hsBoxCrew(): List<LivingCrew> {
-        val own = game.playerCrew
+        val own = nativeBoxCrew()
         if (!xyz.znix.xftl.hs.HS.active) return own
         val all = ArrayList<LivingCrew>(own)
         if (game.player?.hasAugment("MIND_ORDER") == true) {
@@ -1905,6 +2071,15 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val known = hsCrewOrder.toSet()
         return hsCrewOrder + all.filter { it !in known }
     }
+
+    /**
+     * CrewControl::UpdateCrewBoxes (1.6.14 0x5031c0) lists CrewMemberFactory's crew (made-first first, so a crew member
+     * keeps its box while it boards, dies and waits to be cloned) of the player's side that count for victory
+     * (CrewMember::CountForVictory 0x755630: alive and not dying, else only while clone_ready).
+     */
+    private fun nativeBoxCrew(): List<LivingCrew> = game.playerCrew
+        .filter { (it.health > 0f && it.currentAction != AbstractCrew.Action.DYING) || crewBoxCloning(it) }
+        .sortedBy { it.factoryOrder }
 
     /** Some of the listed crew are enemies under the player's mind control (the ninth box). */
     private fun hsHasMindCrew(list: List<LivingCrew>): Boolean = list.any { it.ownerShip !== game.player }
@@ -1930,10 +2105,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     }
 
     /** The box position of [crew] on screen, or -1 when it is not in the visible page. */
-    private fun crewSlot(crew: AbstractCrew): Int {
-        if (!xyz.znix.xftl.hs.HS.active) return game.playerCrew.indexOf(crew)
-        return hsVisibleCrew().indexOf(crew)
-    }
+    private fun crewSlot(crew: AbstractCrew): Int = hsVisibleCrew().indexOf(crew)
 
     /** The crew list's page arrows (the touch layout gives them their own place). */
     internal interface CrewPage {
@@ -2057,9 +2229,22 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val index = crewSlot(crew)
         if (index != -1) {
             val boxY = crewBaseY + index * CREW_BOX_SPACING
-            if (mouseX in crewX..crewX + CREW_BOX_WIDTH && mouseY in boxY..boxY + CREW_BOX_HEIGHT) {
+            // CrewBox's hit test (1.6.14 0x513b90): inside the box, edges excluded; with its skills panel open also
+            // inside the skill box (w - 2, 0, 85, 146; 170 with a power), where the skills' tooltips are.
+            if (mouseX in crewX + 1 until crewX + CREW_BOX_WIDTH && mouseY in boxY + 1 until boxY + CREW_BOX_HEIGHT) {
                 skillsHoveredCrew = crew
                 return true
+            }
+            // (Hyperspace's power boxes below have their own panel; every other box keeps the native test.)
+            val hsPowerBox = xyz.znix.xftl.hs.HS.active &&
+                xyz.znix.xftl.hs.crew.HsCrewUi.layout(crew, crewX, boxY, CREW_BOX_HEIGHT) != null
+            if (!hsPowerBox && crew === hsLastSkillsHovered && crew is LivingCrew) {
+                val skillX = crewX + CREW_BOX_WIDTH - 2
+                val skillH = if (crew is xyz.znix.xftl.crew.CrewCrystal) 170 else 146
+                if (mouseX in skillX + 1 until skillX + 85 && mouseY in boxY + 1 until boxY + skillH) {
+                    skillsHoveredCrew = crew
+                    return true
+                }
             }
             // Hyperspace power boxes stay expanded while the mouse is on their skill panel, where the power
             // buttons are.
@@ -2098,23 +2283,136 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (HS.active) xyz.znix.xftl.hs.crew.HsCustomTeleport.rButton(enemyShip, room, if (tile != null && xyz.znix.xftl.hs.crew.HsTileMovement.enabled()) room.pointToSlot(tile) else -1, selectedCrew)
     }
 
-    fun weaponHotkeyPressed(id: Int, shiftPressed: Boolean, ctrlPressed: Boolean = false) {
+    /**
+     * CombatControl::KeyDown (1.6.14 0x5818f0) for the armament keys. WeaponControl::KeyDown (0x56d460) gives the key to
+     * the first filled weapon box with that hotkey (ArmamentControl::KeyDown 0x56ee50: SelectArmament, with Shift
+     * DeselectArmament); when no box took it, the autofire key toggles autofire unless the ship has exactly two weapon
+     * slots (NumArmamentSlots, 0x56d508). Hyperspace's KeyDown hook (CustomWeapons.cpp) then toggles it again on a ship of
+     * one or two slots and answers the new state. Only a key the weapons did not take reaches DroneControl's boxes. A key
+     * either control took cancels the other aims: the original disarms mind control and the teleporter, Hyperspace's
+     * rewrite (CustomSystems.cpp) mind control, the hacking drone's aim and the temporal aim, not the teleporter; a weapon
+     * key also drops the aim being drawn (aimingPoints).
+     */
+    fun armamentKeyDown(key: Hotkey, shiftPressed: Boolean) {
+        if (pauseWindow != null || currentWindow != null) return
+        var weaponKey = false
+        for (i in 0 until armamentBoxCount(true)) {
+            if (armamentHotkey(true, i) != key || ship.hardpoints.getOrNull(i)?.weapon == null) continue
+            weaponHotkeyPressed(i, shiftPressed)
+            weaponKey = true
+            break
+        }
+        val weapons = ship.weapons
+        if (key.id == VanillaHotkeys.WEAPON_AUTOFIRE_TOGGLE && weapons != null) {
+            if (!weaponKey && ship.weaponSlots != 2) setAutofiring(!weapons.autofire)
+            if (hsSmallAutofireShown) {
+                setAutofiring(!weapons.autofire)
+                hsSmallAutofireOn = weapons.autofire
+                weaponKey = weapons.autofire
+            }
+        }
+        var droneKey = false
+        if (!weaponKey) {
+            for (i in 0 until armamentBoxCount(false)) {
+                if (armamentHotkey(false, i) != key || ship.drones?.drones?.getOrNull(i) == null) continue
+                droneHotkeyPressed(i, shiftPressed)
+                droneKey = true
+                break
+            }
+        }
+        if (!weaponKey && !droneKey) return
+        val armed = game.clickEvent
+        val cancelled = if (HS.active)
+            armed is MindControlRoomListener || armed is HackingRoomListener || armed is xyz.znix.xftl.hs.systems.TemporalRoomListener
+        else armed is MindControlRoomListener || armed is TeleportRoomListener
+        if (cancelled) game.clickEvent = null
+        if (weaponKey) beamTargeting = null
+    }
+
+    /**
+     * WeaponControl::SetAutofiring (1.6.14 0x56ba10), not silent: the setting, its sound, and turning it on disarms the
+     * armed weapon (armedSlot and armedWeapon, so an armed Hyperspace artillery too). The teleporter, mind control and
+     * the hacking drone's aim stay armed.
+     */
+    private fun setAutofiring(on: Boolean) {
+        val weapons = ship.weapons ?: return
+        weapons.setAutofire(on)
+        if (on) {
+            disarmWeapon()
+            if (game.clickEvent is HsArtilleryRoomListener) game.clickEvent = null
+        }
+        if (on) autofireOnSound.play() else autofireOffSound.play()
+    }
+
+    /**
+     * Hyperspace's autofire button for a ship of one or two weapon slots (CustomWeapons.cpp smallAutoFireButton), with
+     * the weapons system; the desktop layout only (the touch layout keeps its own autofire control).
+     */
+    private val hsSmallAutofireShown: Boolean
+        get() = HS.active && ship.weapons != null && (ship.weaponSlots ?: 0) in 1..2
+
+    /**
+     * The small button's art (button_small_autofireOn or Off). WeaponControl::LinkShip sets it from the setting before a
+     * save's setting is loaded (WorldManager::LoadGame runs CommandGui::LinkShip ahead of CombatControl::LoadState), so
+     * it starts Off; after that only the button's own click and key set it.
+     */
+    private var hsSmallAutofireOn = false
+
+    /**
+     * A weapon box's click (its release, ArmamentControl 0x56fab0) or hotkey (ArmamentControl::KeyDown 0x56ee50):
+     * WeaponControl::SelectArmament, or with [shiftPressed] (the hotkey with Shift, the box's right click)
+     * DeselectArmament. Neither reads Ctrl: the force_autofire key counts while it is held at the aim (CApp::OnKeyDown
+     * 0x402010 sets it, OnKeyUp clears it; CombatControl reads it at the click that aims, WeaponControl::OnLoop 0x56c1a0
+     * for the boxes each frame). [autofireArmed] is the touch layout's second tap, which arms the weapon for autofire.
+     */
+    fun weaponHotkeyPressed(id: Int, shiftPressed: Boolean, autofireArmed: Boolean = false) {
         if (pauseWindow != null || currentWindow != null || ship.weapons == null) return
         // HS InternalEvents.cpp wraps SelectArmament, while Shift uses DeselectArmament.
-        if (shiftPressed || !xyz.znix.xftl.hs.HS.active) {
-            selectWeaponArmament(id, shiftPressed, ctrlPressed)
+        if (shiftPressed) {
+            deselectWeaponArmament(id)
+            return
+        }
+        if (!xyz.znix.xftl.hs.HS.active) {
+            selectWeaponArmament(id, autofireArmed)
             return
         }
         val slot = xyz.znix.xftl.hs.weapons.HsWeaponHooks.selectArmamentPre(id) ?: return
         if (ship.hardpoints.getOrNull(slot)?.weapon == null) return
         try {
-            selectWeaponArmament(slot, false, ctrlPressed)
+            selectWeaponArmament(slot, autofireArmed)
         } finally {
             xyz.znix.xftl.hs.weapons.HsWeaponHooks.selectArmamentPost(slot)
         }
     }
 
-    private fun selectWeaponArmament(id: Int, shiftPressed: Boolean, ctrlPressed: Boolean) {
+    /**
+     * WeaponControl::DeselectArmament (1.6.14 0x569180): a locked weapons system (ShipManager::SystemLocked 0x49e860,
+     * ShipSystem::GetLocked 0x63bc00: ion, a held lock or the hacking pulse) plays powerUpFail and keeps the weapon's power;
+     * otherwise ShipManager::DePowerWeapon (0x49f080), with powerDownSystem when the weapon went off.
+     */
+    private fun deselectWeaponArmament(id: Int) {
+        if (pauseWindow != null || currentWindow != null) return
+        val weapons = ship.weapons ?: return
+        // ArmamentControl::KeyDown and RButton reach only a filled box.
+        val weapon = ship.hardpoints.getOrNull(id)?.weapon ?: return
+        // CombatControl::KeyDown (0x5818f0): a weapon box's hotkey drops the aim being drawn (aimingPoints).
+        beamTargeting = null
+        if (weapons.isPowerLocked) {
+            powerUpFailSound.play()
+            return
+        }
+        if (weapon.isPowered && weapons.setWeaponPower(weapon, false)) {
+            weapon.hsUserPowered = false
+            powerDownSound.play()
+        }
+    }
+
+    /** WarningMessage::Start (1.6.14 0x5d7a50): a message already running is left alone, its time not renewed. */
+    private fun startWarning(warning: WarningFlasher, time: Float = WARNING_TIME) {
+        if (!warning.isRunning) warning.startFor(time)
+    }
+
+    private fun selectWeaponArmament(id: Int, autofireArmed: Boolean) {
         if (pauseWindow != null) return
 
         if (currentWindow != null) return
@@ -2122,65 +2420,75 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // Note that modded ships might not have a weapons system
         val weapons = ship.weapons ?: return
 
-        // Block interactions with hacked weapons
-        if (weapons.isHackActive)
-            return
-
-        // If the user was previously targeting a beam, cancel that.
-        beamTargeting = null
-
+        // ArmamentControl::KeyDown and the box's release reach only a filled box.
         val weapon = ship.hardpoints.getOrNull(id)?.weapon ?: return
 
-        if (shiftPressed) {
-            // Holding shift turns a weapon off
-            if (weapon.isPowered && weapons.setWeaponPower(weapon, false)) {
-                weapon.hsUserPowered = false
-                powerDownSound.play()
-            }
-            return
-        }
+        // CombatControl::KeyDown (1.6.14 0x5818f0): a weapon box's hotkey drops the aim being drawn (aimingPoints),
+        // whatever SelectArmament then does.
+        beamTargeting = null
 
-        if (!weapon.isPowered) {
-            // WeaponControl::SelectArmament (1.6.14 0x569290): an unpowered weapon's box first disarms whatever
-            // weapon was armed, then tries to power this one.
-            disarmWeapon()
-            // A weapon without missiles is accepted by the power manager but switched straight back off.
-            if (weapons.setWeaponPower(weapon, true) && weapon.isPowered) {
-                weapon.hsUserPowered = true
-                powerUpSound.play()
-            } else {
-                powerUpFailSound.play()
-                if (!weapon.hasEnoughMissiles) {
-                    noMissilesWarning.startFor(WARNING_TIME)
-                } else {
-                    val required = weapon.hsRequiredPower - weapons.powerManager.getForcedPower(id)
-                    armamentPowerFailed(weapons, required, weaponPowerWarning)
-                }
-            }
-            return
-        }
-
-        // Hyperspace WeaponControl::SelectArmament: a powered weapon past its <shotLimit> shows the warning instead.
+        // Hyperspace's SelectArmament hook (CustomWeapons.cpp) runs before the original: it stops the shot-limit
+        // message, and a powered weapon past its <shotLimit> shows it, stopping the other two, instead of arming.
         if (shotLimitWarning != null) {
             shotLimitWarning.stop()
-            if (xyz.znix.xftl.hs.weapons.HsWeapons.hitShotLimit(weapon)) {
-                shotLimitWarning.startFor(WARNING_TIME)
+            if (weapon.isPowered && xyz.znix.xftl.hs.weapons.HsWeapons.hitShotLimit(weapon)) {
+                startWarning(shotLimitWarning)
                 noMissilesWarning.stop()
                 weaponPowerWarning.stop()
                 return
             }
         }
 
-        weapons.selectedTargets.unTarget(id)
+        if (!weapon.isPowered) {
+            // WeaponControl::SelectArmament (1.6.14 0x569290) on an unpowered box (0x569360): every weapon is disarmed
+            // (armedWeapon, so an armed Hyperspace artillery too), then the power is tried in turn: a missile weapon with
+            // no missile left (GetMissileCount 0x49fae0 below 1) starts NO MISSILES and stops the system message; a
+            // locked weapons system (SystemLocked 0x49e860: ion, a held lock, the hacking pulse) only plays powerUpFail;
+            // otherwise PowerWeapon, the system message when the system lacks the bars.
+            disarmWeapon()
+            if (game.clickEvent is HsArtilleryRoomListener) game.clickEvent = null
+            if (weapon.type.missilesUsed != 0 && ship.missilesCount < 1) {
+                startWarning(noMissilesWarning)
+                weaponRefusals++
+                weaponPowerWarning.stop()
+                powerUpFailSound.play()
+                return
+            }
+            if (weapons.isPowerLocked) {
+                powerUpFailSound.play()
+                return
+            }
+            if (weapons.setWeaponPower(weapon, true) && weapon.isPowered) {
+                weapon.hsUserPowered = true
+                powerUpSound.play()
+            } else {
+                powerUpFailSound.play()
+                val required = weapon.hsRequiredPower - weapons.powerManager.getForcedPower(id)
+                armamentPowerFailed(weapons, required, weaponPowerWarning, noMissilesWarning)
+            }
+            return
+        }
+
+        // A powered box does nothing while the weapon's iHackLevel is above 1 (0x5692f9; AbstractWeaponInstance.hackLevel).
+        if (weapon.hackLevel > 1) return
+
+        // WeaponControl::SelectArmament (1.6.14 0x569290) arms a powered weapon and calls its ClearAiming (0x40cf00,
+        // Hyperspace's rewrite the same), which returns at once while 0 < targets < NumTargetsRequired: an aim armed
+        // while the volley leaves (without Hyperspace) keeps the volley's targets and lastTargets, so autofire goes on.
+        if (weapon.browserTargetsLeft <= 0) weapons.selectedTargets.unTarget(id)
 
         targetingSelectedWeapon = id
-        targetingModifier = ctrlPressed
+        targetingModifier = autofireArmed
         selectWeaponClickEvent = RoomClickListener { room, gc ->
             // Prevent the player from shooting at the enemy ship once
             // their crew is dead.
             if (room.ship != ship && room.ship != game.getEnemyOf(ship)) {
                 return@RoomClickListener
             }
+            // WeaponControl keeps armedWeapon through a swap (SwapArmaments 0x5683f0), so the aim goes to the weapon's
+            // slot at the click.
+            val aimSlot = ship.hardpoints.indexOfFirst { it.weapon === weapon }
+            if (aimSlot < 0) return@RoomClickListener
 
             if (room.ship == ship && !weapon.canTargetOwnShip) {
                 return@RoomClickListener
@@ -2190,7 +2498,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             weapon.autofireOverride = if (targetingModifier || isCtrlDown()) !weapons.autofire else null
 
             if (weapon is IRoomTargetingWeapon) {
-                weapons.selectedTargets.targetRoom(id, room)
+                weapons.selectedTargets.targetRoom(aimSlot, room)
             } else if (weapon is BeamBlueprint.BeamInstance && xyz.znix.xftl.hs.HS.active &&
                 xyz.znix.xftl.hs.weapons.HsWeapons.isPinpoint(weapon.type)) {
                 // Hyperspace pinpoint beam: one click aims it (NumTargetsRequired 1); Fire snaps the point to the
@@ -2199,13 +2507,13 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                 val shipPos = Point(mousePos.x, mousePos.y)
                 game.convertScreenToEnemyShip(shipPos)
                 val click = if (room.ship == game.enemy) shipPos else null
-                beamTargeting = xyz.znix.xftl.hs.weapons.HsWeapons.pinpointAim(weapon, room, id, click)
+                beamTargeting = xyz.znix.xftl.hs.weapons.HsWeapons.pinpointAim(weapon, room, aimSlot, click)
                 targetBeamWeapon()
             } else if (weapon is BeamBlueprint.BeamInstance) {
                 val mousePos = ConstPoint(gc.input.mouseX, gc.input.mouseY)
                 val shipPos = Point(mousePos.x, mousePos.y)
                 game.convertScreenToEnemyShip(shipPos)
-                beamTargeting = SelectedTarget.BeamAim(weapon, id, game.enemy, shipPos)
+                beamTargeting = SelectedTarget.BeamAim(weapon, aimSlot, game.enemy, shipPos)
                 beamTargetingStartPos.set(mousePos)
             }
         }
@@ -2245,7 +2553,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val slot = targetingSelectedWeapon ?: return
         if (game.clickEvent !== selectWeaponClickEvent && beamTargeting == null) return
         val weapon = ship.hardpoints.getOrNull(slot)?.weapon
-        val hacked = ship.weapons?.isHackActive == true || (weapon?.hsLuaHackLevel ?: 0) > 1
+        val hacked = weapon != null && weapon.hackLevel > 1
         if (weapon != null && weapon.isPowered && !hacked) return
         disarmWeapon()
     }
@@ -2305,13 +2613,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         }
     }
 
-    /** Desktop global autofire changes immediately; enabling it clears pending aim selection. */
+    /** The autofire button (WeaponControl::LButton 0x56d1f0, the touch layout's alike): SetAutofiring(!autoFiring). */
     fun toggleAutofire() {
         if (pauseWindow != null || currentWindow != null) return
         val weapons = ship.weapons ?: return
-        weapons.toggleAutofire()
-        if (weapons.autofire) onJump()
-        if (weapons.autofire) autofireOnSound.play() else autofireOffSound.play()
+        setAutofiring(!weapons.autofire)
     }
 
     private fun isCtrlDown(): Boolean = isTargetingModifierDown()
@@ -2370,7 +2676,8 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val drones = ship.drones ?: return
         val info = drones.drones.getOrNull(slot) ?: return
         try {
-            if (drones.isHackActive && info.instance != null) return
+            // DroneBox's hacked test (0x56d736) reads the drone's iHackLevel, set from bUnderAttack ? iHackEffect : 0.
+            if (drones.armamentHackLevel > 1 && info.instance != null) return
             val wasPowered = info.instance?.isPowered == true
             val accepted = drones.setDronePower(slot, powered)
             if (accepted) drones.hsUserPowered[slot] = powered
@@ -2410,7 +2717,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val prevPower = sys.powerSelected
 
         if (increasePower) {
-            sys.increasePower()
+            if (sys is Drones) sys.increasePowerFromBox() else sys.increasePower()
         } else {
             sys.decreasePower()
         }
@@ -2421,10 +2728,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             powerDownSound.play()
         } else if (increasePower) {
             powerUpFailSound.play()
-            // PowerManager's failed power-up: the system had room for the step, so the reactor was short.
+            // PowerManager's failed power-up: the system had room for the step, so the reactor was short. SystemControl::
+            // OnLoop (1.6.14 0x4c9d70) then calls notEnoughPower's WarningMessage::Start, which leaves a running one alone.
             val step = if (sys is Shields) 2 else 1
             if (!sys.isPowerLocked && prevPower + step <= sys.undamagedEnergy)
-                noPowerWarning.startFor(NO_POWER_TIME)
+                startWarning(noPowerWarning, NO_POWER_TIME)
         }
     }
 
@@ -2481,6 +2789,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // Hyperspace CommandGui::OnLoop hook (MoreInfoButton.cpp): a toggled More Info mode reaches the options.
         if (HS.active) xyz.znix.xftl.hs.render.HsMoreInfo.onLoop()
         touch?.update(dt)
+        armamentBoxesLoop(dt)
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.systems.HsSystemBox.playerFrame(game)
         if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.systems.HsSystemBox.enemyFrame(game)
         if (HS.luaActive) hsDroneBoxes = ship.drones?.drones?.filterNotNull() ?: emptyList()
@@ -2489,6 +2798,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (HS.luaActive) for (crew in hsVisibleCrew()) for (p in xyz.znix.xftl.hs.crew.HsCrew.ex(crew).crewPowers)
             if (p.enabled && !p.def.hideButton) xyz.znix.xftl.hs.crew.HsCrewUi.buttonActive(crew, p)
         doorCursorTime += dt
+        crewIconAnimTime = (crewIconAnimTime + dt) % 1f
         (currentWindow as? DialogueWindow)?.updateChoiceClock(dt)
         tutorialVisuals?.let { visuals ->
             visuals.update(dt)
@@ -2498,9 +2808,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             if (slot in 0 until (ship.weaponSlots ?: 0))
                 visuals.updateWeapon(dt)
         }
-        insufficientScrapTimer -= dt
-        if (insufficientScrapTimer < 0)
-            insufficientScrapTimer = 0f
+        if (noMoneyTime >= 0f) {
+            noMoneyTime += dt
+            if (noMoneyTime >= NO_MONEY_TIME) noMoneyTime = -1f
+        }
+        if (statusFlashTime >= 0f) statusFlashTime = (statusFlashTime + dt) % STATUS_FLASH_CYCLE
 
         // The resource number animations run while paused
         for (anim in resourceDeltaAnimations) {
@@ -2508,6 +2820,38 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         }
         resourceDeltaAnimations.removeIf { it.finished }
     }
+
+    /**
+     * ArmamentBox::hackAnimation of every weapon box and drone box, by slot: ArmamentControl keeps its boxes for the run
+     * (made in LinkShip), while the buttons here are made again on every layout change.
+     */
+    private val weaponBoxSparks = ArrayList<ArmamentHackSparks>()
+    private val droneBoxSparks = ArrayList<ArmamentHackSparks>()
+
+    /**
+     * ArmamentControl::OnLoop (1.6.14 0x56ff00, from WeaponControl::OnLoop 0x56c1a0 and DroneControl::OnLoop 0x54f070 of
+     * CommandGui::OnLoop, paused or not): every box's ArmamentBox::OnLoop (0x50bab0) with GetHacked() (WeaponBox 0x506a30:
+     * the slot's weapon's iHackLevel above 1; DroneBox 0x56d710: the slot's drone's).
+     */
+    private fun armamentBoxesLoop(dt: Float) {
+        val spec = ship.sys.animations.getOrNull(ArmamentHackSparks.SPARKS)
+        if (ship.weapons != null) {
+            val slots = ship.weaponSlots ?: 0
+            while (weaponBoxSparks.size < slots) weaponBoxSparks += ArmamentHackSparks()
+            for (i in 0 until slots)
+                weaponBoxSparks[i].loop(dt, (ship.hardpoints.getOrNull(i)?.weapon?.hackLevel ?: 0) > 1, spec)
+        }
+        val drones = ship.drones
+        if (drones != null) {
+            val list = drones.drones
+            while (droneBoxSparks.size < list.size) droneBoxSparks += ArmamentHackSparks()
+            for (i in list.indices) droneBoxSparks[i].loop(dt, (list[i]?.iHackLevel ?: 0) > 1, spec)
+        }
+    }
+
+    /** Tests: the weapon (or drone, [drone]) box's sparks of slot [slot]. */
+    internal fun diagnosticBoxSparks(drone: Boolean, slot: Int): ArmamentHackSparks? =
+        (if (drone) droneBoxSparks else weaponBoxSparks).getOrNull(slot)
 
     private val deferredArmamentBoxes = ArrayList<() -> Unit>()
 
@@ -2519,7 +2863,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         height = gc.height
 
         touch?.let {
-            prepareResourceMessages()
+            touchPrepareResourceMessages()
             it.render(gc, g)
             val sceneTint = Graphics.tint
             Graphics.tint = statusTint
@@ -2557,6 +2901,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         }
         // The layout (HudLayout) moved a group: its buttons are built again at the new place.
         if (layoutShiftsChanged()) updateButtons()
+
+        // CommandGui::RenderStatic (1.6.14 0x535070) draws CrewControl::OnRender (0x504d60) after the target window and
+        // before SystemControl, CombatControl's armament boxes, SpaceStatus and ShipStatus: a crew's skills panel lies
+        // under the oxygen warning, and Hyperspace's SHIP_STATUS render event holds ShipStatus alone.
+        drawCrewList(g)
 
         // The systems strip draws in its own coordinate space, anchored to
         // the bottom-left, scaled up on touch so its buttons are easier to
@@ -2629,6 +2978,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // when they're updated. The top row was drawn before the target box (renderTopRow).
         for (button in buttons) {
             if (button in subSystemButtons) continue
+            if (crewStationButtons.any { it === button }) continue
             if (topRow.any { it === button }) continue
             val s = button.renderScale
             if (s == 1f) {
@@ -2898,6 +3248,12 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                 autofire.renderScale = systemsBarScale
                 buttons += autofire
             }
+            // Hyperspace's WeaponControl::OnRender hook: the small button at location + (97 * slots - 10, 61).
+            if (updatingButtons && touch == null && hsSmallAutofireShown) {
+                buttons += HsSmallAutofireButton(ConstPoint(
+                    weaponBoxX + 97 * ship.weaponSlots!! - 10 + gdx(HudLayout.Group.SYSTEMS),
+                    weaponBoxY + 61 + gdy(HudLayout.Group.SYSTEMS)))
+            }
 
             for (i in 0 until ship.weaponSlots!!) {
                 if (!updatingButtons)
@@ -2910,6 +3266,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                 val weapon = ship.hardpoints[i].weapon
 
                 systemsBarButtons += object : WeaponDroneButton(ConstPoint(wx, wy), i, ConstPoint(87, 39)) {
+                    override val hitLeft: Int get() = 8
                     override val ownerSystem: MainSystem? get() = ship.weapons
                     override val tutorialPowerFlashAlpha: Float get() = tutorialVisuals?.weaponAlpha(i) ?: 0f
                     override val empty: Boolean get() = weapon == null
@@ -2926,13 +3283,15 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                     override val isSelectingAutofire: Boolean get() = isAimingAutofire()
                     override val isTargetAutofire: Boolean get() = ship.weapons!!.isAutofire(i)
                     override val hasChargeBar: Boolean get() = true
-                    override val isBeingHacked: Boolean get() = ship.weapons!!.isHackActive
+                    // WeaponBox::StatusColor (1.6.14 0x506afe) and GetHacked (0x506a5c): the box's weapon's iHackLevel above 1.
+                    override val isBeingHacked: Boolean get() = (weapon?.hackLevel ?: 0) > 1
+                    override val boxSparks: ArmamentHackSparks? get() = weaponBoxSparks.getOrNull(i)
                     override val droneCooldownProgress: Float? get() = null
                     override val tooltip: ITooltipProvider? get() = weapon?.weaponBarTooltip
 
                     override fun click(button: Int) {
                         when (button) {
-                            Input.MOUSE_LEFT_BUTTON -> weaponHotkeyPressed(i, false, isCtrlDown())
+                            Input.MOUSE_LEFT_BUTTON -> weaponHotkeyPressed(i, false)
                             Input.MOUSE_RIGHT_BUTTON -> weaponHotkeyPressed(i, true)
                         }
                     }
@@ -2962,6 +3321,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                         // Hyperspace <showNumericalWeaponCooldown>: cooldown, boosted damage and shots left above the box.
                         if (weapon != null && xyz.znix.xftl.hs.weapons.HsCooldownNumbers.enabled())
                             xyz.znix.xftl.hs.weapons.HsCooldownNumbers.draw(game, g, weapon, i, isTargeted, isTargetAutofire, pos.x, pos.y, size.x)
+                        drawHackSparks(g)
                         if (moved != null) g.popTransform()
                     }
 
@@ -3055,7 +3415,10 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                     override val isTargeted: Boolean get() = false
                     override val isSelectingTarget: Boolean get() = false
                     override val hasChargeBar: Boolean get() = false
-                    override val isBeingHacked: Boolean get() = drones.isHackActive && info?.instance != null
+                    // DroneBox::GetHacked (1.6.14 0x56d710): the box's drone, deployed or not, with its own iHackLevel
+                    // above 1 (DroneSystem::OnLoop hands every drone bUnderAttack ? iHackEffect : 0; a script's SetHacked).
+                    override val isBeingHacked: Boolean get() = (info?.iHackLevel ?: 0) > 1
+                    override val boxSparks: ArmamentHackSparks? get() = droneBoxSparks.getOrNull(i)
                     override val droneCooldownProgress: Float?
                         get() = info?.cooldown?.let { it / AbstractDrone.DRONE_DESTROYED_COOLDOWN }
                     // DroneBox's tooltip text (1.6.14 0x56d960, shown by ArmamentBox::OnLoop like a weapon's): the
@@ -3091,6 +3454,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                         if (info?.instance != null) {
                             game.getImg("img/ui_icons/icon_drones.png").draw(pos.x + 43 - 9, pos.y + 18 - 8, mainColour)
                         }
+                        drawHackSparks(g)
                     }
                 }
             }
@@ -3461,11 +3825,38 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // The ship's status moves with its group (HudLayout); the crew list below is drawn at its moved place.
         inGroup(g, HudLayout.Group.STATUS) { drawShipStatus(g) }
         Graphics.tint = sceneTint
-        drawCrewList(g)
     }
+
+    /**
+     * ShipStatus::OnMouseMove (1.6.14 0x552aa0), the status piece under the mouse whose tooltip ShipStatus::OnLoop
+     * (0x550770) shows: 0 hull, 1 shields, 2 fuel, 3 drones, 4 missiles, 5 scrap, 6 oxygen, 7 evade, 8 the Zoltan
+     * energy shield (only for a ship whose shields have a super shield maximum, GetShieldPower's super.second), -1 none.
+     * Tested in this order; each range takes both ends.
+     */
+    internal fun statusHover(x: Int, y: Int): Int {
+        fun inside(v: Int, from: Int, count: Int) = v - from in 0 until count
+        if (inside(x, 6, 0x170) && inside(y, 8, 0x25)) return 0
+        if (inside(x, 0x105, 0x3b)) {
+            if (inside(y, 0x33, 0x18)) return 3
+        } else if (inside(x, 0xbf, 0x3e)) {
+            if (inside(y, 0x33, 0x18)) return 4
+        }
+        if (!inside(x, 0xbf, 0x3e) && inside(x, 0x79, 0x41) && inside(y, 0x33, 0x18)) return 2
+        if (inside(x, 0x17f, 0x79) && inside(y, 0xc, 0x21)) return 5
+        if (inside(x, 7, 0x79) && inside(y, 0x33, 0x19)) return 1
+        if (inside(x, 8, 0x5a)) {
+            if (inside(y, 0x60, 0x14)) return 7
+            if (inside(y, 0x76, 0x14)) return 6
+        }
+        if (inside(x, 0x1e, 0x62) && inside(y, 0x4d, 0xb) && ship.shields != null && (ship.hsSuperShieldSet > 0 || ship.superShield > 0)) return 8
+        return -1
+    }
+
+    private val energyShieldTooltip = FixedStandardTooltip(game, "tooltip_energyShieldDisplay")
 
     /** The hull, scrap, shields, resources, evade and oxygen of the top left (ShipStatus). */
     private fun drawShipStatus(g: Graphics) {
+        val statusHover = statusHover(mousePos.x, mousePos.y)
         val isHullBoxRed = hullWarning.isFlashingHigh
         val hullBoxPath = if (isHullBoxRed) "img/statusUI/top_hull_red.png" else "img/statusUI/top_hull.png"
         // Hyperspace <hullNumbers>: ShipStatus::OnInit loads the boxes with a number field.
@@ -3490,7 +3881,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         slice(textWidth + 35f, 121f - (textWidth + 35f), 51f, 52f)
         font.drawString(9f, 25f, hullText, TEXT_BUTTON_TEXT)
 
-        if (mousePos.x in 10..370 && mousePos.y in 20..45) {
+        if (statusHover == 0) {
             g.tooltip = hullTooltip
         }
 
@@ -3519,15 +3910,13 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         hullWarning.draw(g)
 
         // Draw the scrap indicator
-        val isScrapRed = insufficientScrapTimer != 0f &&
-                (insufficientScrapTimer / INSUFFICIENT_SCRAP_FLASH_TIME).toInt() % 2 == 0
         val scrapPath = if (isScrapRed) "img/statusUI/top_scrap_red.png" else "img/statusUI/top_scrap.png"
         game.getImg(scrapPath).draw(374f + 8 - 5, 0f)
         numberFont.drawStringCentred(416f, 35f, 87f, ship.scrap.toString(), UI_SCRAP_TEXT_COLOUR)
 
         prepareResourceMessages()
 
-        if (mousePos.x in 383..505 && mousePos.y in 11..46) {
+        if (statusHover == 5) {
             g.tooltip = scrapTooltip
         }
 
@@ -3535,18 +3924,27 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val shieldY = 43
         val shields = ship.shields
 
-        // Draw the shields indicator
+        // Draw the shields indicator. ShipStatus::RenderShields (1.6.14 0x54f490) starts or stops the warning and draws
+        // it first; the box is red only while that warning shows its bright half (WarningMessage's 0.66 s flash), else
+        // on or off; the purple overlay while a hacking pulse runs, in the status flash's first half.
         val broken = shields != null
                 && shields.energyLevels >= 2 // Don't warn for Zoltan B, which starts on 1
                 && shields.energyLevels - shields.damagedEnergyLevels < 2
+        if (shields != null) {
+            when {
+                broken -> shieldsWarning.startFor(1f)
+                else -> shieldsWarning.stop()
+            }
+            shieldsWarning.draw(g)
+        }
         val shieldBox = when {
-            broken -> game.getImg("img/statusUI/top_shields4_red.png")
+            broken && shieldsWarning.isFlashingHigh -> game.getImg("img/statusUI/top_shields4_red.png")
             shields == null || shields.selectedShieldBars == 0 -> game.getImg("img/statusUI/top_shields4_off.png")
             else -> game.getImg("img/statusUI/top_shields4_on.png")
         }
         shieldBox.draw(0, shieldY)
         val hacked = shields?.isHackActive == true
-        if (hacked) {
+        if (hacked && statusFlashFirstHalf) {
             game.getImg("img/statusUI/top_shields4_purple.png").draw(31 - 8, shieldY)
         }
         // The layer squares, then the super-shield or recharge bar over them, as the game orders them.
@@ -3586,16 +3984,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             )
         }
 
-        if (shields != null) {
-            when {
-                broken -> shieldsWarning.startFor(1f)
-                else -> shieldsWarning.stop()
-            }
-            shieldsWarning.draw(g)
+        // ShipStatus::OnRender (1.6.14 0x5579a0) draws the boarding message, WARNING! at its top and centred, at
+        // intruderPos (730, 210) from the status origin: 120 left in a boss fight, else moved by the ship's noShipShift
+        // while no enemy ship is at the beacon, and down by its intruderShift (both from ShipStatus::LinkShip 0x550330).
+        val enemy = game.enemy
+        val intruderDx = when {
+            enemy == null -> intruderNoShipShift(ship.type.name)
+            enemy.isUsingBossUI -> -120
+            else -> 0
         }
-
-        // As in the original with an enemy present; the no-enemy spot (+120) is not verified.
-        intrudersWarning.centre = ConstPoint(if (game.enemy != null) 731 else 851, 270)
+        intrudersWarning.placeNative(730 + intruderDx, 210 + intruderShiftY(ship.type.name))
         when {
             ship.intruders.isNotEmpty() -> intrudersWarning.startFor(1f)
             else -> intrudersWarning.stop()
@@ -3607,8 +4005,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         intrudersWarning.draw(g)
         g.popTransform()
 
-        if (mousePos.x in 12..128 && mousePos.y in 50..77) {
+        if (statusHover == 1) {
             g.tooltip = shieldTooltip
+        }
+        if (statusHover == 8) {
+            g.tooltip = energyShieldTooltip
         }
 
         fun drawSmallCounter(
@@ -3617,7 +4018,8 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             numAreaOffset: Int,
             count: Int,
             redThreshold: Int,
-            tooltip: ITooltipProvider
+            tooltip: ITooltipProvider,
+            hover: Int
         ) {
             val suffix = when {
                 count <= redThreshold -> "_red"
@@ -3634,7 +4036,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             // The resource render (0x00555a40) prints every counter in the scrap colour, low or not.
             numberFont.drawString(areaStart + textInternalX, shieldY + 27f, count.toString(), UI_SCRAP_TEXT_COLOUR)
 
-            if (mousePos.x in x + 7..x + 7 + 59 && mousePos.y in shieldY + 7..shieldY + 7 + 26) {
+            if (statusHover == hover) {
                 g.tooltip = tooltip
             }
         }
@@ -3646,9 +4048,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         drawHazardCountdown(g, 825, 30)
 
         // Fuel shows as red when there's three or less left; missiles/drones when empty.
-        drawSmallCounter("fuel", shieldsEndX, 0, ship.fuelCount, 3, fuelTooltip)
-        drawSmallCounter("missiles", shieldsEndX + 66, 1, ship.missilesCount, 0, missileTooltip)
-        drawSmallCounter("drones", shieldsEndX + 66 + 70, -2, ship.dronesCount, 0, droneTooltip)
+        drawSmallCounter("fuel", shieldsEndX, 0, ship.fuelCount, 3, fuelTooltip, 2)
+        drawSmallCounter("missiles", shieldsEndX + 66, 1, ship.missilesCount, 0, missileTooltip, 4)
+        drawSmallCounter("drones", shieldsEndX + 66 + 70, -2, ship.dronesCount, 0, droneTooltip, 3)
 
         // Oxygen and evasion indicator
 
@@ -3657,14 +4059,10 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // affect vanilla, and it's hard to imagine a mod where this is a problem.
         // ShipStatus::RenderEvadeOxygen (0x00550ee0) never starts it for a ship whose blueprint name contains
         // ANAEROBIC (the Lanius cruisers).
+        // The box goes first, then the purple overlays, then the warning (its line over the box), then the numbers.
         val avgOxygen = round(ship.averageOxygen * 100).toInt()
-        val oxygenRed: Boolean
-        if (avgOxygen < 25 && ship.oxygen != null && !ship.type.name.contains("ANAEROBIC")) {
-            oxygenWarning.draw(g)
-            oxygenRed = oxygenWarning.isFlashingHigh
-        } else {
-            oxygenRed = false
-        }
+        val oxygenLow = avgOxygen < 25 && ship.oxygen != null && !ship.type.name.contains("ANAEROBIC")
+        val oxygenRed = oxygenLow && oxygenWarning.isFlashingHigh
 
         val evasion = ship.evasion
         val evasionRed = evasion == 0
@@ -3678,19 +4076,30 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         val oxyY = 96
         game.getImg(evasionOxyPath).draw(1f, oxyY - 7f)
 
+        // A hacking pulse on the oxygen, or on the engines or piloting, turns that half purple (the overlay, oxygen's
+        // first, and the number) in the status flash's first half.
+        val oxygenPurple = ship.oxygen?.isHackActive == true && statusFlashFirstHalf
+        val evadePurple = (ship.engines?.isHackActive == true || ship.piloting?.isHackActive == true) && statusFlashFirstHalf
+        if (oxygenPurple) game.getImg("img/statusUI/top_evade_oxygen_down_purple.png").draw(1f, oxyY - 7f)
+        if (evadePurple) game.getImg("img/statusUI/top_evade_oxygen_up_purple.png").draw(1f, oxyY - 7f)
+
+        if (oxygenLow) oxygenWarning.draw(g)
+
         val evadeTextRight = 92f
 
-        // ShipStatus::RenderEvadeOxygen prints both in the UI text colour (235,245,229).
+        // ShipStatus::RenderEvadeOxygen prints both in the UI text colour (235,245,229), purple (207,70,253) as above.
         // Evade
-        evadeNumberFont.drawStringLeftAligned(evadeTextRight, oxyY + 15f, "$evasion%", Constants.TEXT_BUTTON_NORMAL)
+        evadeNumberFont.drawStringLeftAligned(evadeTextRight, oxyY + 15f, "$evasion%",
+            if (evadePurple) Constants.SYSTEM_HACKED else Constants.TEXT_BUTTON_NORMAL)
 
         // Oxygen
-        evadeNumberFont.drawStringLeftAligned(evadeTextRight, oxyY + 37f, "$avgOxygen%", Constants.TEXT_BUTTON_NORMAL)
+        evadeNumberFont.drawStringLeftAligned(evadeTextRight, oxyY + 37f, "$avgOxygen%",
+            if (oxygenPurple) Constants.SYSTEM_HACKED else Constants.TEXT_BUTTON_NORMAL)
 
-        if (mousePos.x in 8..98 && mousePos.y in oxyY..oxyY + 20) {
+        if (statusHover == 7) {
             g.tooltip = evasionTooltip
         }
-        if (mousePos.x in 8..98 && mousePos.y in oxyY + 22..oxyY + 42) {
+        if (statusHover == 6) {
             g.tooltip = oxygenTooltip
         }
     }
@@ -3703,29 +4112,33 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         crewBaseY = oxyY + 59 + gdy(HudLayout.Group.CREW)
         hsCrewDragUpdate(mousePos.x, mousePos.y)
         val visibleCrew = hsVisibleCrew()
-        for ((index, crew) in visibleCrew.withIndex()) {
-            val crewY = crewBaseY + index * CREW_BOX_SPACING
 
-            // CrewBox::OnRender hook: the dragged box is drawn centred on the mouse
-            if (crew === hsCrewDragging) {
-                g.pushTransform()
-                g.translate((mousePos.x - crewX - CREW_BOX_WIDTH / 2).toFloat(), (mousePos.y - crewY - CREW_BOX_HEIGHT / 2).toFloat())
-                drawCrewBox(g, crew, crewX, crewY)
-                g.popTransform()
-            } else
-            drawCrewBox(g, crew, crewX, crewY)
+        // CrewControl::OnRender (1.6.14 0x504d60) draws in passes: each box (CrewBox::OnRender 0x516aa0: backing,
+        // outline, skills panel, bars) followed by its skill-up mark (0x512300), which the hovered box with its skills
+        // panel and the four boxes after it leave out; the station buttons on their bases; the stations message; then
+        // every icon (RenderIcon 0x512400), every name (RenderLabels 0x512510), every clone-dying overlay (0x512690);
+        // the selection rectangle last. So a station base's glow lies over the last box's border
+        // and under the icons.
+        fun eachBox(part: CrewBoxPart) {
+            var skipSkillUp = 0
+            for ((index, crew) in visibleCrew.withIndex()) {
+                val crewY = crewBaseY + index * CREW_BOX_SPACING
+                // CrewBox::OnRender hook: the dragged box is drawn centred on the mouse
+                val dragged = crew === hsCrewDragging
+                if (dragged) {
+                    g.pushTransform()
+                    g.translate((mousePos.x - crewX - CREW_BOX_WIDTH / 2).toFloat(), (mousePos.y - crewY - CREW_BOX_HEIGHT / 2).toFloat())
+                }
+                drawCrewBox(g, crew, crewX, crewY, part)
+                if (part == CrewBoxPart.BOX) {
+                    if (crew == skillsHoveredCrew && !dragged) skipSkillUp = 4
+                    else if (skipSkillUp == 0) drawSkillUpOrHealth(g, crew, crewX, crewY)
+                    else skipSkillUp--
+                }
+                if (dragged) g.popTransform()
+            }
         }
-
-        // The crew selection rectangle, in screen space (its corners are raw input positions), over the crew boxes and
-        // ending one pixel short of the mouse, 2 px wide (a drag from (8, 150) to (100, 205)
-        // draws columns 8-9 and 98-99, rows 150-151 and 203-204, across the second crew box).
-        val csr = crewSelectionRectangle
-        if (csr != null && !isCrewSelectionPoint) {
-            g.colour = Colour.white
-            val size = csr.second - csr.first
-            g.drawRect(csr.first.x.f, csr.first.y.f, size.x - 1f, size.y - 1f)
-            g.drawRect(csr.first.x + 1f, csr.first.y + 1f, size.x - 3f, size.y - 3f)
-        }
+        eachBox(CrewBoxPart.BOX)
 
         // Add the save/restore crew position buttons
         val lastCrewBoxY = crewBaseY + (visibleCrew.size - 1).coerceAtLeast(0) * CREW_BOX_SPACING
@@ -3737,8 +4150,13 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
             if (xyz.znix.xftl.hs.HS.active) hsCrewPageButtons()
 
+            crewStationButtons.clear()
             buttons += object : Button(game, ConstPoint(19 + 5 + gdx(HudLayout.Group.CREW), crewSaveLoadY + 5), saveImg.normal.imageSize) {
                 val tooltip = HotkeyDelayedTooltip(game, "save_stations_tooltip", VanillaHotkeys.SAVE_CREW_POS)
+
+                // CrewControl's constructor (0x502290): the hit box is the picture, taken strictly inside
+                // (GenericButton::MouseMove 0x58dd90).
+                override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, 0, 0, size.x, size.y)
 
                 override fun draw(g: Graphics) {
                     // 7px glow, and the button is 5px inside the wrapper
@@ -3759,10 +4177,12 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                     // CrewControl handles the click first: a click on either button also drops the selection.
                     selectedCrew.clear()
                 }
-            }
+            }.also { crewStationButtons += it }
 
             buttons += object : Button(game, ConstPoint(58 + 5 + gdx(HudLayout.Group.CREW), crewSaveLoadY + 5), loadImg.normal.imageSize) {
                 val tooltip = HotkeyDelayedTooltip(game, "ret_stations_tooltip", VanillaHotkeys.LOAD_CREW_POS)
+
+                override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, 0, 0, size.x, size.y)
 
                 override fun draw(g: Graphics) {
                     // 7px glow, and the button is 5px inside the wrapper
@@ -3782,8 +4202,10 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                     loadCrewPositions()
                     selectedCrew.clear()
                 }
-            }
+            }.also { crewStationButtons += it }
         }
+
+        for (button in crewStationButtons) drawButton(g, button, button.renderScale)
 
         // The save/load stations messages, which fade out after a second
         if (saveCrewPosMessageTimer > 0f) {
@@ -3792,17 +4214,37 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             val message = game.translator[saveCrewPosMessageText]
             oxygenEvadeFont.drawString(11f + gdx(HudLayout.Group.CREW), crewSaveLoadY + 55f, message, Colour.white)
         }
+
+        eachBox(CrewBoxPart.ICON)
+        eachBox(CrewBoxPart.LABEL)
+        eachBox(CrewBoxPart.CLONE_DYING)
+
+        // The crew selection rectangle, in screen space (its corners are raw input positions), over the crew boxes and
+        // ending one pixel short of the mouse, 2 px wide (a drag from (8, 150) to
+        // (100, 205) draws columns 8-9 and 98-99, rows 150-151 and 203-204, across the second crew box). CrewControl
+        // draws it once the drag is more than 7 px long (squared distance over 49) and nothing is armed
+        // (CombatControl::WeaponsArmed).
+        val csr = crewSelectionRectangle
+        if (csr != null && csr.first.distToSq(csr.second) > 49 && game.clickEvent == null && beamTargeting == null) {
+            g.colour = Colour.white
+            val size = csr.second - csr.first
+            g.drawRect(csr.first.x.f, csr.first.y.f, size.x - 1f, size.y - 1f)
+            g.drawRect(csr.first.x + 1f, csr.first.y + 1f, size.x - 3f, size.y - 3f)
+        }
         // the page arrows (y 140) down to the station buttons, base frame
         crewListExtent[3] = crewSaveLoadY + 36 - gdy(HudLayout.Group.CREW) - crewListExtent[1]
     }
 
-    private fun drawCrewBox(g: Graphics, crew: LivingCrew, x: Int, y: Int) {
+    private fun drawCrewBox(g: Graphics, crew: LivingCrew, x: Int, y: Int, part: CrewBoxPart? = null) {
         val clonebay = ship.clonebay
 
         val isMindControlled = crew.isMindControlled
         val isStunned = crew.stunTime > 0f
-        val isFlashingHealth = false // TODO
-        val isCloning = clonebay?.queue?.contains(crew) ?: false
+        // CrewBox::OnRender (1.6.14 0x516aa0) runs the box's flashHealthTracker (1 s loop) while 0 < health <= 25 and
+        // draws the box (255, 100, 100) in its first half; the box pass advances it once a frame.
+        val healthFlash = if (part == null || part == CrewBoxPart.BOX) advanceHealthFlash(crew) else crewHealthFlash[crew]
+        val isFlashingHealth = healthFlash != null && healthFlash < 0.5f
+        val isCloning = crewBoxCloning(crew)
         val cloneDyingProgress =
             if (clonebay?.queue?.lastOrNull() == crew)
                 clonebay.dyingProgress
@@ -3812,14 +4254,15 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // Hyperspace MIND_ORDER: an enemy under the player's control has a red box (fill 255,0,0 at a quarter, border
         // 153,76,76, as in the original)
         val hsEnemy = xyz.znix.xftl.hs.HS.active && crew.ownerShip !== game.player
+        // CrewBox::OnRender (0x516aa0) picks the cloning colour before anything else (CrewBox::OnLoop's flag).
         val colour = when {
             hsEnemy -> HS_ENEMY_BOX_FILL
+            isCloning -> CREW_BOX_CLONING
             isMindControlled -> CREW_BOX_MIND_CONTROLLED
             crew in selectedCrew -> CREW_BOX_SELECT
             isStunned -> CREW_BOX_STUNNED
             crew in hoveredCrew -> CREW_BOX_HOVER
             isFlashingHealth -> CREW_BOX_LOW_HEALTH
-            isCloning -> CREW_BOX_CLONING
             else -> CREW_BOX_NORMAL
         }
 
@@ -3833,6 +4276,7 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // Hyperspace crew with powers: ability bars left of the box, power buttons above the skills.
         val hsBox = if (xyz.znix.xftl.hs.HS.active) xyz.znix.xftl.hs.crew.HsCrewUi.layout(crew, x, y, CREW_BOX_HEIGHT) else null
 
+        if (part == null || part == CrewBoxPart.BOX) {
         if (hsBox != null) {
             drawHsCrewBox(g, crew, x, y, colour, drawSkills, hsBox, if (hsEnemy) HS_ENEMY_BOX_BORDER else colour)
         } else if (!drawSkills) {
@@ -3849,8 +4293,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         } else {
             // Draw the semi-transparent background
-            // The touch layout puts a crystal's lockdown button at the top of the panel, above the skills.
-            val buttonRow = if (touch != null && crystal != null) 24 else 0
+            // A crew member with a power (the crystal's lockdown) has its button at the top of the panel and the skills
+            // 24 px lower (CrewBox::OnRender, the constructor's 170 px skill box, 0x512750).
+            val buttonRow = if (crystal != null) 24 else 0
             g.colour = Colour(colour.r, colour.g, colour.b, 0.25f)
             g.fillRect(x.f, y.f, 89f, CREW_BOX_HEIGHT.f)
             g.fillRect(x + 89f, y.f, 80f, 146f + buttonRow)
@@ -3872,19 +4317,25 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             drawSkillBar(g, x + 93, y + buttonRow, crew, Skill.COMBAT)
 
             if (buttonRow != 0) {
-                g.colour = if (crystal!!.lockdownReady && crystal.stunTime <= 0f) TEXT_BUTTON_NORMAL else TEXT_BUTTON_DISABLED
+                val ready = crystal!!.lockdownReady && crystal.stunTime <= 0f
+                val over = touch == null && mousePos.x in x + 97 until x + 97 + 64 && mousePos.y in y + 7 until y + 7 + 14
+                g.colour = when {
+                    !ready -> TEXT_BUTTON_DISABLED
+                    over -> TEXT_BUTTON_HOVER
+                    else -> TEXT_BUTTON_NORMAL
+                }
                 Buttons.drawChamfer(g, x + 97, y + 7, 64, 14, 2)
                 hsButtonFont.printButtonLabel(x + 97, y + 7, 64, 14, game.translator["button_lockdown"], TEXT_BUTTON_TEXT)
             }
         }
 
-        if (!drawSkills) {
+        if (!drawSkills && part == null) {
             // Vanilla shows which skill a crewmember is currently gaining
             // experience in: the skill's icon, tinted green, with an up
             // arrow beside it - drawn to the right of their crew box. The
             // hovered crewmember's expanded skill panel already shows all
-            // the skills, so skip the indicator there.
-            drawSkillUp(g, crew, x + CREW_BOX_WIDTH + 1, y)
+            // the skills, so skip the indicator there. (The mouse layout's list draws it itself: drawCrewList.)
+            drawSkillUpOrHealth(g, crew, x, y)
         }
 
         // CrewBox::OnRender (0x00516aa0): the power's charge as a 4 px bar 1 px left of the box, rising from 3 px
@@ -3908,34 +4359,54 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             hpWidth = 1
         }
 
-        if (crew.health == crew.maxHealth) {
+        // CrewBox::OnRender: green at full health, else red with the green from the drawn width (width / (49 / 2)).
+        if (crew.health >= crew.maxHealth) {
             g.colour = Colour.green
         } else {
             g.colour = Colour(
                 1f,
-                (2f * hpFraction).coerceIn(0f..1f),
+                (hpWidth / (maxHpWidth * 0.5f)).coerceIn(0f..1f),
                 0f
             )
         }
         g.fillRect(x + 33f, y + 19f, hpWidth.f, 4f)
+        }
 
+        if (part == null || part == CrewBoxPart.ICON) {
         // Draw the crew portrait, mostly so you can see what race they are.
         // CrewBox::RenderIcon places it at (0,-2) from the box (as in the original).
         crew.drawPortrait(x + (hsBox?.crewPosDx ?: 0), y - 2, true)
+        // CrewBox::RenderIcon (0x512400): over the icon, the mind control strip (8 frames, tinted 1,0,1) or the stun
+        // strip (5 frames, tinted 1,1,0), each 14 px frames looping in 1 s, at (-8, -14) from the icon's (17, 15)
+        // (2 px further right with a power); the constructor (0x512750) starts both.
+        val strip = when {
+            isMindControlled -> Triple("img/people/mindcontrol_strip8.png", 8, CREW_ICON_MIND_TINT)
+            isStunned -> Triple("img/people/stun_strip5.png", 5, CREW_ICON_STUN_TINT)
+            else -> null
+        }
+        if (strip != null) {
+            val frame = ((crewIconAnimTime % 1f) * strip.second).toInt().coerceIn(0, strip.second - 1)
+            game.getImg(strip.first).drawSection(x + 9 + (if (crystal != null) 2 else 0), y + 1, 14, 14, frame * 14, 0, colour = strip.third)
+        }
+        }
 
+        if (part == null || part == CrewBoxPart.LABEL) {
         // Draw the crew name
         val name = crew.info.shortName
         (if (xyz.znix.xftl.rendering.NativeFonts.nameIgnoresLanguage(name)) crewNameEnglish else crewNameText)
             .drawString(x + 33f, y + 14f, name, CREW_BOX_NAME_COLOUR)
-
-        // If the crew is dying in a clonebay, draw the red overlay
-        if (cloneDyingProgress > 0f) {
-            g.colour = CREW_BOX_CLONE_DYING_OVERLAY
-            g.fillRect(x.f, y.f, CREW_BOX_WIDTH.f, CREW_BOX_HEIGHT * cloneDyingProgress)
         }
 
-        // Add the tooltip
-        if (drawSkills) {
+        if (part != null && part != CrewBoxPart.CLONE_DYING) return
+
+        // If the crew is dying in a clonebay, draw the red overlay
+        if (cloneDyingProgress > 0f) drawCloneDying(g, x, y, cloneDyingProgress)
+
+        // Add the tooltip, which CrewBox::OnRender shows at once while the skills panel is open (QueueStaticTooltip at
+        // w + 95 from the box): what CrewBox's hit test (1.6.14 0x513b90) wrote for the mouse's place. A Hyperspace
+        // power button's text replaces it (drawHsCrewBox).
+        val text = if (drawSkills && g.tooltip !== hsPowerTooltip) crewBoxTooltipText(crew, x, y, crystal, hsBox != null) else null
+        if (text != null) {
             g.tooltip = object : ITooltipProvider {
                 override fun drawTooltip(
                     g: Graphics,
@@ -3943,23 +4414,91 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                     firstFrame: Boolean,
                     screenWidth: Int, screenHeight: Int
                 ) {
-                    val lines = listOf(
-                        game.translator["health_tooltip"]
-                            .replaceArg(crew.health.roundToInt())
-                            .replaceArg(crew.maxHealth.roundToInt(), 2),
-                        game.translator["hotkey"].replace(
-                            "\\1",
-                            game.getButtonNameForHotkey(VanillaHotkeys.SELECT_CREW.getOrNull(crewSlot(crew)), "")
-                        )
-                    )
-
-                    val width = TooltipConstants.widthOf(lines, tooltipFont)
-                    val height = TooltipConstants.heightOf(lines)
-
-                    TooltipConstants.drawTooltip(g, tooltipFont, x + 181, y, width, height, lines)
+                    // MouseControl::RenderTooltip (0x4e5ed0) at the static place: an untitled box wrapped at 275 px
+                    NativeTooltip.draw(g, null, tooltipFont, mouseX, mouseY, null, text, null, x + 181, y, true)
                 }
             }
         }
+    }
+
+    /**
+     * CrewBox::OnLoop (1.6.14 0x513a40): the box takes the cloning colour once its crew member is dead or dying (the crew
+     * animation's death, status 3) and clone_ready, from the frame it starts dying; the clone bay's queue holds only
+     * clone_ready crew (CrewMemberFactory's clone-ready list, which a loaded game restores).
+     */
+    private fun crewBoxCloning(crew: LivingCrew): Boolean = ship.clonebay?.queue?.contains(crew) == true ||
+        ((crew.health <= 0f || crew.currentAction == AbstractCrew.Action.DYING) && crew.nativeCloneReady)
+
+    /** Diagnostics: the crew boxes in order and whether each takes the cloning colour. */
+    internal val diagnosticCrewBoxes: List<Pair<LivingCrew, Boolean>> get() = hsVisibleCrew().map { it to crewBoxCloning(it) }
+
+    /** CrewBox::RenderCloneDying (1.6.14 0x512690): from 1 px left of the box, 1 px wider, down to the dying [progress]. */
+    private fun drawCloneDying(g: Graphics, x: Int, y: Int, progress: Float) {
+        g.colour = CREW_BOX_CLONE_DYING_OVERLAY
+        g.fillRect(x - 1f, y.f, CREW_BOX_WIDTH + 1f, CREW_BOX_HEIGHT * progress)
+    }
+
+    /** Diagnostics: the clone-dying overlay of a box at [x], [y]. */
+    internal fun diagnosticCloneDying(g: Graphics, x: Int, y: Int, progress: Float) = drawCloneDying(g, x, y, progress)
+
+    /**
+     * CrewBox's hit test (1.6.14 0x513b90) for the box at [x], [y] with its skills panel open: inside the box (edges
+     * excluded) "health" (\1 health, \2 the maximum) and "\n" and "hotkey" with the crew's key ("crew" and its
+     * number); inside the skill box the
+     * skill whose row holds the mouse (row i from 3 + 24 i below the panel's top, 18 high, edges excluded, under a power's
+     * 24 px button row), then over the power's button "power_ready" (\1 its hotkey) or "power_not_ready"; else nothing.
+     * The touch layout keeps the box's own lines; Hyperspace's power boxes ([hsPanel]) have their own panel.
+     */
+    private fun crewBoxTooltipText(
+        crew: LivingCrew, x: Int, y: Int, crystal: xyz.znix.xftl.crew.CrewCrystal?, hsPanel: Boolean
+    ): String? {
+        val mx = mousePos.x
+        val my = mousePos.y
+        if (touch != null || (mx in x + 1 until x + CREW_BOX_WIDTH && my in y + 1 until y + CREW_BOX_HEIGHT)) {
+            // CrewMember::GetIntegerHealth (0x47cf80): the health cut to a whole number, at least 1; the maximum cut too.
+            return game.translator["health"]
+                .replaceArg(maxOf(1, crew.health.toInt()))
+                .replaceArg(crew.maxHealth.toInt(), 2) + "\n" +
+                game.translator["hotkey"].replace(
+                    "\\1",
+                    game.getButtonNameForHotkey(VanillaHotkeys.SELECT_CREW.getOrNull(crewSlot(crew)), "")
+                )
+        }
+        if (hsPanel) return null
+        val buttonRow = if (crystal != null) 24 else 0
+        val skillX = x + CREW_BOX_WIDTH - 2
+        if (mx !in skillX + 1 until skillX + 85 || my !in y + 1 until y + 146 + buttonRow) return null
+        var text: String? = null
+        for (skill in Skill.entries) {
+            val rowTop = y + 3 + 24 * skill.ordinal + buttonRow
+            if (my > rowTop && my < rowTop + 18) {
+                text = skillTooltipText(crew, skill)
+                break
+            }
+        }
+        if (crystal != null && mx > x + 97 && mx < x + 97 + 64 && my > y + 7 && my < y + 7 + 14) {
+            text = if (crystal.lockdownReady && crystal.stunTime <= 0f) {
+                game.translator["power_ready"].replace("\\1", game.getButtonNameForHotkey(VanillaHotkeys.LOCKDOWN_ACTIVATE, ""))
+            } else {
+                game.translator["power_not_ready"]
+            }
+        }
+        return text
+    }
+
+    /**
+     * CrewMember::GetSkillTooltip (1.6.14 0x47fd20): "<skill>_skill_tooltip" with \1 the skill's description at its level
+     * (ShipSystem::GetMannedDescription 0x63f990 for the four systems, repair_0 / repair_skilled and combat_0 /
+     * combat_skilled), then "\n" and "next_level" with \1 the experience into the current colour and \2 a colour's worth
+     * (CrewMember::GetSkillProgress 0x47a070: the experience less half the maximum once past it, and half the maximum).
+     */
+    internal fun skillTooltipText(crew: LivingCrew, skill: Skill): String {
+        val half = skill.actionsPerLevel(crew.blueprint)
+        val points = Math.round(crew.info.skills.getValue(skill) * half * 2)
+        val current = if (points >= half) points - half else points
+        val next = game.translator["next_level"].replace("\\1", current.toString()).replace("\\2", half.toString())
+        val description = skill.getDescription(game, crew.getSkillLevel(skill))
+        return game.translator["${skill.xmlName}_skill_tooltip"].replace("\\1", description) + "\n" + next
     }
 
     /** Power buttons drawn this frame (CrewBox::MouseClick hit test). */
@@ -3968,10 +4507,17 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     private val hsReactorFont by lazy { xyz.znix.xftl.rendering.NativeFonts.font(game::getFont, 62) }
     private val hsButtonFont by lazy { xyz.znix.xftl.rendering.NativeFonts.font(game::getFont, 61) }
 
-    /** Hyperspace CrewBox::GetSelected: the hovered power button's tooltip (text set while hovered). */
-    private val hsPowerTooltip = object : xyz.znix.xftl.rendering.DelayedTooltip(game) {
+    /**
+     * Hyperspace CrewBox::GetSelected puts the hovered power button's text in the box's sTooltip, and its CrewBox::OnRender
+     * shows that at once at the box's static place, (box.x + box.w + 95, box.y) (CustomCrew.cpp 5011-5018, 5047-5264).
+     */
+    private val hsPowerTooltip = object : ITooltipProvider {
         @JvmField var current = ""
-        override fun getText(): String = current
+        @JvmField var anchorX = 0
+        @JvmField var anchorY = 0
+        override fun drawTooltip(g: Graphics, mouseX: Int, mouseY: Int, firstFrame: Boolean, screenWidth: Int, screenHeight: Int) {
+            xyz.znix.xftl.rendering.NativeTooltip.draw(g, null, tooltipFont, mouseX, mouseY, null, current, null, anchorX, anchorY, true)
+        }
     }
 
     /** Hyperspace's CrewBox::OnRender for a crew member with powers (geometry from its CrewBox constructor hook). */
@@ -4022,16 +4568,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                         (game.blueprintManager.getOrNull(xyz.znix.xftl.hs.systems.HsSystems.idToName(id)) as? xyz.znix.xftl.systems.SystemBlueprint)
                             ?.translateTitle(game)
                     }
+                    hsPowerTooltip.anchorX = x + w + 95
+                    hsPowerTooltip.anchorY = y
                     g.tooltip = hsPowerTooltip
                 }
-                g.colour = when {
-                    !active -> TEXT_BUTTON_DISABLED
-                    hovered -> TEXT_BUTTON_HOVER
-                    else -> TEXT_BUTTON_NORMAL
-                }
+                // The power button is a TextButton (a copy of CrewBox's powerButton): Hyperspace's InitPrimitives hook
+                // gives it g_defaultTextButtonColors, which <colors><textButtons> replaces (CustomColors.cpp 184-202).
+                g.colour = xyz.znix.xftl.hs.render.HsColors.tbFill(!active, hovered)
                 Buttons.drawChamfer(g, bx, by, 64, 14, 2)
                 val label = xyz.znix.xftl.hs.crew.HsCrewUi.buttonLabel(p) { key -> game.translator[key] }
-                hsButtonFont.printButtonLabel(bx, by, 64, 14, label, TEXT_BUTTON_TEXT)
+                hsButtonFont.printButtonLabel(bx, by, 64, 14, label, xyz.znix.xftl.hs.render.HsColors.tbText())
                 hsPowerButtons += HsPowerButtonHit(bx, by, crew, p)
             }
             for (skill in Skill.entries) drawSkillBar(g, x + 93, y + box.skillOffset, crew, skill)
@@ -4111,7 +4657,51 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         font.drawString(textX + 1f, textY + 15f, name, UI_TEXT_COLOUR_1)
     }
 
-    fun updateUI(x: Int, y: Int, playerShipPosition: IPoint) {
+    /** Hyperspace's GUI_MOUSE_MOVE pre-empted CommandGui::MouseMove in the frame's last [updateUI]. */
+    private var guiMovePreempted = false
+
+    /**
+     * Whether CommandGui::MouseMove (1.6.14 0x535e00) runs this frame and what mouse the system boxes get. CommandGui::OnLoop
+     * (0x536770) calls it last, each frame, but not while the ship jumps or the leave-crew confirmation (leaveCrewDialog)
+     * is open, nor when Hyperspace's GUI_MOUSE_MOVE pre-empts it: [BOX_MOUSE_NONE], every system's selection stands. An
+     * open focus window, the event box among them, takes the mouse and gives the rest (-1, -1): [BOX_MOUSE_AWAY] (in
+     * the original, the PIRATE event's box opened over the hovered shields box deselects them the next frame).
+     */
+    internal val boxMouse: Int
+        get() = when {
+            game.isShipJumping || currentWindow is ConfirmationWindow || guiMovePreempted -> BOX_MOUSE_NONE
+            pauseWindow != null || currentWindow != null -> BOX_MOUSE_AWAY
+            else -> BOX_MOUSE_ON
+        }
+
+    /**
+     * SystemControl::MouseMove's boxes, once a frame after the input: each box's SystemBox::MouseMove (0x4e2d20) sets its
+     * system's selection ([AbstractSystem.boxMouseMove]) from the hover [updateUI] left it, which had (-1, -1) under a
+     * focus window or with a target being picked (CombatControl::MouseMove's result). The touch layout's boxes have no
+     * hover. The enemy's boxes are CombatControl's (HostileShipUI).
+     */
+    fun systemBoxesLoop(dt: Float) {
+        // CombatControl's boxes first (CommandGui::MouseMove gives them the mouse before SystemControl's)
+        game.enemyShipUI?.boxesLoop(dt)
+        if (boxMouse == BOX_MOUSE_NONE) return
+        for (b in systemsBarButtons) if (b is SystemPowerButton) b.boxMouseMove(dt)
+        for (b in subSystemButtons) if (b is SystemPowerButton) b.boxMouseMove(dt)
+    }
+
+    /**
+     * This [updateUI] is the frame's CommandGui::MouseMove, the one that raises Hyperspace's GUI_MOUSE_MOVE and
+     * SYSTEM_BOX_MOUSE_MOVE; the earlier pass of the frame only renews the hover for the frame's clicks.
+     */
+    private var boxMoveEvents = false
+
+    /**
+     * The HUD's hover for the mouse at ([x], [y]). [frameMove]: the frame's CommandGui::MouseMove (CommandGui::OnLoop's
+     * last step, after the frame's input; [systemBoxesLoop] follows), the one that also hands the enemy's boxes the mouse.
+     * CommandGui::OnLoop is its only caller (1.6.9 0x5220b0, 1.6.14 0x536770; CApp::OnMouseMove does not call it), so
+     * Hyperspace's GUI_MOUSE_MOVE and SYSTEM_BOX_MOUSE_MOVE come once a frame, a mouse move or click in it or not (native
+     * Hyperspace); the pass before the clicks keeps the frame's last pre-emptions without raising them again.
+     */
+    fun updateUI(x: Int, y: Int, playerShipPosition: IPoint, frameMove: Boolean = false) {
         updateArmamentDrag(x, y)
         updateWeaponTargetingMode()
         updateRoomSelectionMode()
@@ -4119,7 +4709,14 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         // Hyperspace GUI_MOUSE_MOVE (CommandGui::MouseMove hook): a pre-empting callback skips the original's hover
         // update; the event box (ChoiceBox::MouseMove) and the confirmation windows have their own.
-        if (HS.luaActive && currentWindow !is DialogueWindow && xyz.znix.xftl.hs.lua.LuaEvents.guiMouseMove(x, y)) return
+        boxMoveEvents = frameMove
+        if (frameMove || !HS.luaActive)
+            guiMovePreempted = HS.luaActive && currentWindow !is DialogueWindow && xyz.znix.xftl.hs.lua.LuaEvents.guiMouseMove(x, y)
+        if (guiMovePreempted) return
+
+        // CommandGui::MouseMove (1.6.9 0x5217c0) hands CombatControl::MouseMove the mouse before SystemControl's boxes:
+        // the enemy's boxes' SYSTEM_BOX_MOUSE_MOVE come first (as in the original), (-1, -1) under a focus window.
+        if (frameMove) game.enemyShipUI?.boxesMouseMove(x, y)
 
         mousePos.set(x, y)
         // Hyperspace More Info button hover (CommandGui::MouseMove hook: not under the pause menu or game over)
@@ -4227,6 +4824,36 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         openDialogueWindow { close -> DialogueWindow(game, ship, event, close) }
     }
 
+    /** Per crew box, the flashHealthTracker's place in its 1 s loop while it runs (see [drawCrewBox]). */
+    private val crewHealthFlash = HashMap<LivingCrew, Float>()
+
+    /** The crew boxes' icon strips' clock (CrewBox's mindControlled and stunned Animations, 1 s loops). */
+    private var crewIconAnimTime = 0f
+
+    /** Starts, advances or stops [crew]'s health flash for this frame; its place in the loop, or null when stopped. */
+    private fun advanceHealthFlash(crew: LivingCrew): Float? {
+        if (crew.health <= 0f || crew.health > 25f) {
+            crewHealthFlash.remove(crew)
+            return null
+        }
+        val t = ((crewHealthFlash[crew] ?: 0f) + game.renderingDeltaTime) % 1f
+        crewHealthFlash[crew] = t
+        return t
+    }
+
+    /**
+     * 0x00512300 (1.6.14), beside the box at ([x], [y]): warnings/health_low.png at (w - 2, -5) while the health flash is
+     * in its first half, else the skill-up mark.
+     */
+    private fun drawSkillUpOrHealth(g: Graphics, crew: LivingCrew, x: Int, y: Int) {
+        val flash = crewHealthFlash[crew]
+        if (flash != null && flash < 0.5f) {
+            game.getImg("img/warnings/health_low.png").draw(x + CREW_BOX_WIDTH - 2, y - 5)
+            return
+        }
+        drawSkillUp(g, crew, x + CREW_BOX_WIDTH + 1, y)
+    }
+
     /**
      * The skill-up indicator beside a crew box (CrewMember::RenderSkillUpAnimation, also Lua's): the skill being trained,
      * tinted green, with an up arrow flush against its right edge, at [iconX], [y].
@@ -4254,16 +4881,30 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     /** Diagnostics only (render checks): drop the open window without its effects. */
     fun diagnosticCloseWindow() { currentWindow = null }
     internal val diagnosticJumpWindow: JumpWindow? get() = currentWindow as? JumpWindow
+    internal val diagnosticSectorMap: SectorMapWindow? get() = currentWindow as? SectorMapWindow
 
     /** Hyperspace Lua CrewControl::selectedCrew / potentialSelectedCrew (the live lists). */
     val luaSelectedCrew: MutableList<AbstractCrew> get() = selectedCrew
     val luaHoveredCrew: MutableList<AbstractCrew> get() = hoveredCrew
 
-    /** Diagnostics: replace the crew selection. */
+    /** Diagnostics: a filled weapon slot's box (x, y) and its charge bar's inside top from the box's top, or null. */
+    internal fun diagnosticChargeBar(slot: Int): IntArray? = systemsBarButtons.filterIsInstance<WeaponDroneButton>()
+        .firstOrNull { it.ownerSystem === ship.weapons && it.slotNumber == slot && !it.empty && it.hasChargeBar }
+        ?.let { val (sx, sy) = barToScreen(it.pos.x, it.pos.y); intArrayOf(sx, sy, 33 - it.chargeBarSize(33)) }
+
+    /** Diagnostics: the lines [crew]'s open skills panel shows as its tooltip with the mouse where it is, or null. */
+    internal fun diagnosticCrewBoxTooltip(crew: LivingCrew): List<String>? {
+        val index = hsVisibleCrew().indexOfFirst { it === crew }
+        if (index < 0 || crew !== skillsHoveredCrew) return null
+        return crewBoxTooltipText(crew, crewX, crewBaseY + index * CREW_BOX_SPACING, crew as? xyz.znix.xftl.crew.CrewCrystal, false)
+            ?.split("\n")
+    }
+
     /** A system's power box on the bar (desktop layout), for the checks. */
     internal fun diagnosticSystemBox(system: AbstractSystem): Button? =
         systemsBarButtons.firstOrNull { it is SystemPowerButton && it.system === system }
 
+    /** Diagnostics: replace the crew selection. */
     fun diagnosticSelectCrew(crew: List<AbstractCrew>) { selectedCrew.clear(); selectedCrew += crew }
 
     /** Diagnostics: the crew hover tooltip of [target] at [point] (ship render pixels). */
@@ -4345,10 +4986,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // save so a process kill resumes after the event, not before it.
         game.mainGame?.writeRunSave()
 
-        // If a store was made available by the dialogue, open it
+        // If a store was made available by the dialogue, open it - an enemy there or not (WorldManager::CreateStore
+        // 0x613010 -> CommandGui::SetStore / CreateNewStore open it unless the jump was a wait; no danger check).
         if (game.currentBeacon.hasStore && !storeAlreadyOpened) {
             updateButtons() // Make the store button show up
-            showStoreWindow()
+            showStoreWindow(ignoreDanger = true)
         }
     }
 
@@ -4415,8 +5057,12 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         updateButtons()
     }
 
-    private fun showStoreWindow() {
-        if (game.isInDanger)
+    /**
+     * The STORE button is inactive in danger (CommandGui::OnLoop SetActive(!dangerLocation)); the store an event brings
+     * and the store key (CommandGui::KeyDown 0x534820: a store and its window shut, no danger check) open it anyway.
+     */
+    private fun showStoreWindow(ignoreDanger: Boolean = false) {
+        if (game.isInDanger && !ignoreDanger)
             return
 
         val store = game.currentBeacon.getStore(game) ?: return
@@ -4509,8 +5155,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
     }
 
     fun playInsufficientScrapAnimation() {
-        // Three flashes: on-off-on-off-on
-        insufficientScrapTimer = INSUFFICIENT_SCRAP_FLASH_TIME * 5
+        // Event 6: both of ShipStatus's trackers start over (three red flashes of 0.33 s over 1.98 s).
+        noMoneyTime = 0f
+        statusFlashTime = 0f
 
         // I think this is the right sound?
         powerUpFailSound.play()
@@ -4552,42 +5199,63 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
      * room for it only the reactor was short (SystemControl's NOT ENOUGH POWER); otherwise the box's message
      * says whether the level, the other items or the damage is in the way.
      */
-    internal fun armamentPowerFailed(system: MainSystem, required: Int, warning: WarningFlasher) {
+    internal fun armamentPowerFailed(system: MainSystem, required: Int, warning: WarningFlasher, other: WarningFlasher? = null) {
         if (system.isPowerLocked)
             return
         if (system.undamagedEnergy - system.powerSelected >= required) {
-            noPowerWarning.startFor(NO_POWER_TIME)
+            // SystemControl::OnLoop (1.6.14 0x4c9d70): notEnoughPower's Start, which leaves a running one alone.
+            startWarning(noPowerWarning, NO_POWER_TIME)
             return
         }
-        warning.setText(
-            when {
-                system.energyLevels < required -> "warning_needs_upgrade"
-                system.energyLevels - system.powerSelected < required || system.damagedEnergyLevels == 0 ->
-                    "warning_no_system_power"
+        val key = when {
+            system.energyLevels < required -> "warning_needs_upgrade"
+            system.energyLevels - system.powerSelected < required || system.damagedEnergyLevels == 0 ->
+                "warning_no_system_power"
 
-                else -> "warning_system_broken"
-            }
-        )
-        warning.startFor(WARNING_TIME)
+            else -> "warning_system_broken"
+        }
+        // WarningMessage's SetText (1.6.14 0x5d7890) stops a running message only for a different text, and Start
+        // (0x5d7a50) leaves a running one alone: the same refusal again keeps the message's time.
+        if (warning.text != game.translator[key]) {
+            warning.stop()
+            warning.setText(key)
+        }
+        // Each text comes with its colour (WarningMessage's SetText, 1.6.14 0x5d7890; WeaponControl 0x569560-0x569a66,
+        // DroneControl 0x54e4f5-0x54e8c7): SYSTEM BROKEN in (253, 84, 70), the other two in (235, 245, 229); the glow
+        // stays white.
+        warning.textColour = if (key == "warning_system_broken") Constants.WARNING_COLOUR_RED else null
+        startWarning(warning)
+        // WeaponControl::SelectArmament stops NO MISSILES as the system message starts (0x569680).
+        other?.stop()
     }
 
-    /** 0x0054e080's checks before the power ones: drone parts, then (unlocked) a ship to deploy against. */
+    /**
+     * 0x0054e080's checks before the power ones: drone parts, then (unlocked) a ship to deploy against. Each message is
+     * WarningMessage::Start (0x5d7a50), which leaves a running one alone, and stops the others: NO DRONE PARTS stops the
+     * no-target and system messages, the no-target one stops NO DRONE PARTS and the system message, and the system
+     * message stops NO DRONE PARTS.
+     */
     private fun dronePowerFailed(drones: Drones, slot: Int, info: Drones.DroneInfo) {
         if (info.instance == null && ship.dronesCount <= 0 && !game.debugFlags.infiniteDrones.set) {
-            noDronesWarning.startFor(WARNING_TIME)
+            startWarning(noDronesWarning)
+            droneRefusals++
+            noEnemyShipWarning.stop()
+            dronePowerWarning.stop()
             return
         }
         if (drones.isPowerLocked)
             return
         if (info.type.type.needsHostileShip && game.enemy == null) {
-            noEnemyShipWarning.startFor(WARNING_TIME)
+            startWarning(noEnemyShipWarning)
+            noDronesWarning.stop()
+            dronePowerWarning.stop()
             return
         }
         // A drone being rebuilt is refused without a message, as is one with no target since it was equipped
         // (DroneSystem::PowerDrone's CanBeDeployed test, Drones.browserDroneEquipped).
         if (info.cooldown != null || (info.browserTargetless && info.instance == null))
             return
-        armamentPowerFailed(drones, info.type.power - drones.getDroneForcedPower(slot), dronePowerWarning)
+        armamentPowerFailed(drones, info.type.power - drones.getDroneForcedPower(slot), dronePowerWarning, noDronesWarning)
     }
 
     /**
@@ -4815,6 +5483,10 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         game.clickEvent = MindControlRoomListener()
     }
 
+    /** MouseControl's iHacking or iMindControlling: the mouse aims the hacking drone or mind control. */
+    val isHackOrMindAiming: Boolean
+        get() = game.clickEvent is HackingRoomListener || game.clickEvent is MindControlRoomListener
+
     fun openJumpMap() {
         if (game.mainGame?.tutorialAdapter?.controller?.mapOpeningAllowed == false) {
             ftl.browser.BrowserDebug.event("tutorial", "navigation.rejected", "window", "map")
@@ -4909,12 +5581,15 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         // Pressing the open key with all the internal doors open
         // opens all the airlocks, otherwise only the internal
         // doors are opened.
+        var changed = 0
         for (door in ship.doors) {
             if (!allInternalDoorsOpen && door.isAirlock)
                 continue
 
+            if (!door.open) changed++
             door.open = true
         }
+        playAllDoorsSound(changed)
     }
 
     fun closeAllDoors() {
@@ -4923,9 +5598,21 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         if (!ship.areDoorsOperable)
             return
 
+        var changed = 0
         for (door in ship.doors) {
+            if (door.open) changed++
             door.open = false
         }
+        playAllDoorsSound(changed)
+    }
+
+    /**
+     * ShipManager::ManipulateAllDoors (0x49ccd0, its Ship helper 0x48e8a0) plays "doorOpen" once for each door it
+     * opened or closed, at most 8 times, for open-all and close-all alike, on top of each door's own animation sound.
+     */
+    private fun playAllDoorsSound(changed: Int) {
+        val sound = game.sounds.getSampleOrWarn("doorOpen") ?: return
+        repeat(minOf(changed, 8)) { sound.play() }
     }
 
     /**
@@ -4933,7 +5620,8 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
      *
      * This is the proper way to handle hotkey input, as it supports control rebinding.
      */
-    fun hotkeyPressed(key: Hotkey, input: Input) {
+    @JvmOverloads
+    fun hotkeyPressed(key: Hotkey, input: Input, pressedKey: Int? = null) {
         // If a window is open, it absorbs all the input.
         // This is particularly important for keybinds like the jump/ship
         // ones as they open a window - the user could otherwise use them
@@ -4944,57 +5632,60 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             return
         }
         // CommandGui::KeyDown steps the event font size before any window takes the key, the event
-        // box included (EventFontSize).
+        // box included (EventFontSize), and goes on with the key.
         when (key.id) {
-            VanillaHotkeys.INCREASE_FONT -> { EventFontSize.increase(); return }
-            VanillaHotkeys.DECREASE_FONT -> { EventFontSize.decrease(); return }
+            VanillaHotkeys.INCREASE_FONT -> EventFontSize.increase()
+            VanillaHotkeys.DECREASE_FONT -> EventFontSize.decrease()
         }
         currentWindow?.let {
-            if (!arrivalHidden) it.hotkeyPressed(key)
+            if (!arrivalHidden && key.id != VanillaHotkeys.INCREASE_FONT && key.id != VanillaHotkeys.DECREASE_FONT)
+                it.hotkeyPressed(key)
             return
         }
 
-        // SystemControl::KeyDown: every box gets the key (SYSTEM_BOX_KEY_DOWN); a pre-empted box ignores its hotkeys.
-        val hsKeyBlocked = if (xyz.znix.xftl.hs.HS.luaActive) hsSystemBoxKeyDown(key, input) else null
+        // CommandGui::KeyDown (0x534820) opens the upgrades, equipment, store and crew windows before CombatControl,
+        // CrewControl and SystemControl get the key, and returns once one opened: no box sees that key then (in
+        // Hyperspace the upgrades key raises no SYSTEM_BOX_KEY_DOWN).
+        val opensWindow: (() -> Unit)? = when (key.id) {
+            VanillaHotkeys.SHIP_UPGRADES -> { { showShipWindow(ShipWindow.Tab.UPGRADES) } }
+            VanillaHotkeys.SHIP_CREW -> { { showShipWindow(ShipWindow.Tab.CREW) } }
+            VanillaHotkeys.SHIP_INVENTORY -> { { showShipWindow(ShipWindow.Tab.EQUIPMENT) } }
+            VanillaHotkeys.OPEN_STORE -> { { showStoreWindow(ignoreDanger = true) } }
+            else -> null
+        }
+        if (opensWindow != null) {
+            opensWindow()
+            if (currentWindow != null) return
+        }
 
-        // SystemControl::OnKeyDown (0x4c4ca0) first: power_<n> (Shift: down) and un_power_<n> act on the n-th box of the
-        // bar, the powered systems in their order (the subsystems' boxes follow them and take no power).
+        // SystemControl::OnKeyDown (1.6.9 0x4b9020, 1.6.14 0x4c4ca0) first: power_<n> and un_power_<n> act on the bar's
+        // n-th box (the powered systems in their order, then the subsystems, which take no power) through
+        // SystemBox::ForceMouseClick (1.6.9 0x4ce5c0): power_<n> is the box's MouseClick(true), Shift or un_power_<n> its
+        // MouseRightClick (no Hyperspace event), and keyPressed 0.15 s either way, before any box's KeyDown (so
+        // Hyperspace raises the click's SYSTEM_BOX_MOUSE_CLICK before every SYSTEM_BOX_KEY_DOWN, which cannot stop it).
+        val shift = input.isKeyDown(Input.KEY_LSHIFT) || input.isKeyDown(Input.KEY_RSHIFT)
+        val bar = barBoxOrder()
         val slotPower = key.id.removePrefix("un_").removePrefix("power_").toIntOrNull()
         if (slotPower != null && key.id.removePrefix("un_").startsWith("power_")) {
-            ship.mainSystems.getOrNull(slotPower - 1)?.let { system ->
-                val shift = input.isKeyDown(Input.KEY_LSHIFT) || input.isKeyDown(Input.KEY_RSHIFT)
-                changeSystemPower(system, !key.id.startsWith("un_") && !shift)
+            bar.getOrNull(slotPower - 1)?.let { system ->
+                if (!key.id.startsWith("un_") && !shift) keyMouseClick(system)
+                else if (system is MainSystem) changeSystemPower(system, false)
+                // 0x4dd1e0 then gives the box its keyPressed, the change made or not
+                system.boxHotkey()
             }
         }
 
-        for (system in ship.mainSystems) {
-            if (hsKeyBlocked != null && system in hsKeyBlocked)
-                continue
-            if (key.id == "sys_power_${system.codename}") {
-                val powerUp: Boolean = !input.isKeyDown(Input.KEY_LSHIFT) && !input.isKeyDown(Input.KEY_RSHIFT)
-                // SystemBox::KeyDown (1.6.9 0x4cdf50): the power hotkey is the box's MouseClick(true), so Hyperspace's
-                // SYSTEM_BOX_MOUSE_CLICK runs with true and a pre-empting callback stops it
-                val preempted = powerUp && HS.luaActive && xyz.znix.xftl.hs.systems.HsSystemBox.existing(system)
-                    ?.let { xyz.znix.xftl.hs.systems.HsSystemBox.mouseClick(it, true) } == true
-                if (!preempted) changeSystemPower(system, powerUp)
-            }
-            if (key.id == "sys_power_${system.codename}_off") {
-                changeSystemPower(system, false)
-            }
-        }
-
-        for (system in ship.systems) {
-            if (hsKeyBlocked != null && system in hsKeyBlocked)
-                continue
-            system.hotkeyPressed(key)
-        }
+        // Then every box's KeyDown, in the bar's order, with the key pressed.
+        val glfwKey = if (HS.luaActive) pressedKey ?: game.reverseHotkeyBindings[key]?.keyID else null
+        for (system in bar) boxKeyDown(system, key, shift, glfwKey)
+        for (system in ship.systems) if (system !in bar) system.hotkeyPressed(key)
 
         // The select-one-crewmember hotkeys
         for ((index, id) in VanillaHotkeys.SELECT_CREW.withIndex()) {
             if (key.id != id)
                 continue
 
-            val crew = (if (xyz.znix.xftl.hs.HS.active) hsVisibleCrew().getOrNull(index) else game.playerCrew.getOrNull(index)) ?: continue
+            val crew = hsVisibleCrew().getOrNull(index) ?: continue
             if (!crew.playerControllable)
                 continue
 
@@ -5004,10 +5695,6 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         when (key.id) {
             VanillaHotkeys.FTL_JUMP -> openJumpMap()
-            VanillaHotkeys.SHIP_UPGRADES -> showShipWindow(ShipWindow.Tab.UPGRADES)
-            VanillaHotkeys.SHIP_CREW -> showShipWindow(ShipWindow.Tab.CREW)
-            VanillaHotkeys.SHIP_INVENTORY -> showShipWindow(ShipWindow.Tab.EQUIPMENT)
-            VanillaHotkeys.OPEN_STORE -> showStoreWindow()
             VanillaHotkeys.OPEN_OPTIONS -> showOptionsWindow()
 
             VanillaHotkeys.SYS_ACTION_DOOR_OPEN -> openAllDoors()
@@ -5025,32 +5712,118 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
             VanillaHotkeys.SAVE_CREW_POS -> saveCrewPositions()
             VanillaHotkeys.LOAD_CREW_POS -> loadCrewPositions()
+        }
+    }
 
-            // These hotkey applies to both medbays and clonebays
-            VanillaHotkeys.SYS_POWER_MEDICAL -> {
-                val powerUp: Boolean = !input.isKeyDown(Input.KEY_LSHIFT) && !input.isKeyDown(Input.KEY_RSHIFT)
-                ship.medbay?.let { changeSystemPower(it, powerUp) }
-                ship.clonebay?.let { changeSystemPower(it, powerUp) }
+    /**
+     * A key bound to no hotkey (InGameState.dispatchRawKey): SystemControl::OnKeyDown's boxes still get it, so each box's
+     * SYSTEM_BOX_KEY_DOWN comes with the key's SDL code where a hotkey's would (Hyperspace raises it for any
+     * such key, Shift alone too, for every box). A focus window takes every key first.
+     */
+    fun rawKeyPressed(glfwKey: Int, shift: Boolean) {
+        if (pauseWindow != null || currentWindow != null || !HS.luaActive) return
+        for (system in barBoxOrder()) boxKeyDown(system, null, shift, glfwKey)
+    }
+
+    /** SystemControl's boxes in order: the powered systems in the bar's order, then the subsystems (CreateSystemBoxes). */
+    private fun barBoxOrder(): List<AbstractSystem> {
+        val subs = if (HS.luaActive) xyz.znix.xftl.hs.systems.HsSystemBox.subLayout(ship, xyz.znix.xftl.hs.systems.HsSystemBox.subSpacing).boxes.map { it.first }
+        else ship.subSystems
+        return ship.mainSystems + subs
+    }
+
+    /**
+     * A box's MouseClick(true) from a key: SystemBox::MouseClick (1.6.9 0x4ce5c0's vtable call; 1.6.14 0x4da860), whose
+     * Hyperspace hook raises SYSTEM_BOX_MOUSE_CLICK(box, true) and stops on a pre-empt, then a power bar for a system the
+     * player powers. Some boxes' own MouseClick does not reach it ([clickReachesBase]; so Hyperspace raises no event
+     * for the teleporter's or cloaking's key).
+     */
+    private fun keyMouseClick(system: AbstractSystem) {
+        val preempted = clickReachesBase(system) && HS.luaActive && xyz.znix.xftl.hs.systems.HsSystemBox.existing(system)
+            ?.let { xyz.znix.xftl.hs.systems.HsSystemBox.mouseClick(it, true) } == true
+        if (!preempted && system is MainSystem) changeSystemPower(system, true)
+    }
+
+    /**
+     * Whether a box's MouseClick (vtable + 0x28) calls SystemBox::MouseClick (1.6.14 0x4da860), the function Hyperspace
+     * hooks for SYSTEM_BOX_MOUSE_CLICK. TeleportBox (0x4da8e0) and CloakingBox (0x4dab10) handle their button and call
+     * the power part (0x4da730) themselves, DoorBox (0x4d8c00) only its buttons: never. HackBox (0x4bdcf0) and BatteryBox
+     * (0x4bc1b0) return at once while their system is locked (ShipSystem::GetLocked 0x63bc00), else act and then call
+     * it. MindBox (0x4b85d0), CloneBox, the weapons' and the plain boxes always do (so in Hyperspace a click raises
+     * it for every box but the teleporter's, cloaking's and doors', and not the running battery's).
+     */
+    private fun clickReachesBase(system: AbstractSystem): Boolean = when (system) {
+        is Teleporter, is Cloaking, is Doors -> false
+        is Hacking, is BackupBattery -> !system.boxLocked
+        else -> true
+    }
+
+    /**
+     * A box's KeyDown (SystemControl::OnKeyDown's loop, vtable + 0x48) with the hotkey [key], or null for a key bound to
+     * none ([glfwKey]: the key, for Hyperspace's event). Hyperspace hooks SystemBox::KeyDown (1.6.9 0x4cdf50, 1.6.14
+     * 0x4dc9e0): SYSTEM_BOX_KEY_DOWN(box, key, shift) first, a pre-empt skipping it, so only the power and un-power
+     * hotkeys and keyPressed; the boxes' own actions are not stopped. HackBox (0x4b8370) and MindBox (0x4b8480) act first
+     * and then call it; BatteryBox (0x4bc260) does both only while the battery is not locked (running, it is:
+     * LockSystem(-1), 0x62e410, see BackupBattery.holdsPermanentLock); TemporalBox (Hyperspace TemporalBoxVTable.cpp)
+     * calls it, then acts; TeleportBox (0x4dceb0), CloakingBox (0x4dcbd0) and
+     * DoorBox (0x4dac00) never call it: no event, their keys not stopped (so in Hyperspace, with every box's KEY_DOWN
+     * pre-empted, the shields, medbay, mind, hacking and weapons keys change nothing, while the teleporter's and
+     * cloaking's power bar and selection, the cloak and the battery still come).
+     */
+    private fun boxKeyDown(system: AbstractSystem, key: Hotkey?, shift: Boolean, glfwKey: Int?) {
+        when (system) {
+            is Teleporter, is Cloaking -> {
+                key?.let { system.hotkeyPressed(it) }
+                boxPowerKeys(system, key, shift)
             }
-
-            VanillaHotkeys.SYS_POWER_MEDICAL_OFF -> {
-                ship.medbay?.let { changeSystemPower(it, false) }
-                ship.clonebay?.let { changeSystemPower(it, false) }
+            is Doors -> key?.let { system.hotkeyPressed(it) }
+            is BackupBattery -> if (!system.boxLocked) {
+                key?.let { system.hotkeyPressed(it) }
+                if (!boxKeyEvent(system, glfwKey)) boxPowerKeys(system, key, shift)
+            }
+            is Hacking, is MindControl -> {
+                key?.let { system.hotkeyPressed(it) }
+                if (!boxKeyEvent(system, glfwKey)) boxPowerKeys(system, key, shift)
+            }
+            else -> {
+                if (!boxKeyEvent(system, glfwKey)) boxPowerKeys(system, key, shift)
+                key?.let { system.hotkeyPressed(it) }
             }
         }
     }
 
-    /** SYSTEM_BOX_KEY_DOWN for each box of the bar; the systems whose box pre-empted the key. */
-    private fun hsSystemBoxKeyDown(key: Hotkey, input: Input): Set<AbstractSystem>? {
-        val glfwKey = game.reverseHotkeyBindings[key]?.keyID ?: return null
-        val shift = input.isKeyDown(Input.KEY_LSHIFT) || input.isKeyDown(Input.KEY_RSHIFT)
-        var blocked: HashSet<AbstractSystem>? = null
-        for (system in ship.systems) {
-            val box = xyz.znix.xftl.hs.systems.HsSystemBox.existing(system) ?: continue
-            if (xyz.znix.xftl.hs.systems.HsSystemBox.keyDown(box, glfwKey, shift))
-                (blocked ?: HashSet<AbstractSystem>().also { blocked = it }).add(system)
+    /**
+     * The shift SystemBox::KeyDown's event carries: CApp's shift_held, the Shift keys as the frame before left them
+     * (InGameState; so in Hyperspace it is false for Shift's own key and for a key pressed with Shift in the same
+     * frame, and true for a click with Shift held).
+     */
+    var keyEventShift = false
+
+    /** SYSTEM_BOX_KEY_DOWN for [system]'s box; true when a script pre-empted it. */
+    private fun boxKeyEvent(system: AbstractSystem, glfwKey: Int?): Boolean {
+        if (glfwKey == null) return false
+        val box = xyz.znix.xftl.hs.systems.HsSystemBox.existing(system) ?: return false
+        return xyz.znix.xftl.hs.systems.HsSystemBox.keyDown(box, glfwKey, keyEventShift)
+    }
+
+    /**
+     * SystemBox::KeyDown's own part (and TeleportBox's and CloakingBox's copies): the box's power hotkey (the clone bay's
+     * box takes the medbay's) is its MouseClick(true), Shift its MouseRightClick, the un- hotkey its MouseRightClick; either
+     * sets keyPressed 0.15 s, the change made or not.
+     */
+    private fun boxPowerKeys(system: AbstractSystem, key: Hotkey?, shift: Boolean) {
+        val on = if (system is Medbay || system is Clonebay) VanillaHotkeys.SYS_POWER_MEDICAL else "sys_power_${system.codename}"
+        when (key?.id) {
+            on -> {
+                if (!shift) keyMouseClick(system)
+                else if (system is MainSystem) changeSystemPower(system, false)
+                system.boxHotkey()
+            }
+            on + "_off" -> {
+                if (system is MainSystem) changeSystemPower(system, false)
+                system.boxHotkey()
+            }
         }
-        return blocked
     }
 
     /**
@@ -5302,6 +6075,10 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         }
         val tooltipText: String get() = tooltip.getText()
 
+        // A TextButton's hit box is its own place and size (0x58fb50), taken strictly inside (GenericButton::MouseMove
+        // 0x58dd90, from WeaponControl::MouseMove 0x56d310).
+        override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, 0, 0, size.x, size.y)
+
         override fun draw(g: Graphics) {
             val img = game.getImg("img/box_weapons_autofire_base.png")
             val x = pos.x.f
@@ -5329,6 +6106,43 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             // The desktop button changes the global firing mode immediately.
             toggleAutofire()
         }
+    }
+
+    /**
+     * Hyperspace's smallAutoFireButton (CustomWeapons.cpp WeaponControl hooks): a 28 x 28 hit box, taken strictly inside
+     * (GenericButton::MouseMove), with the 40 x 34 image drawn from the same corner. Its MouseMove hook, skipped while a
+     * box is dragged, shows button_small_autofire{On,Off}_select2 and forces the tooltip_autofire tooltip while the mouse
+     * is on it, the _off image otherwise (Button::OnRender's bRenderSelected and bRenderOff). Its LButton hook toggles
+     * autofire (SetAutofiring, not silent) and sets the art to the new setting.
+     */
+    private inner class HsSmallAutofireButton(pos: ConstPoint) : Button(game, pos, ConstPoint(28, 28)) {
+        private val tooltip = object : StandardTooltip(game) {
+            override fun getText(): String = game.translator["tooltip_autofire"]
+                .replace("\\1", game.getButtonNameForHotkey(VanillaHotkeys.WEAPON_AUTOFIRE_TOGGLE, ""))
+                .replace("\\2", game.getButtonNameForHotkey(VanillaHotkeys.WEAPON_AUTOFIRE_TARGET, ""))
+        }
+
+        /** The hover the MouseMove hook last saw: it is not run while an armament box is dragged. */
+        val shownHover: Boolean get() = hovered && !weaponDragMoved
+
+        val imagePath: String
+            get() = "img/button_small_autofire" + (if (hsSmallAutofireOn) "On" else "Off") +
+                (if (shownHover) "_select2.png" else "_off.png")
+
+        override fun draw(g: Graphics) {
+            game.getImg(imagePath).draw(pos.x.f, pos.y.f)
+            if (shownHover) g.tooltip = tooltip
+        }
+
+        override fun click(button: Int) {
+            if (button != Input.MOUSE_LEFT_BUTTON || pauseWindow != null || currentWindow != null) return
+            val weapons = ship.weapons ?: return
+            setAutofiring(!weapons.autofire)
+            hsSmallAutofireOn = weapons.autofire
+        }
+
+        /** The image it draws now, for the checks. */
+        override fun toString(): String = imagePath
     }
 
     private abstract inner class WeaponDroneButton(pos: IPoint, val slotNumber: Int, size: ConstPoint) :
@@ -5378,6 +6192,13 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
 
         override val disabled: Boolean get() = empty
 
+        /** How far left of this button the original's box starts: a WeaponBox draws 8 px in (0x50cfd0's offset). */
+        open val hitLeft: Int get() = 0
+
+        // ArmamentBox's hover (1.6.14 0x50c740, from ArmamentControl's mouse move 0x56f750): strictly inside the box,
+        // 95 x 39 from its place (ArmamentBoxOrigin (16, 16) + 97 a slot).
+        override fun contains(x: Int, y: Int): Boolean = insideNativeHitBox(x, y, -hitLeft, 0, 95, 39)
+
         /**
          * Toggle this item's power for the touch power popup - tap the
          * weaponpower toggle to switch it on/off. [click] is protected, so
@@ -5390,11 +6211,15 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             )
         }
 
+        val diagnosticColour: Colour get() = mainColour
+
         protected val mainColour: Colour
             get() = when {
                 // ArmamentBox tints an empty slot's outline 0.745 (190 grey).
                 empty -> WEAPONS_ITEM_EMPTY
-                isBeingHacked -> SYSTEM_HACKED
+                // WeaponBox::StatusColor (1.6.14 0x506a80) and DroneBox::StatusColor (0x56d760): the hack colour only
+                // for a powered weapon or drone; an unpowered one keeps its own while the box's sparks run.
+                isBeingHacked && isPowered -> SYSTEM_HACKED
                 droneCooldownProgress != null -> WEAPONS_ITEM_DRONE_COOLDOWN
                 !isPowered -> WEAPONS_ITEM_DESELECTED
                 isSelectingTarget && isSelectingAutofire -> WEAPONS_ITEM_AUTOFIRE
@@ -5403,11 +6228,18 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                 else -> WEAPONS_ITEM_SELECTED
             }
 
-        private var hackingSparks: FTLAnimation? = null
-        private var hackingOffsetX: Int = 0
-        private var hackingMaskY: Int = 0
-        private var hackingMirror: Boolean = false
-        private var hackingLastNS: Long = 0
+        /** This box's ArmamentBox::hackAnimation (kept by slot, see [weaponBoxSparks]). */
+        protected abstract val boxSparks: ArmamentHackSparks?
+
+        /**
+         * ArmamentBox::OnRender (1.6.14 0x50b2b0): after RenderBox, so over everything the box shows, the hack sparks from
+         * the box's location ([hitLeft] left of this slot) while GetHacked() (the armament's iHackLevel above 1).
+         */
+        protected fun drawHackSparks(g: Graphics) {
+            if (empty || !isBeingHacked) return
+            val spec = ship.sys.animations.getOrNull(ArmamentHackSparks.SPARKS) ?: return
+            boxSparks?.render(g, game, spec, pos.x - hitLeft, pos.y)
+        }
 
         // Move these out to save a few allocations
         // (it's probably well into paranoid territory, but why not)
@@ -5462,12 +6294,16 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                 // The top point of the triangle
                 val triangleTop = top - 7
 
-                for (j in 8 downTo 1) {
+                // WeaponBox's bar primitives (1.6.14 0x507590): the bar's outline 2 px thick from its top, 10 wide, and
+                // over it a triangle (1, top), (k + 1, top - k), (k + 1, top) with k = min(top, 8) and the rest of that
+                // band filled, all from the box's left 8 px before the slot: row top - 1 - i starts at 1 + i (native
+                // frames: the chamfer's rows one pixel further left than a row starting at -j).
+                for (j in 8 downTo -1) {
                     val triangleY = j + triangleTop
                     if (triangleY < 0)
                         continue
                     val y = pos.y + triangleY
-                    g.drawLine((pos.x - j).f, y.f, pos.x.f, y.f)
+                    g.drawLine((pos.x - minOf(8, j + 1)).f, y.f, pos.x.f, y.f)
                 }
 
                 if (isTargeted)
@@ -5547,43 +6383,6 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
                 }
                 g.fillRect((pos.x + 4 + barDx).f, y.f, 16f, 7f)
             }
-
-            drawHackingSparks()
-        }
-
-        private fun drawHackingSparks() {
-            if (!isBeingHacked) {
-                hackingSparks = null
-                return
-            }
-
-            val currentNS = System.nanoTime()
-            val dt = (currentNS - hackingLastNS) / 1_000_000_000f
-            hackingLastNS = currentNS
-
-            if (hackingSparks == null || hackingSparks?.isStopped == true) {
-                hackingSparks = ship.sys.animations["stun_spark_big"].startSingle(game)
-
-                hackingOffsetX = VisualRandom.nextInt(25)
-                hackingMaskY = VisualRandom.nextInt(31)
-                hackingMirror = VisualRandom.nextBoolean()
-            }
-
-            // Update the animation regardless of whether we're paused.
-            hackingSparks!!.update(dt)
-
-            val frame = hackingSparks!!.currentFrame
-            val cutoutWidth = 69
-            val cutoutHeight = 39
-            frame.draw(
-                // Screen points
-                pos.x.f + hackingOffsetX, pos.y.f,
-                pos.x.f + hackingOffsetX + cutoutWidth, pos.y.f + cutoutHeight,
-
-                // Image points
-                if (hackingMirror) cutoutWidth.f else 0f, hackingMaskY.f,
-                if (hackingMirror) 0f else cutoutWidth.f, hackingMaskY.f + cutoutHeight
-            )
         }
     }
 
@@ -5612,7 +6411,9 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         /** This box's SYSTEM_BOX_MOUSE_CLICK of the current click was pre-empted. */
         var hsClickPreempted = false
 
-        fun hsMouseClick(shift: Boolean): Boolean = hsBox?.let { xyz.znix.xftl.hs.systems.HsSystemBox.mouseClick(it, shift) } == true
+        /** SystemControl's click on this box: SYSTEM_BOX_MOUSE_CLICK where the box's MouseClick reaches the hooked one. */
+        fun hsMouseClick(shift: Boolean): Boolean = clickReachesBase(ownSystem) &&
+            hsBox?.let { xyz.znix.xftl.hs.systems.HsSystemBox.mouseClick(it, shift) } == true
 
         // SystemBox::MouseMove (1.6.14 0x4e2d20): the box takes the hover (glow, cursor, click) in its icon square,
         // location + 22..41 both ways (this button's pos is location + 19).
@@ -5638,14 +6439,25 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             return x in drawX + 6..drawX + 19 && top != Int.MAX_VALUE && y in top - 3..drawY + 11
         }
 
+        /**
+         * SystemBox::MouseMove's own part once a frame ([systemBoxesLoop]): the system's selection from this box's hover
+         * (its icon square, [rawHovered]: subsystems too, which Clickable leaves unselected); not after
+         * SYSTEM_BOX_MOUSE_MOVE pre-empted the box's move.
+         */
+        fun boxMouseMove(dt: Float) {
+            if (hsMovePreempted) return
+            system.boxMouseMove(touch == null && rawHovered, true, dt)
+        }
+
         override fun update(x: Int, y: Int, blockHover: Boolean) {
             mouseX = x; mouseY = y
             val box = hsBox
             if (box != null) {
                 // CommandGui::OnLoop calls CommandGui::MouseMove every frame, which hands SystemControl::MouseMove the
                 // mouse (-1, -1 under a window) and it every box (1.6.9 0x5217c0, 0x4b87d0; Hyperspace raises
-                // SYSTEM_BOX_MOUSE_MOVE with the mouse still too): a pre-empted move skips SystemBox's own.
-                hsMovePreempted = xyz.znix.xftl.hs.systems.HsSystemBox.mouseMove(box, x, y)
+                // SYSTEM_BOX_MOUSE_MOVE with the mouse still too): a pre-empted move skips SystemBox's own. Raised on the
+                // frame's move only; the pass before the clicks keeps its result.
+                if (boxMoveEvents) hsMovePreempted = xyz.znix.xftl.hs.systems.HsSystemBox.mouseMove(box, x, y)
                 if (hsMovePreempted) return
                 super.update(x - box.shiftX, y - box.shiftY, blockHover)
                 return
@@ -5658,7 +6470,8 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
             val drawX = pos.x + (box?.shiftX ?: 0)
             val drawY = pos.y + (box?.shiftY ?: 0)
             xyz.znix.xftl.hs.systems.HsSystemBox.render(hsBox, g, false) {
-                system.drawIconAndPower(game, g, true, true, hovered, drawX, drawY)
+                // the icon's and the bars' glow: the system's selection (RenderSystemSymbol 0x63e030, 0x63c310)
+                system.drawIconAndPower(game, g, true, true, system.boxSelected, drawX, drawY)
             }
 
             if (rawHovered || inTooltipColumn(mouseX, mouseY, drawX, drawY)) {
@@ -5816,6 +6629,11 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
         /** A mouse place no hover rectangle holds. */
         private const val NO_HOVER = -100000
 
+        /** [boxMouse]: no SystemBox::MouseMove this frame, one with (-1, -1), one with the mouse. */
+        const val BOX_MOUSE_NONE = 0
+        const val BOX_MOUSE_AWAY = 1
+        const val BOX_MOUSE_ON = 2
+
         /** CommandGui::RenderStatic's focus tint (0x0087d610). */
         @JvmField
         val FOCUS_TINT = Colour(0.15f, 0.15f, 0.15f, 1f)
@@ -5838,8 +6656,34 @@ class PlayerShipUI(val ship: Ship, private val game: InGameState) {
          */
         const val CREW_NAME_FONT = "JustinFont8"
 
-        private const val INSUFFICIENT_SCRAP_FLASH_TIME = 0.35f
+        /** ShipStatus's flashTracker loop (0x3f28f5c3) and noMoneyTracker time (0x3ffd70a4). */
+        private const val STATUS_FLASH_CYCLE = 0.66f
+        private const val NO_MONEY_TIME = 1.98f
+
+        /** The crew box's icon strips' tints (CrewBox::RenderIcon). */
+        private val CREW_ICON_MIND_TINT = Colour(1f, 0f, 1f, 1f)
+        private val CREW_ICON_STUN_TINT = Colour(1f, 1f, 0f, 1f)
         private const val WEAPON_BOX_GLOW = 12
+
+        /**
+         * ShipStatus::LinkShip (1.6.14 0x550330), by the player ship's blueprint name: noShipShift.x, the boarding
+         * message's move while no enemy ship is at the beacon (the Federation cruisers -100; the Mantis, Slug, Rock,
+         * Zoltan, Crystal and Lanius cruisers 150), and intruderShift.y (Crystal A and B 125, Lanius A and B 103).
+         */
+        internal fun intruderNoShipShift(name: String): Int = when (name) {
+            "PLAYER_SHIP_FED", "PLAYER_SHIP_FED_2", "PLAYER_SHIP_FED_3" -> -100
+            in INTRUDER_SHIFTED_SHIPS -> 150
+            else -> 0
+        }
+
+        internal fun intruderShiftY(name: String): Int = when (name) {
+            "PLAYER_SHIP_CRYSTAL", "PLAYER_SHIP_CRYSTAL_2" -> 125
+            "PLAYER_SHIP_ANAEROBIC", "PLAYER_SHIP_ANAEROBIC_2" -> 103
+            else -> 0
+        }
+
+        private val INTRUDER_SHIFTED_SHIPS = listOf("MANTIS", "JELLY", "ROCK", "ENERGY", "CRYSTAL", "ANAEROBIC")
+            .flatMap { listOf("PLAYER_SHIP_$it", "PLAYER_SHIP_${it}_2", "PLAYER_SHIP_${it}_3") }.toSet()
 
         /** ENGINES CRITICAL's line points from its origin (0x00558690). */
         private val ENGINE_WARNING_LINES = listOf(ConstPoint(9, 11), ConstPoint(64, 66), ConstPoint(155, 66))

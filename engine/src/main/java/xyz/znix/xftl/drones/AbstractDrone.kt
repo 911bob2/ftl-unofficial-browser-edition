@@ -68,8 +68,10 @@ abstract class AbstractDrone(val type: DroneBlueprint) {
     val explosionSpec: AnimationSpec? get() = if (this::explodeAnimation.isInitialized) explodeAnimation else null
     protected lateinit var explodeSound: FTLSound
 
-    // A drone without a drone system behind it (Hyperspace super drones, launched by any ship) is never hacked.
-    open val isStunned: Boolean get() = ownerShip.drones?.isHackActive ?: false
+    // Drone::GetStunned (1.6.14 0x76a4c0) is the drone's own iHackLevel above 1, which DroneSystem::OnLoop (0x639a50)
+    // sets to bUnderAttack ? iHackEffect : 0 through SetHacked for the drones in its list (Drones.update) and a script
+    // may write; a drone outside the list (Hyperspace super drones, launched by any ship) keeps its own.
+    open val isStunned: Boolean get() = (body?.iHackLevel ?: 0) > 1
 
     /**
      * Movement speed multiplier from ship augments (Drone Reactor
@@ -125,6 +127,15 @@ abstract class AbstractDrone(val type: DroneBlueprint) {
         // be able to find the info instance.
         // (A Hyperspace super drone has no drone system behind it.)
         val info = body ?: ownerShip.drones?.drones?.firstOrNull { it?.instance == this }
+        // ShipManager::OnLoop1 (1.6.14 0x4ada30, 1.6.9 0x4a2830) runs only Ship::OnLoop for a destroyed ship (bDestroyed
+        // +0x499), so its DroneSystem::OnLoop (0x639a50), the one place that undeploys a dead drone, never runs again:
+        // the drone is only marked dead (Drone::BlowUp 0x4621c0: SetDestroyed(true, true), the rebuild timer) and stays
+        // deployed, no longer flown or drawn.
+        if (info != null && info.system != null && ownerShipOrNull?.nativeDestroyed == true) {
+            info.setDestroyed(true, true)
+            removeInstance(keepDeployed = true)
+            return
+        }
         info?.cooldown = DRONE_DESTROYED_COOLDOWN
 
         removeInstance()

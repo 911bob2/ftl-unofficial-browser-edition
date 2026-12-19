@@ -200,8 +200,11 @@ object BrowserHsWp5CrewDiagnostics {
                 // As BrowserHsWp4DronesDiagnostics: the console Lua runs in the phase's first frame between the
                 // update and ON_TICK.
                 repeat(frames) { i ->
-                    // as BrowserEngine.step: the frame's SpeedFactor first (scripts time themselves with it)
-                    main.update(container, xyz.znix.xftl.hs.lua.LuaFps.onLoop(step))
+                    // as BrowserEngine.step: the frame's SpeedFactor first (scripts time themselves with it), then
+                    // MouseControl::Reset and OnLoop (the tooltip rest timer that Lua tooltips wait for)
+                    val s = xyz.znix.xftl.hs.lua.LuaFps.onLoop(step)
+                    if (xyz.znix.xftl.hs.HS.luaActive) xyz.znix.xftl.hs.lua.LuaAdaptersWP7Ui.frame(s)
+                    main.update(container, s)
                     if (i == 0) {
                         code?.let { run(it) }
                         if (close) (main.currentState as InGameState).shipUI.diagnosticCloseWindow()

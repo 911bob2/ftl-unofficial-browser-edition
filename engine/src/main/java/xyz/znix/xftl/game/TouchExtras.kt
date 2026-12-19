@@ -150,15 +150,19 @@ class TouchExtras(private val ui: PlayerShipUI, private val game: InGameState) {
         /** It drew a Hyperspace.WindowFrame in the last drawn frame. */
         private var drewPanel = false
 
+        /** The window frames it drew in the last drawn frame (desktop): its text boxes, which its arrows keep clear of. */
+        private var panels: List<FloatArray> = emptyList()
+
         override fun draw(g: Graphics, mx: Int, my: Int) {
             // Its pointers and highlights go to the touch places of what they point at (TouchPointers).
             TouchPointers.anchors = anchorsBut(this)
-            TouchPointers.enterPiece(g, s, ox, oy, parts)
+            TouchPointers.enterPiece(g, s, ox, oy, parts, panels)
             try {
                 val i = HsRenderEvents.pre(ev)
                 HsRenderEvents.post(ev, i)
             } finally {
                 drewPanel = TouchPointers.leavePiece()
+                panels = TouchPointers.piecePanels
             }
         }
 

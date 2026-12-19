@@ -112,8 +112,9 @@ object HsShipStart {
                 val weapon = (if (picked == null) null else manager.getOrNull(picked) as? AbstractWeaponBlueprint)
                     ?: missingWeapon(manager) ?: manager.getOrNull("")
                 if (weapon !is AbstractWeaponBlueprint) continue
-                ship.hardpoints[index].weapon = weapon.buildInstance(ship)
-                xyz.znix.xftl.shipgen.ShipConstructionDraws.weapon()
+                val instance = weapon.buildInstance(ship)
+                ship.hardpoints[index].weapon = instance
+                xyz.znix.xftl.shipgen.ShipConstructionDraws.weapon(instance)
             }
         }
         val drones = ship.drones ?: return

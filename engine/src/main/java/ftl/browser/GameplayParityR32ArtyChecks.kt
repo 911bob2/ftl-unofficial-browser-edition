@@ -58,6 +58,15 @@ internal object GameplayParityR32ArtyChecks {
         return "r32 artillery bar: " + results.joinToString("; ")
     }
 
+    /**
+     * A hacking pulse on [art] as a landed drone's leaves it, or its end: iHackEffect 2 with bUnderAttack. The bar's colour
+     * reads both (ArtilleryBox::OnRender 1.6.14 0x4d9ec0, its read at 0x4da441; Hyperspace ArtilleryBarFix), not SetHackingLevel alone.
+     */
+    private fun hack(art: xyz.znix.xftl.systems.Artillery, on: Boolean) {
+        art.hsHackLevel = if (on) 2 else 0
+        xyz.znix.xftl.hs.systems.HsSystemState.of(art).underAttack = if (on) true else null
+    }
+
     private fun same(a: Colour, b: Colour) = Math.abs(a.r - b.r) < 0.01f && Math.abs(a.g - b.g) < 0.01f && Math.abs(a.b - b.b) < 0.01f
     private fun rgb(c: Colour) = "(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)})"
 
@@ -78,7 +87,7 @@ internal object GameplayParityR32ArtyChecks {
                 stage = "artillery $i power $p charge $f${if (hacked) " hacked" else ""}"
                 art.hsWritePowerSupplied(p)
                 art.browserSetCharge(f)
-                art.hsHackLevel = if (hacked) 2 else 0
+                hack(art, hacked)
                 main.render(container, graphics)
                 val colour = if (hacked) HsArtillery.hackColour else white
                 if (!touch) {
@@ -108,7 +117,7 @@ internal object GameplayParityR32ArtyChecks {
                 }
                 cases++
             }
-            art.hsHackLevel = 0
+            hack(art, false)
             // One to four bars: the bar gets smaller.
             val powered = levels.takeLast(4)
             check(powered.zipWithNext().all { (a, b) -> a > b }) { "artillery $i: full bar by power 1..4 $powered, not shrinking" }
@@ -162,7 +171,7 @@ internal object GameplayParityR32ArtyChecks {
                             art.energyLevels = 4
                             art.hsWritePowerSupplied(p)
                             art.browserSetCharge(f)
-                            art.hsHackLevel = if (h) 2 else 0
+                            hack(art, h)
                         }
                         repeat(2) { main.render(container, graphics) }
                         xyz.znix.xftl.rendering.DrawQueue.drain()
@@ -171,7 +180,7 @@ internal object GameplayParityR32ArtyChecks {
                         rows += "{\"ship\":${BrowserDebug.quote(ship)},\"layout\":\"${if (touch) "touch-phone" else "mouse-1280"}\",\"case\":\"$name\"," +
                             "\"arty\":${arts.size},\"png\":${BrowserDebug.quote(BrowserCanvasShot.png())}}"
                     }
-                    for (art in arts) art.hsHackLevel = 0
+                    for (art in arts) hack(art, false)
                 }
             }
         } finally {

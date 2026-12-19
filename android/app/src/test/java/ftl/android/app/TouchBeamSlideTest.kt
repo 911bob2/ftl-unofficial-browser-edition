@@ -38,10 +38,11 @@ class TouchBeamSlideTest {
     }
 
     @Test
-    fun aLineLongerThanTheBoundsKeepsCoveringThem() {
-        assertEquals(10, clamp(50, -10, 120))
-        assertEquals(-20, clamp(-50, -10, 120))
-        assertEquals(5, clamp(5, -10, 120))
+    fun aLineLongerThanTheBoundsLinesUpWithAnEdge() {
+        // The near end on the near edge when the move took it past that, else the far end on the far edge.
+        assertEquals(-20, clamp(50, -10, 120))
+        assertEquals(10, clamp(-50, -10, 120))
+        assertEquals(10, clamp(5, -10, 120))
     }
 
     @Test

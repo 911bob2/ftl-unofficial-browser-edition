@@ -129,10 +129,11 @@ class ConfirmationWindow(
         const val FRAME_TOP = 18
         const val FRAME_BOTTOM = 13
     }
+    // ConfirmWindow::MouseMove (0x55c9d0) asks its buttons' GenericButton::MouseMove: strictly inside.
     private fun targetAt(x: Int, y: Int): Int = when {
-        y !in position.y + buttonY until position.y + buttonY + 24 -> -1
-        x in position.x + yesX until position.x + yesX + yesWidth -> 0
-        x in position.x + noX until position.x + noX + noWidth -> 1
+        !xyz.znix.xftl.ui.NativeHit.insideY(y, position.y + buttonY, 24) -> -1
+        xyz.znix.xftl.ui.NativeHit.insideX(x, position.x + yesX, yesWidth) -> 0
+        xyz.znix.xftl.ui.NativeHit.insideX(x, position.x + noX, noWidth) -> 1
         else -> -1
     }
 
